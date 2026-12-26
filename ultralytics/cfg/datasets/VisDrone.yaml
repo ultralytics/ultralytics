@@ -29,7 +29,6 @@ names:
 
 # Download script/URL (optional) ---------------------------------------------------------------------------------------
 download: |
-  import os
   from pathlib import Path
   import shutil
 
@@ -53,8 +52,8 @@ download: |
               img.rename(images_dir / img.name)
 
       for f in TQDM((source_dir / "annotations").glob("*.txt"), desc=f"Converting {split}"):
-          img_size = Image.open(images_dir / f.with_suffix(".jpg").name).size
-          dw, dh = 1.0 / img_size[0], 1.0 / img_size[1]
+          with Image.open(images_dir / f.with_suffix(".jpg").name) as img:
+              dw, dh = 1.0 / img.width, 1.0 / img.height
           lines = []
 
           with open(f, encoding="utf-8") as file:

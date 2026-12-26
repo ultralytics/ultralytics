@@ -18,7 +18,7 @@ from ultralytics.utils import LOGGER, IterableSimpleNamespace, colorstr, depreca
 from ultralytics.utils.checks import check_version
 from ultralytics.utils.instance import Instances
 from ultralytics.utils.metrics import bbox_ioa
-from ultralytics.utils.ops import segment2box, xywh2xyxy, xyxyxyxy2xywhr
+from ultralytics.utils.ops import segments2boxes, xywh2xyxy, xyxyxyxy2xywhr
 from ultralytics.utils.torch_utils import TORCHVISION_0_10, TORCHVISION_0_11, TORCHVISION_0_13
 
 DEFAULT_MEAN = (0.0, 0.0, 0.0)
@@ -341,11 +341,7 @@ class BaseMixTransform(BaseTransform):
         if random.uniform(0, 1) > self.p:
             return labels
 
-        params = self.get_params(labels)
-        labels = self.apply_image(labels, params)
-        labels = self.apply_instances(labels, params)
-        labels = self.apply_semantic(labels, params)
-        labels = self.apply_depth(labels, params)
+        labels = super().__call__(labels)
         labels.pop("mix_labels", None)
         return labels
 
@@ -580,7 +576,7 @@ class Mosaic(BaseMixTransform):
                 elif i == 8:  # top left
                     c = s - w, s + h0 - hp - h, s, s + h0 - hp
                 padw, padh = c[:2]
-                x1, y1, x2, y2 = (max(x, 0) for x in c)
+                x1, y1, x2, y2 = (min(max(x, 0), s * 3) for x in c)
                 layout.append(
                     {
                         "labels_patch": labels_patch,
@@ -597,6 +593,26 @@ class Mosaic(BaseMixTransform):
         params["layout"] = layout
         return params
 
+    def _paste_mosaic(
+        self, layout: list[dict[str, Any]], key: str, fill: int, channels: tuple[int, ...] = ()
+    ) -> np.ndarray:
+        """Allocate a 2x2 or 3x3 mosaic canvas and paste each patch's `key` array into it."""
+        scale = 2 if self.n == 4 else 3
+        canvas = np.full((self.imgsz * scale, self.imgsz * scale, *channels), fill, dtype=np.uint8)
+        for item in layout:
+            patch = item["labels_patch"].get(key)
+            if patch is None:
+                continue
+            if self.n == 4:
+                x1a, y1a, x2a, y2a = item["x1a"], item["y1a"], item["x2a"], item["y2a"]
+                x1b, y1b, x2b, y2b = item["x1b"], item["y1b"], item["x2b"], item["y2b"]
+            else:
+                x1a, y1a, x2a, y2a = item["x1"], item["y1"], item["x2"], item["y2"]
+                x1b, y1b = x1a - item["padw"], y1a - item["padh"]
+                x2b, y2b = x1b + (x2a - x1a), y1b + (y2a - y1a)
+            canvas[y1a:y2a, x1a:x2a] = patch[y1b:y2b, x1b:x2b]
+        return canvas if self.n == 4 else canvas[-self.border[0] : self.border[0], -self.border[1] : self.border[1]]
+
     def apply_image(self, labels: dict[str, Any], params: dict[str, Any] | None = None) -> dict[str, Any]:
         """Apply mosaic augmentation to the image.
 
@@ -607,27 +623,7 @@ class Mosaic(BaseMixTransform):
         Returns:
             (dict): Updated labels with mosaic image.
         """
-        layout = params["layout"]
-        if self.n == 4:
-            img4 = np.full((self.imgsz * 2, self.imgsz * 2, labels["img"].shape[2]), 114, dtype=np.uint8)
-            for item in layout:
-                labels_patch = item["labels_patch"]
-                img = labels_patch["img"]
-                x1a, y1a, x2a, y2a = item["x1a"], item["y1a"], item["x2a"], item["y2a"]
-                x1b, y1b, x2b, y2b = item["x1b"], item["y1b"], item["x2b"], item["y2b"]
-                img4[y1a:y2a, x1a:x2a] = img[y1b:y2b, x1b:x2b]
-            labels["img"] = img4
-        elif self.n == 9:
-            img9 = np.full((self.imgsz * 3, self.imgsz * 3, labels["img"].shape[2]), 114, dtype=np.uint8)
-            for item in layout:
-                labels_patch = item["labels_patch"]
-                img = labels_patch["img"]
-                x1, y1, x2, y2 = item["x1"], item["y1"], item["x2"], item["y2"]
-                padw, padh = item["padw"], item["padh"]
-                x1b, y1b = x1 - padw, y1 - padh
-                x2b, y2b = x1b + (x2 - x1), y1b + (y2 - y1)
-                img9[y1:y2, x1:x2] = img[y1b:y2b, x1b:x2b]
-            labels["img"] = img9[-self.border[0] : self.border[0], -self.border[1] : self.border[1]]
+        labels["img"] = self._paste_mosaic(params["layout"], "img", 114, (labels["img"].shape[2],))
         return labels
 
     def apply_instances(self, labels: dict[str, Any], params: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -670,31 +666,7 @@ class Mosaic(BaseMixTransform):
         ):
             return labels
 
-        layout = params["layout"]
-        if self.n == 4:
-            mask4 = np.full((self.imgsz * 2, self.imgsz * 2), 255, dtype=np.uint8)
-            for item in layout:
-                labels_patch = item["labels_patch"]
-                mask = labels_patch.get("semantic_mask")
-                if mask is None:
-                    continue
-                x1a, y1a, x2a, y2a = item["x1a"], item["y1a"], item["x2a"], item["y2a"]
-                x1b, y1b, x2b, y2b = item["x1b"], item["y1b"], item["x2b"], item["y2b"]
-                mask4[y1a:y2a, x1a:x2a] = mask[y1b:y2b, x1b:x2b]
-            labels["semantic_mask"] = mask4
-        elif self.n == 9:
-            mask9 = np.full((self.imgsz * 3, self.imgsz * 3), 255, dtype=np.uint8)
-            for item in layout:
-                labels_patch = item["labels_patch"]
-                mask = labels_patch.get("semantic_mask")
-                if mask is None:
-                    continue
-                x1, y1, x2, y2 = item["x1"], item["y1"], item["x2"], item["y2"]
-                padw, padh = item["padw"], item["padh"]
-                x1b, y1b = x1 - padw, y1 - padh
-                x2b, y2b = x1b + (x2 - x1), y1b + (y2 - y1)
-                mask9[y1:y2, x1:x2] = mask[y1b:y2b, x1b:x2b]
-            labels["semantic_mask"] = mask9[-self.border[0] : self.border[0], -self.border[1] : self.border[1]]
+        labels["semantic_mask"] = self._paste_mosaic(params["layout"], "semantic_mask", 255)
         return labels
 
     @staticmethod
@@ -806,19 +778,6 @@ class MixUp(BaseMixTransform):
         >>> augmented_labels = mixup(original_labels)
     """
 
-    def __init__(self, dataset, pre_transform=None, p: float = 0.0) -> None:
-        """Initialize the MixUp augmentation object.
-
-        MixUp is an image augmentation technique that combines two images by taking a weighted sum of their pixel values
-        and labels. This implementation is designed for use with the Ultralytics YOLO framework.
-
-        Args:
-            dataset (Any): The dataset to which MixUp augmentation will be applied.
-            pre_transform (Callable | None): Optional transform to apply to images before MixUp.
-            p (float): Probability of applying MixUp augmentation to an image. Must be in the range [0, 1].
-        """
-        super().__init__(dataset=dataset, pre_transform=pre_transform, p=p)
-
     def get_params(self, labels: dict[str, Any]) -> dict[str, Any]:
         """Compute MixUp parameters.
 
@@ -844,7 +803,8 @@ class MixUp(BaseMixTransform):
         """
         r = params["r"]
         labels2 = labels["mix_labels"][0]
-        labels["img"] = (labels["img"] * r + labels2["img"] * (1 - r)).astype(np.uint8)
+        img = cv2.addWeighted(labels["img"], r, labels2["img"], 1 - r, 0)
+        labels["img"] = img[..., None] if img.ndim == 2 else img
         return labels
 
     def apply_instances(self, labels: dict[str, Any], params: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -976,7 +936,7 @@ class CutMix(BaseMixTransform):
         labels2 = labels["mix_labels"][0]
         area = cut_areas[np.random.choice(idx)]  # randomly select one
         ioa2 = bbox_ioa(area[None], labels2["instances"].bboxes).squeeze(0)
-        indexes2 = np.nonzero(ioa2 >= (0.01 if len(labels["instances"].segments) else 0.1))[0]
+        indexes2 = np.nonzero(ioa2 >= (0.01 if len(labels2["instances"].segments) else 0.1))[0]
         if len(indexes2) == 0 and labels.get("semantic_mask") is None:  # semantic masks need no source instance
             params["skip"] = True
             return params
@@ -1028,8 +988,7 @@ class CutMix(BaseMixTransform):
         x1, y1, x2, y2 = area.astype(np.int32)
         instances2.add_padding(-x1, -y1)
         instances2.clip(x2 - x1, y2 - y1, preserve_obb=self.preserve_obb)
-        if self.preserve_obb:
-            indexes2 = indexes2[instances2.remove_zero_area_boxes()]
+        indexes2 = indexes2[instances2.remove_zero_area_boxes()]
         instances2.add_padding(x1, y1)
 
         labels["cls"] = np.concatenate([labels["cls"], labels2["cls"][indexes2]], axis=0)
@@ -1086,7 +1045,7 @@ class RandomPerspective(BaseTransform):
         apply_bboxes: Transform bounding boxes using the affine matrix.
         apply_segments: Transform segments and generate new bounding boxes.
         apply_keypoints: Transform keypoints using the affine matrix.
-        box_candidates: Filter transformed bounding boxes based on size and aspect ratio.
+        box_candidates: Filter transformed bounding boxes based on size.
 
     Examples:
         >>> transform = RandomPerspective(degrees=10, translate=0.1, scale=0.1, shear=10)
@@ -1218,7 +1177,7 @@ class RandomPerspective(BaseTransform):
         return labels
 
     def apply_instances(self, labels: dict[str, Any], params: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Apply the affine transformation to object instances and filter out overly distorted ones.
+        """Apply the affine transformation to object instances and filter out those that become too small.
 
         Args:
             labels (dict[str, Any]): Dictionary containing 'instances' and 'cls'.
@@ -1235,16 +1194,15 @@ class RandomPerspective(BaseTransform):
         M = params["M"]
         scale = params["scale"]
 
-        bboxes = self.apply_bboxes(instances.bboxes, M)
-
         segments = instances.segments
         keypoints = instances.keypoints
-        # Drop objects crossing the projection plane (w = 0), e.g. at Mosaic canvas corners, as they flip into huge boxes
-        pts = segments if len(segments) else instances.bboxes[:, [0, 1, 2, 3, 0, 3, 2, 1]].reshape(-1, 4, 2)
-        w = pts @ M[2, :2] + M[2, 2]  # projective divisor
-        # Update bboxes if there are segments.
+        if self.perspective:  # drop objects crossing the projection plane (w = 0), which flip into huge boxes
+            pts = segments if len(segments) else instances.bboxes[:, [0, 1, 2, 3, 0, 3, 2, 1]].reshape(-1, 4, 2)
+            w = pts @ M[2, :2] + M[2, 2]  # projective divisor
         if len(segments):
-            bboxes, segments = self.apply_segments(segments, M, params["size"])
+            bboxes, segments = self.apply_segments(segments, M)
+        else:
+            bboxes = self.apply_bboxes(instances.bboxes, M)
 
         if keypoints is not None:
             keypoints = self.apply_keypoints(keypoints, M, params["size"])
@@ -1255,9 +1213,11 @@ class RandomPerspective(BaseTransform):
         # Filter instances
         instances.scale(scale_w=scale, scale_h=scale, bbox_only=True)
         # Make the bboxes have the same scale with new_bboxes
-        i = (w.min(1) * w.max(1) > 0) & self.box_candidates(
+        i = self.box_candidates(
             box1=instances.bboxes.T, box2=new_instances.bboxes.T, area_thr=0.01 if len(segments) else 0.10
         )
+        if self.perspective:
+            i &= w.min(1) * w.max(1) > 0
         labels["instances"] = new_instances[i]
         labels["cls"] = cls[i]
         return labels
@@ -1296,35 +1256,29 @@ class RandomPerspective(BaseTransform):
         y = xy[:, [1, 3, 5, 7]]
         return np.concatenate((x.min(1), y.min(1), x.max(1), y.max(1)), dtype=bboxes.dtype).reshape(4, n).T
 
-    def apply_segments(
-        self, segments: np.ndarray, M: np.ndarray, size: tuple[int, int]
-    ) -> tuple[np.ndarray, np.ndarray]:
+    def apply_segments(self, segments: np.ndarray, M: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Transform segments and derive their bounding boxes.
 
         Args:
             segments (np.ndarray): Segments with shape (N, K, 2) in pixel coordinates.
             M (np.ndarray): Affine transformation matrix with shape (3, 3).
-            size (tuple[int, int]): Output image size (width, height) used to clip the derived boxes.
 
         Returns:
-            bboxes (np.ndarray): Bounding boxes in xyxy format with shape (N, 4).
+            bboxes (np.ndarray): Unclipped bounding boxes in xyxy format with shape (N, 4).
             segments (np.ndarray): Transformed segments with shape (N, K, 2).
         """
-        n, num = segments.shape[:2]
+        n = len(segments)
         if n == 0:
             return [], segments
 
-        xy = np.ones((n * num, 3), dtype=segments.dtype)
-        segments = segments.reshape(-1, 2)
-        xy[:, :2] = segments
-        xy = xy @ M.T  # transform
-        xy = xy[:, :2] / xy[:, 2:3]
-        segments = xy.reshape(n, -1, 2)
-        bboxes = np.stack([segment2box(xy, size[0], size[1]) for xy in segments], 0)
-        if not self.preserve_obb:
-            segments[..., 0] = segments[..., 0].clip(bboxes[:, 0:1], bboxes[:, 2:3])
-            segments[..., 1] = segments[..., 1].clip(bboxes[:, 1:2], bboxes[:, 3:4])
-        return bboxes, segments
+        x, y = segments[..., 0], segments[..., 1]
+        nx = x * M[0, 0] + y * M[0, 1] + M[0, 2]
+        ny = x * M[1, 0] + y * M[1, 1] + M[1, 2]
+        if M[2, 0] or M[2, 1] or M[2, 2] != 1:
+            w = x * M[2, 0] + y * M[2, 1] + M[2, 2]
+            nx /= w
+            ny /= w
+        return np.stack((nx.min(1), ny.min(1), nx.max(1), ny.max(1)), 1), np.stack((nx, ny), -1)
 
     def apply_keypoints(self, keypoints: np.ndarray, M: np.ndarray, size: tuple[int, int]) -> np.ndarray:
         """Apply affine transformation to keypoints.
@@ -1360,6 +1314,15 @@ class RandomPerspective(BaseTransform):
         visible[out_mask] = 0
         return np.concatenate([xy, visible], axis=-1).reshape(n, nkpt, 3)
 
+    def _warp_map(self, arr: np.ndarray, params: dict[str, Any], border_value: int) -> np.ndarray:
+        """Warp a 2D dense map (semantic mask or depth) with nearest-neighbor interpolation."""
+        M, size = params["M"], params["size"]
+        if (size[0] != arr.shape[1] or size[1] != arr.shape[0]) or (M != np.eye(3)).any():
+            if self.perspective:
+                return cv2.warpPerspective(arr, M, dsize=size, flags=cv2.INTER_NEAREST, borderValue=border_value)
+            return cv2.warpAffine(arr, M[:2], dsize=size, flags=cv2.INTER_NEAREST, borderValue=border_value)
+        return arr
+
     def apply_semantic(self, labels: dict[str, Any], params: dict[str, Any] | None = None) -> dict[str, Any]:
         """Apply affine transformation to semantic segmentation mask.
 
@@ -1370,17 +1333,8 @@ class RandomPerspective(BaseTransform):
         Returns:
             (dict): Updated labels with transformed semantic mask.
         """
-        if "semantic_mask" not in labels or labels["semantic_mask"] is None:
-            return labels
-        mask = labels["semantic_mask"]
-        M = params["M"]
-        size = params["size"]
-        if (size[0] != mask.shape[1] or size[1] != mask.shape[0]) or (M != np.eye(3)).any():
-            if self.perspective:
-                mask = cv2.warpPerspective(mask, M, dsize=size, flags=cv2.INTER_NEAREST, borderValue=255)
-            else:
-                mask = cv2.warpAffine(mask, M[:2], dsize=size, flags=cv2.INTER_NEAREST, borderValue=255)
-        labels["semantic_mask"] = mask
+        if (mask := labels.get("semantic_mask")) is not None:
+            labels["semantic_mask"] = self._warp_map(mask, params, border_value=255)
         return labels
 
     def apply_depth(self, labels: dict[str, Any], params: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -1396,18 +1350,8 @@ class RandomPerspective(BaseTransform):
         Returns:
             (dict): Updated labels with warped depth map, zero-filled outside the source image.
         """
-        depth = labels.get("depth")
-        if depth is None:
-            return labels
-
-        M = params["M"]
-        size = params["size"]
-        if (size[0] != depth.shape[1] or size[1] != depth.shape[0]) or (M != np.eye(3)).any():
-            if self.perspective:
-                depth = cv2.warpPerspective(depth, M, dsize=size, flags=cv2.INTER_NEAREST, borderValue=0)
-            else:
-                depth = cv2.warpAffine(depth, M[:2], dsize=size, flags=cv2.INTER_NEAREST, borderValue=0)
-        labels["depth"] = depth
+        if (depth := labels.get("depth")) is not None:
+            labels["depth"] = self._warp_map(depth, params, border_value=0)
         return labels
 
     @staticmethod
@@ -1415,15 +1359,14 @@ class RandomPerspective(BaseTransform):
         box1: np.ndarray,
         box2: np.ndarray,
         wh_thr: int = 2,
-        ar_thr: int = 100,
         area_thr: float = 0.1,
         eps: float = 1e-16,
     ) -> np.ndarray:
-        """Compute candidate boxes for further processing based on size and aspect ratio criteria.
+        """Compute candidate boxes for further processing based on size criteria.
 
         This method compares boxes before and after augmentation to determine if they meet specified thresholds for
-        width, height, aspect ratio, and area. It's used to filter out boxes that have been overly distorted or reduced
-        by the augmentation process.
+        width, height, and area. It's used to filter out boxes that have been overly reduced by the augmentation
+        process.
 
         Args:
             box1 (np.ndarray): Original boxes before augmentation, shape (4, N) where N is the number of boxes. Format
@@ -1432,7 +1375,6 @@ class RandomPerspective(BaseTransform):
                 absolute coordinates.
             wh_thr (int): Width and height threshold in pixels. Boxes smaller than this in either dimension are
                 rejected.
-            ar_thr (int): Aspect ratio threshold. Boxes with an aspect ratio greater than this value are rejected.
             area_thr (float): Area ratio threshold. Boxes with an area ratio (new/old) less than this value are
                 rejected.
             eps (float): Small epsilon value to prevent division by zero.
@@ -1451,8 +1393,7 @@ class RandomPerspective(BaseTransform):
         """
         w1, h1 = box1[2] - box1[0], box1[3] - box1[1]
         w2, h2 = box2[2] - box2[0], box2[3] - box2[1]
-        ar = np.maximum(w2 / (h2 + eps), h2 / (w2 + eps))  # aspect ratio
-        return (w2 > wh_thr) & (h2 > wh_thr) & (w2 * h2 / (w1 * h1 + eps) > area_thr) & (ar < ar_thr)  # candidates
+        return (w2 > wh_thr) & (h2 > wh_thr) & (w2 * h2 / (w1 * h1 + eps) > area_thr)  # candidates
 
 
 class RandomHSV(BaseTransform):
@@ -1859,7 +1800,7 @@ class LetterBox(BaseTransform):
             img = pad_img
 
         labels["img"] = img
-        labels["resized_shape"] = params["new_shape"]
+        labels["resized_shape"] = img.shape[:2]
         return labels
 
     def apply_semantic(self, labels: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
@@ -1987,11 +1928,7 @@ class CopyPaste(BaseMixTransform):
         if len(labels["instances"].segments) == 0 or self.p == 0:
             return labels
         if self.mode == "flip":
-            params = self.get_params(labels)
-            labels = self.apply_image(labels, params)
-            labels = self.apply_instances(labels, params)
-            labels = self.apply_semantic(labels, params)
-            return labels
+            return BaseTransform.__call__(self, labels)
         return super().__call__(labels)
 
     def get_params(self, labels: dict[str, Any]) -> dict[str, Any]:
@@ -2020,13 +1957,16 @@ class CopyPaste(BaseMixTransform):
         if instances2 is None:
             instances2 = deepcopy(instances)
             instances2.fliplr(w)
+        else:
+            instances2.convert_bbox(format="xyxy")
+            instances2.denormalize(*labels2["img"].shape[:2][::-1])
 
         ioa = bbox_ioa(instances2.bboxes, instances.bboxes)
         indexes = np.nonzero((ioa < 0.30).all(1))[0]
         indexes = indexes[np.argsort(ioa.max(1)[indexes])]
         selected = indexes[: round(self.p * len(indexes))]
 
-        im_new = np.zeros((h, w), np.uint8)
+        im_new = np.zeros((h, w), np.uint8) if len(selected) else None
 
         params["instances"] = instances
         params["instances2"] = instances2
@@ -2046,10 +1986,12 @@ class CopyPaste(BaseMixTransform):
         Returns:
             (dict): Updated labels with pasted objects.
         """
-        im = labels["img"].copy()
-
-        instances2 = params["instances2"]
         selected = params["selected"]
+        if not len(selected):
+            return labels
+
+        im = labels["img"].copy()
+        instances2 = params["instances2"]
         im_new = params["im_new"]
 
         for j in selected:
@@ -2092,7 +2034,7 @@ class CopyPaste(BaseMixTransform):
     def apply_semantic(self, labels: dict[str, Any], params: dict[str, Any] | None = None) -> dict[str, Any]:
         """Apply CopyPaste to semantic segmentation masks."""
         mask = labels.get("semantic_mask")
-        if mask is None:
+        if mask is None or not len(params["selected"]):
             return labels
 
         source = labels.get("mix_labels", [{}])[0].get("semantic_mask") if self.mode == "mixup" else cv2.flip(mask, 1)
@@ -2116,6 +2058,7 @@ class Albumentations(BaseTransform):
         contains_spatial (bool): Indicates if the transforms include spatial operations.
         topology_transforms (list): Transforms that change image topology, such as RandomGridShuffle.
         flip_idx (list[int] | None): Keypoint index mapping for reflection transforms.
+        preserve_obb (bool): Whether to preserve oriented-box direction when segments cross image boundaries.
 
     Methods:
         __call__: Apply the Albumentations transformations to the input labels.
@@ -2130,7 +2073,13 @@ class Albumentations(BaseTransform):
         - Some transforms are applied with very low probability (0.01) by default.
     """
 
-    def __init__(self, p: float = 1.0, transforms: list | None = None, flip_idx: list[int] | None = None) -> None:
+    def __init__(
+        self,
+        p: float = 1.0,
+        transforms: list | None = None,
+        flip_idx: list[int] | None = None,
+        preserve_obb: bool = False,
+    ) -> None:
         """Initialize the Albumentations transform object for YOLO bbox formatted parameters.
 
         This class applies various image augmentations using the Albumentations library, including Blur, Median Blur,
@@ -2142,9 +2091,11 @@ class Albumentations(BaseTransform):
             transforms (list | None): Custom Albumentations transforms, either objects or `A.to_dict()` dicts as stored
                 in checkpoints. If None, uses default transforms.
             flip_idx (list[int] | None): Keypoint index mapping for reflection transforms.
+            preserve_obb (bool): Preserve oriented-box direction when transformed segments cross image boundaries.
         """
         self.p = p
         self.flip_idx = flip_idx
+        self.preserve_obb = preserve_obb
         self.transform = None
         prefix = colorstr("albumentations: ")
 
@@ -2223,10 +2174,10 @@ class Albumentations(BaseTransform):
         Examples:
             >>> transform = Albumentations(p=0.5)
             >>> labels = {
-            ...     "img": np.random.rand(640, 640, 3),
+            ...     "img": np.random.randint(0, 255, (640, 640, 3), dtype=np.uint8),
             ...     "cls": np.array([0, 1]),
             ...     "instances": Instances(
-            ...         bboxes=np.array([[0, 0, 1, 1], [0.5, 0.5, 0.8, 0.8]]), segments=np.zeros((0, 1000, 2))
+            ...         bboxes=np.array([[0.5, 0.5, 0.4, 0.4], [0.5, 0.5, 0.8, 0.8]]), segments=np.zeros((0, 1000, 2))
             ...     ),
             ... }
             >>> augmented = transform(labels)
@@ -2298,7 +2249,9 @@ class Albumentations(BaseTransform):
                     xy = moved[n:annotation_points].reshape(*keypoints.shape[:2], 2)[i]
                     out = ((xy < 0) | (xy > (w, h))).any(-1, keepdims=True)
                     gone = lost[n:annotation_points].reshape(*keypoints.shape[:2], 1)[i] | out
-                    keypoints = np.concatenate((xy.clip(0, (w, h)), np.where(gone, 0, keypoints[i][..., 2:])), -1)
+                    keypoints = np.concatenate(
+                        (xy.clip(0, (w, h)), np.where(gone, 0, keypoints[i][..., 2:])), -1, dtype=np.float32
+                    )
                     anchors = moved[annotation_points:]
                     a, b = anchors[1] - anchors[0], anchors[2] - anchors[0]
                     reflected = not lost[annotation_points:].any() and a[0] * b[1] - a[1] * b[0] < 0
@@ -2306,10 +2259,9 @@ class Albumentations(BaseTransform):
                         keypoints = np.ascontiguousarray(keypoints[:, self.flip_idx])
                 if n:
                     segments = moved[:n].reshape(segments.shape)[i]
-                    bboxes = np.array([segment2box(s, w, h) for s in segments], np.float32).reshape(-1, 4)
-                    segments[..., 0] = segments[..., 0].clip(bboxes[:, 0:1], bboxes[:, 2:3])
-                    segments[..., 1] = segments[..., 1].clip(bboxes[:, 1:2], bboxes[:, 3:4])
-                    instances = Instances(bboxes, segments, keypoints, bbox_format="xyxy", normalized=False)
+                    instances = Instances(segments2boxes(segments), segments, keypoints, normalized=False)
+                    instances.clip(w, h, preserve_obb=self.preserve_obb)
+                    i = i[instances.remove_zero_area_boxes()]
                     instances.normalize(w, h)
                 else:
                     if keypoints is not None:
@@ -2475,7 +2427,7 @@ class Format(BaseTransform):
                     sem_masks = cls_tensor[masks[0].long() - 1]  # (H, W) from (1, H, W) instance indices
                 else:
                     # Create sem_masks consistent with mask_overlap=True: the smallest covering instance wins
-                    weights = masks.sum(axis=(1, 2))
+                    weights = masks.sum(dim=(1, 2))
                     key = torch.where(masks.bool(), weights[:, None, None], weights.max() + 1)  # (N, H, W)
                     sem_masks = cls_tensor[key.min(0).indices] * masks.any(0)  # (H, W), 0 where uncovered
             else:
@@ -2731,12 +2683,12 @@ class LoadVisualPrompt(BaseTransform):
         if bboxes is not None:
             if isinstance(bboxes, np.ndarray):
                 bboxes = torch.from_numpy(bboxes)
-            bboxes *= self.scale_factor
+            bboxes = bboxes * self.scale_factor
             masks = self.make_mask(bboxes, *masksz).float()
         elif masks is not None:
             if isinstance(masks, np.ndarray):
                 masks = torch.from_numpy(masks)  # (N, H, W)
-            masks = F.interpolate(masks.unsqueeze(1), masksz, mode="nearest").squeeze(1).float()
+            masks = F.interpolate(masks.unsqueeze(1).float(), masksz, mode="nearest").squeeze(1)
         else:
             raise ValueError("LoadVisualPrompt must have bboxes or masks in the label")
         if not isinstance(category, torch.Tensor):
@@ -2905,7 +2857,7 @@ def v8_transforms(dataset, imgsz: int, hyp: IterableSimpleNamespace) -> Compose:
         ...     }
         ... )
         >>> transforms = v8_transforms(dataset, imgsz=640, hyp=hyp)
-        >>> augmented_data = transforms(dataset[0])
+        >>> augmented_data = transforms(dataset.get_image_and_label(0))
 
         >>> # With custom albumentations
         >>> import albumentations as A
@@ -2950,7 +2902,12 @@ def v8_transforms(dataset, imgsz: int, hyp: IterableSimpleNamespace) -> Compose:
             pre_transform,
             MixUp(dataset, pre_transform=pre_transform, p=hyp.mixup),
             CutMix(dataset, pre_transform=pre_transform, p=hyp.cutmix),
-            Albumentations(p=1.0, transforms=getattr(hyp, "augmentations", None), flip_idx=flip_idx),
+            Albumentations(
+                p=1.0,
+                transforms=getattr(hyp, "augmentations", None),
+                flip_idx=flip_idx,
+                preserve_obb=affine.preserve_obb,
+            ),
             RandomHSV(hgain=hyp.hsv_h, sgain=hyp.hsv_s, vgain=hyp.hsv_v),
             RandomFlip(direction="vertical", p=hyp.flipud, flip_idx=flip_idx),
             RandomFlip(direction="horizontal", p=hyp.fliplr, flip_idx=flip_idx),
@@ -3073,7 +3030,7 @@ def classify_augmentations(
     if auto_augment:
         assert isinstance(auto_augment, str), f"Provided argument should be string, but got type {type(auto_augment)}"
         # color jitter is typically disabled if AA/RA on,
-        # this allows override without breaking old hparm cfgs
+        # this allows override without breaking old hparam cfgs
         disable_color_jitter = not force_color_jitter
 
         if auto_augment == "randaugment":

@@ -10,12 +10,11 @@ loaded via `AutoBackend`; the model is expected to output the embedding tensor d
 
 from __future__ import annotations
 
+import cv2
 import numpy as np
 import torch
 
 from ultralytics.nn.autobackend import AutoBackend
-from ultralytics.utils.ops import xywh2xyxy
-from ultralytics.utils.plotting import save_one_box
 from ultralytics.utils.torch_utils import smart_inference_mode
 
 REID_ASSETS = frozenset(f"yolo26{k}-reid.onnx" for k in "nsmlx")
@@ -75,7 +74,7 @@ class ReID:
 
     @staticmethod
     def _crop_detections(img: np.ndarray, dets: np.ndarray) -> list[np.ndarray]:
-        """Crop detection regions from image, converting xywh to xyxy first.
+        """Crop detection regions from image, matching `save_one_box(gain=1.02, pad=10)`.
 
         Args:
             img (np.ndarray): BGR image.
@@ -84,15 +83,30 @@ class ReID:
         Returns:
             (list[np.ndarray]): Cropped BGR image patches, converted to RGB by both inference paths.
         """
-        return [save_one_box(det, img, save=False, BGR=True) for det in xywh2xyxy(torch.from_numpy(dets[:, :4]))]
+        h, w = img.shape[:2]
+        b = np.asarray(dets[:, :4], dtype=np.float32)
+        hw = (b[:, 2] * 1.02 + 10.0) * 0.5
+        hh = (b[:, 3] * 1.02 + 10.0) * 0.5
+        x1 = np.clip(b[:, 0] - hw, 0, w).astype(np.int64)
+        y1 = np.clip(b[:, 1] - hh, 0, h).astype(np.int64)
+        x2 = np.clip(b[:, 0] + hw, 0, w).astype(np.int64)
+        y2 = np.clip(b[:, 1] + hh, 0, h).astype(np.int64)
+        return [img[int(y1i) : int(y2i), int(x1i) : int(x2i)] for x1i, y1i, x2i, y2i in zip(x1, y1, x2, y2)]
 
     def _crops_to_tensor(self, crops: list[np.ndarray]) -> torch.Tensor:
         """Stack a list of valid image crops into a normalized BCHW float tensor at self.imgsz."""
-        batch = torch.empty(len(crops), 3, *self.imgsz, dtype=torch.float32)
+        ih, iw = self.imgsz
+        arr = np.empty((len(crops), ih, iw, 3), dtype=np.uint8)
         for i, c in enumerate(crops):
-            t = torch.from_numpy(np.ascontiguousarray(c[..., ::-1])).permute(2, 0, 1).unsqueeze(0).float() / 255.0
-            batch[i] = torch.nn.functional.interpolate(t, size=self.imgsz, mode="bilinear", align_corners=False)[0]
-        batch = batch.to(self.device)
+            if c.ndim == 2 or c.shape[2] == 1:
+                c = cv2.cvtColor(c, cv2.COLOR_GRAY2BGR)
+            elif c.shape[2] == 2:
+                c = np.dstack((c, np.zeros_like(c[..., :1])))
+            elif c.shape[2] > 3:
+                c = c[..., :3]
+            arr[i] = cv2.resize(c, (iw, ih), dst=arr[i], interpolation=cv2.INTER_LINEAR)
+        batch = torch.from_numpy(arr).to(self.device).permute(0, 3, 1, 2).flip(1)
+        batch = batch.to(dtype=torch.float32, memory_format=torch.contiguous_format).div_(255.0)
         return batch.half() if self.fp16 else batch
 
     @torch.no_grad()
@@ -116,7 +130,6 @@ class ReID:
             feats = self.model.predictor(valid_crops)
             if len(feats) != len(valid_crops) and feats[0].shape[0] == len(valid_crops):
                 feats = feats[0]  # batched prediction with non-PyTorch backend
-            valid_feats = [f.cpu().numpy() for f in feats]
         else:
             batch = self._crops_to_tensor(valid_crops)
             bs, n = self.batch_size, batch.shape[0]
@@ -130,9 +143,8 @@ class ReID:
                         chunk = torch.cat([chunk, chunk[-1:].expand(bs - chunk.shape[0], *chunk.shape[1:])], 0)
                     outs.append(self.model(chunk).clone())  # IO binding reuses output buffers
                 feats = torch.cat(outs, 0)[:n]
-            valid_feats = [f.cpu().numpy() for f in feats]
 
-        valid_feats = iter(valid_feats)
+        valid_feats = iter(feats.cpu().numpy() if isinstance(feats, torch.Tensor) else (f.cpu().numpy() for f in feats))
         return [next(valid_feats) if keep else None for keep in valid]
 
 
@@ -154,8 +166,8 @@ def build_encoder(with_reid: bool, model: str | None, device: str | torch.device
 
         def _auto_encoder(feats, _dets):
             if isinstance(feats, np.ndarray):
-                return [f for f in feats]
-            return [f.cpu().numpy() for f in feats]
+                return list(feats)
+            return list(feats.cpu().numpy()) if isinstance(feats, torch.Tensor) else [f.cpu().numpy() for f in feats]
 
         return _auto_encoder
     return ReID(model, device=device)

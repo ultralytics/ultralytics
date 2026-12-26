@@ -103,10 +103,8 @@ class DistanceCalculation(BaseSolution):
             annotator.box_label(box, color=colors(int(cls), True), label=self.adjust_box_label(cls, conf, track_id))
 
             # Update selected boxes if they're being tracked
-            if len(self.selected_boxes) == 2:
-                for trk_id in self.selected_boxes:
-                    if trk_id == track_id:
-                        self.selected_boxes[track_id] = box
+            if track_id in self.selected_boxes:
+                self.selected_boxes[track_id] = box
 
         if len(self.selected_boxes) == 2:
             # Calculate centroids of selected boxes

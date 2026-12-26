@@ -42,9 +42,9 @@ NVIDIA Jetson is a series of embedded computing boards designed to bring acceler
 | ----------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------- |
 | AI Performance    | 2070 TFLOPS                                                      | 275 TOPS                                                         | 100 TOPS                                                        | 67 TOPS                                                       | 32 TOPS                                                     | 21 TOPS                                                      | 472 GFLOPS                                  |
 | GPU               | 2560-core NVIDIA Blackwell architecture GPU with 96 Tensor Cores | 2048-core NVIDIA Ampere architecture GPU with 64 Tensor Cores    | 1024-core NVIDIA Ampere architecture GPU with 32 Tensor Cores   | 1024-core NVIDIA Ampere architecture GPU with 32 Tensor Cores | 512-core NVIDIA Volta architecture GPU with 64 Tensor Cores | 384-core NVIDIA Volta™ architecture GPU with 48 Tensor Cores | 128-core NVIDIA Maxwell™ architecture GPU   |
-| GPU Max Frequency | 1.57 GHz                                                         | 1.3 GHz                                                          | 918 MHz                                                         | 1020 MHz                                                      | 1377 MHz                                                    | 1100 MHz                                                     | 921MHz                                      |
-| CPU               | 14-core Arm® Neoverse®-V3AE 64-bit CPU 1MB L2 + 16MB L3          | 12-core NVIDIA Arm® Cortex A78AE v8.2 64-bit CPU 3MB L2 + 6MB L3 | 8-core NVIDIA Arm® Cortex A78AE v8.2 64-bit CPU 2MB L2 + 4MB L3 | 6-core Arm® Cortex®-A78AE v8.2 64-bit CPU 1.5MB L2 + 4MB L3   | 8-core NVIDIA Carmel Arm®v8.2 64-bit CPU 8MB L2 + 4MB L3    | 6-core NVIDIA Carmel Arm®v8.2 64-bit CPU 6MB L2 + 4MB L3     | Quad-Core Arm® Cortex®-A57 MPCore processor |
-| CPU Max Frequency | 2.6 GHz                                                          | 2.2 GHz                                                          | 2.0 GHz                                                         | 1.7 GHz                                                       | 2.2 GHz                                                     | 1.9 GHz                                                      | 1.43GHz                                     |
+| GPU Max Frequency | 1.57 GHz                                                         | 1.3 GHz                                                          | 918 MHz                                                         | 1020 MHz                                                      | 1377 MHz                                                    | 1100 MHz                                                     | 921 MHz                                     |
+| CPU               | 14-core Arm® Neoverse®-V3AE 64-bit CPU 1MB L2 + 16MB L3          | 12-core NVIDIA Arm® Cortex A78AE v8.2 64-bit CPU 3MB L2 + 6MB L3 | 8-core NVIDIA Arm® Cortex A78AE v8.2 64-bit CPU 2MB L2 + 4MB L3 | 6-core Arm® Cortex®-A78AE v8.2 64-bit CPU 1.5MB L2 + 4MB L3   | 8-core NVIDIA Carmel Arm® v8.2 64-bit CPU 8MB L2 + 4MB L3   | 6-core NVIDIA Carmel Arm® v8.2 64-bit CPU 6MB L2 + 4MB L3    | Quad-Core Arm® Cortex®-A57 MPCore processor |
+| CPU Max Frequency | 2.6 GHz                                                          | 2.2 GHz                                                          | 2.0 GHz                                                         | 1.7 GHz                                                       | 2.2 GHz                                                     | 1.9 GHz                                                      | 1.43 GHz                                    |
 | Memory            | 128GB 256-bit LPDDR5X 273GB/s                                    | 64GB 256-bit LPDDR5 204.8GB/s                                    | 16GB 128-bit LPDDR5 102.4GB/s                                   | 8GB 128-bit LPDDR5 102 GB/s                                   | 32GB 256-bit LPDDR4x 136.5GB/s                              | 8GB 128-bit LPDDR4x 59.7GB/s                                 | 4GB 64-bit LPDDR4 25.6GB/s                  |
 
 ## What is NVIDIA JetPack?
@@ -58,7 +58,7 @@ The first step after getting your hands on an NVIDIA Jetson device is to flash N
 1. For JetPack 7.2 on an official Jetson AGX Thor, AGX Orin, or Orin Nano Developer Kit, download the unified Jetson ISO, write it to a USB flash drive, and follow the device-specific quick start for [AGX Thor](https://docs.nvidia.com/jetson/agx-thor-devkit/user-guide/latest/quick_start.html), [AGX Orin](https://docs.nvidia.com/jetson/agx-orin-devkit/user-guide/latest/quick_start.html), or [Orin Nano](https://docs.nvidia.com/jetson/orin-nano-devkit/user-guide/latest/quick_start.html). Starting with JetPack 7.2, Orin Nano no longer uses a downloadable SD-card image; the ISO USB installs Jetson Linux onto the device's microSD card or NVMe SSD.
 2. If you intentionally use JetPack 6 on a Jetson Orin Nano Developer Kit, follow NVIDIA's [JetPack 6.x update and SD-card instructions](https://docs.nvidia.com/jetson/orin-nano-devkit/user-guide/latest/update_firmware.html).
 3. If you own any other NVIDIA Development Kit, you can [flash JetPack to the device using SDK Manager](https://docs.nvidia.com/sdk-manager/install-with-sdkm-jetson/index.html).
-4. If you own a Seeed Studio reComputer J4012 device, you can [flash JetPack to the included SSD](https://wiki.seeedstudio.com/reComputer_J4012_Flash_Jetpack/) and if you own a Seeed Studio reComputer J1020 v2 device, you can [flash JetPack to the eMMC/ SSD](https://wiki.seeedstudio.com/reComputer_J2021_J202_Flash_Jetpack/).
+4. If you own a Seeed Studio reComputer J4012 device, you can [flash JetPack to the included SSD](https://wiki.seeedstudio.com/reComputer_J4012_Flash_Jetpack/) and if you own a Seeed Studio reComputer J1020 v2 device, you can [flash JetPack to the eMMC/SSD](https://wiki.seeedstudio.com/reComputer_J2021_J202_Flash_Jetpack/).
 5. If you own any other third-party device powered by the NVIDIA Jetson module, it is recommended to follow [command-line flashing](https://docs.nvidia.com/jetson/archives/r35.5.0/DeveloperGuide/IN/QuickStart.html).
 
 !!! note
@@ -114,7 +114,7 @@ The fastest way to get started with Ultralytics YOLO26 on NVIDIA Jetson is to ru
 
 !!! warning "JetPack 7 Docker and TensorRT support"
 
-    The `latest-nvidia-arm64` image uses [NVIDIA PyTorch 26.11](https://docs.nvidia.com/deeplearning/frameworks/pytorch-release-notes/rel-26-11.html), including CUDA 13.5 and TensorRT 11.5.0. NVIDIA lists JetPack 7.1 for PyTorch in its [compatibility table](https://docs.nvidia.com/deeplearning/frameworks/install-pytorch-jetson-platform-release-notes/pytorch-jetson-rel.html#compatibility), but [TensorRT 11.5.0 does not support JetPack](https://docs.nvidia.com/deeplearning/tensorrt/latest/api/migration/tensorrt-10x-to-11x-jetson.html), including Thor; NVIDIA supports only TensorRT 11.4.1 on Jetson, with JetPack 7.2.2 or later. Use this image only for PyTorch workloads on a supported host. For Jetson TensorRT exports, use the native installation below with the TensorRT 10.x runtime supported by your JetPack release. JetPack 7.2 on Thor or Orin requires separate container validation. Rebuild engines for the target GPU and TensorRT version.
+    The `latest-nvidia-arm64` image uses [NVIDIA PyTorch 26.12](https://docs.nvidia.com/deeplearning/frameworks/pytorch-release-notes/rel-26-12.html), including CUDA 13.5 and TensorRT 11.5.0. NVIDIA lists JetPack 7.1 for PyTorch in its [compatibility table](https://docs.nvidia.com/deeplearning/frameworks/install-pytorch-jetson-platform-release-notes/pytorch-jetson-rel.html#compatibility), but [TensorRT 11.5.0 does not support JetPack](https://docs.nvidia.com/deeplearning/tensorrt/latest/api/migration/tensorrt-10x-to-11x-jetson.html), including Thor; NVIDIA supports TensorRT 11.4.1 on Jetson with JetPack 7.2.2 or later and TensorRT 11.5.1 with JetPack 7.3. Use this image only for PyTorch workloads on a supported host. For Jetson TensorRT exports, use the native installation below with the TensorRT runtime supported by your JetPack release. JetPack 7.2 on Thor or Orin requires separate container validation. Rebuild engines for the target GPU and TensorRT version.
 
 For JetPack 4, 5, and 6 images, continue to [Use TensorRT on NVIDIA Jetson](#use-tensorrt-on-nvidia-jetson). The JetPack 7.1 image above is for PyTorch workloads only.
 
@@ -235,16 +235,10 @@ Use an ONNX Runtime GPU wheel matched to your JetPack, Python, and CUDA versions
 
 You can find all available `onnxruntime-gpu` packages—organized by JetPack version, Python version, and other compatibility details—in the [Jetson Zoo ONNX Runtime compatibility matrix](https://elinux.org/Jetson_Zoo#ONNX_Runtime).
 
-For **JetPack 6** with `Python 3.10` support, you can install `onnxruntime-gpu 1.23.0`:
+For **JetPack 6** with `Python 3.10` support, you can install `onnxruntime-gpu 1.24.0`:
 
 ```bash
-pip install https://github.com/ultralytics/assets/releases/download/v0.0.0/onnxruntime_gpu-1.23.0-cp310-cp310-linux_aarch64.whl
-```
-
-Alternatively, for `onnxruntime-gpu 1.20.0`:
-
-```bash
-pip install https://github.com/ultralytics/assets/releases/download/v0.0.0/onnxruntime_gpu-1.20.0-cp310-cp310-linux_aarch64.whl
+pip install https://github.com/ultralytics/assets/releases/download/v0.0.0/onnxruntime_gpu-1.24.0-cp310-cp310-linux_aarch64.whl
 ```
 
 ### Run on JetPack 5.1.2
@@ -313,13 +307,13 @@ pip install onnxruntime_gpu-1.17.0-cp38-cp38-linux_aarch64.whl
 
 ## Use TensorRT on NVIDIA Jetson
 
-Among all the model export formats supported by Ultralytics, TensorRT offers the highest inference performance on NVIDIA Jetson devices, making it our top recommendation for Jetson deployments. Before exporting, install the TensorRT Python bindings supplied for your JetPack release and verify them with `python3 -c "import tensorrt; print(tensorrt.__version__)"`. Keep the supported TensorRT 10.x runtime on JetPack 6/7; do not replace it with TensorRT 11. For setup instructions and advanced usage, see our [dedicated TensorRT integration guide](../integrations/tensorrt.md).
+Among all the model export formats supported by Ultralytics, TensorRT offers the highest inference performance on NVIDIA Jetson devices, making it our top recommendation for Jetson deployments. Before exporting, install the TensorRT Python bindings supplied for your JetPack release and verify them with `python3 -c "import tensorrt; print(tensorrt.__version__)"`. Keep the supported TensorRT 10.x runtime on JetPack 6; do not replace it with TensorRT 11. For setup instructions and advanced usage, see our [dedicated TensorRT integration guide](../integrations/tensorrt.md).
 
 You can also export from the browser without configuring the build environment locally. In the [Ultralytics Platform model Export tab](../platform/train/models.md#nvidia-jetson-tensorrt-targets), select TensorRT and the intended Jetson target. Thor selections are validated on physical Thor hardware. The six Orin selections currently produce AGX-Orin-built candidate engines; validate them on the intended Orin SKU before deployment.
 
 !!! warning "TensorRT engines are device-specific"
 
-    TensorRT profiles and tunes an engine on its build GPU. Match the target's GPU architecture and TensorRT/CUDA runtime, and validate every downloaded engine on the deployment device. Same-architecture Orin SKUs are not an automatic portability guarantee, and [INT8 calibration](https://www.ultralytics.com/glossary/model-quantization) should use the target device for best results.
+    TensorRT profiles and tunes an engine on its build GPU. Match the target's GPU architecture and TensorRT/CUDA runtime, and validate every downloaded engine on the deployment device. Same-architecture Orin SKUs are not an automatic portability guarantee, and [INT8 calibration](https://www.ultralytics.com/glossary/model-quantization) should use the target device for best results. If INT8 loses too much accuracy, fine-tune the checkpoint with [quantization-aware training](quantization-aware-training.md) on your training machine.
 
 ### Convert Model to TensorRT and Run Inference
 
@@ -361,7 +355,7 @@ The [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) model
 
 !!! warning "TensorRT and DLA compatibility"
 
-    NVIDIA lists TensorRT 10.7 as the last 10.x release with [DLA support](https://docs.nvidia.com/deeplearning/tensorrt/latest/inference-library/work-with-dla.html), and Jetson AGX Thor has no DLA. On JetPack 7, Ultralytics exports with TensorRT 10.15 or newer and below 11, so Ultralytics DLA export is not available on JetPack 7. NVIDIA's exception is the [TensorRT 11.4.1 SBSA build](https://docs.nvidia.com/deeplearning/tensorrt/latest/api/migration/tensorrt-10x-to-11x-jetson.html) on JetPack 7.2.2 or later, with DLA on Jetson AGX Orin only; Ultralytics does not use TensorRT 11 on Jetson yet and raises an error for `device=dla:0` on TensorRT 11.
+    NVIDIA lists TensorRT 10.7 as the last 10.x release with [DLA support](https://docs.nvidia.com/deeplearning/tensorrt/latest/inference-library/work-with-dla.html), and Jetson AGX Thor has no DLA. On JetPack 7, Ultralytics exports with TensorRT 10.15 or newer, so Ultralytics DLA export is not available on JetPack 7. NVIDIA's exception is the [TensorRT 11.4.1 SBSA build](https://docs.nvidia.com/deeplearning/tensorrt/latest/api/migration/tensorrt-10x-to-11x-jetson.html) on JetPack 7.2.2 or later, with DLA on Jetson AGX Orin only; Ultralytics raises an error for `device=dla:0` on TensorRT 11.
 
 The following Jetson devices are equipped with DLA hardware:
 
@@ -410,7 +404,7 @@ The following Jetson devices are equipped with DLA hardware:
 
 ## NVIDIA Jetson YOLO26 Benchmarks
 
-YOLO26 benchmarks were run by the Ultralytics team on 11 different model formats measuring speed and [accuracy](https://www.ultralytics.com/glossary/accuracy): PyTorch, TorchScript, ONNX, OpenVINO, TensorRT, TF SavedModel, TF GraphDef, TF Lite, MNN, NCNN, ExecuTorch. Benchmarks were run on NVIDIA Jetson AGX Thor Developer Kit, NVIDIA Jetson AGX Orin Developer Kit (64GB), NVIDIA Jetson Orin Nano Super Developer Kit and Seeed Studio reComputer J4012 powered by Jetson Orin NX 16GB device at FP32 precision with the default input image size of 640.
+YOLO26 benchmarks were run by the Ultralytics team on up to 10 different model formats measuring speed and [accuracy](https://www.ultralytics.com/glossary/accuracy): PyTorch, TorchScript, ONNX, OpenVINO, TensorRT, TF SavedModel, TF GraphDef, TF Lite, MNN, and NCNN (NCNN is included on Orin devices). Benchmarks were run on NVIDIA Jetson AGX Thor Developer Kit, NVIDIA Jetson AGX Orin Developer Kit (64GB), NVIDIA Jetson Orin Nano Super Developer Kit and Seeed Studio reComputer J4012 powered by Jetson Orin NX 16GB device at FP32 precision with the default input image size of 640.
 
 For a separate YOLOv8l study on Jetson Orin NX, see [measured power and energy per frame](../modes/benchmark.md#how-do-i-measure-energy-per-frame).
 
@@ -448,7 +442,7 @@ Even though all model exports work on NVIDIA Jetson, the comparison chart below 
 
 ### Detailed Comparison Tables
 
-The table below shows the benchmark results for five different [YOLO26 models](https://platform.ultralytics.com/ultralytics/yolo26) (YOLO26n, YOLO26s, YOLO26m, YOLO26l, YOLO26x) across 11 different formats (PyTorch, TorchScript, ONNX, OpenVINO, TensorRT, TF SavedModel, TF GraphDef, TF Lite, MNN, NCNN, ExecuTorch), giving the status, size, [mAP<sub>50-95</sub>(B)](https://www.ultralytics.com/glossary/mean-average-precision-map) metric, and inference time for each combination.
+The tables below show the benchmark results for five different [YOLO26 models](https://platform.ultralytics.com/ultralytics/yolo26) (YOLO26n, YOLO26s, YOLO26m, YOLO26l, YOLO26x) across up to 10 different formats (PyTorch, TorchScript, ONNX, OpenVINO, TensorRT, TF SavedModel, TF GraphDef, TF Lite, MNN, and NCNN on Orin devices), giving the status, size, [mAP<sub>50-95</sub>(B)](https://www.ultralytics.com/glossary/mean-average-precision-map) metric, and inference time for each combination.
 
 #### NVIDIA Jetson AGX Thor Developer Kit
 

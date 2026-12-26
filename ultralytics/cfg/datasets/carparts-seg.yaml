@@ -3,7 +3,7 @@
 # Carparts-seg dataset curated by Ultralytics
 # Dataset license: CC BY 4.0
 # Documentation: https://docs.ultralytics.com/datasets/segment/carparts-seg
-# Example usage: yolo train data=carparts-seg.yaml
+# Example usage: yolo segment train data=carparts-seg.yaml model=yolo26n-seg.pt
 # parent
 # ├── ultralytics
 # └── datasets

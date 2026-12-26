@@ -2,7 +2,7 @@
 
 <img alt="Rust" src="https://img.shields.io/badge/Rust-000000.svg?logo=rust&logoColor=white"> <img alt="ONNX Runtime" src="https://img.shields.io/badge/ONNX%20Runtime-717272.svg?logo=onnx&logoColor=white"> <a href="https://docs.ultralytics.com" target="_blank"><img alt="Ultralytics Docs" src="https://img.shields.io/badge/Ultralytics-Docs-042AFF.svg?logo=ultralytics&logoColor=white"></a>
 
-This repository provides a Rust demonstration for performing Ultralytics YOLO tasks like [Detection](https://docs.ultralytics.com/tasks/detect), [Segmentation](https://docs.ultralytics.com/tasks/segment), [Classification](https://docs.ultralytics.com/tasks/classify), and [Pose Estimation](https://docs.ultralytics.com/tasks/pose) with [YOLOv8](https://docs.ultralytics.com/models/yolov8) and [YOLO26](https://docs.ultralytics.com/models/yolo26) ONNX models using the [ONNXRuntime](https://onnxruntime.ai/).
+This repository provides a Rust demonstration for performing Ultralytics YOLO tasks like [Detection](https://docs.ultralytics.com/tasks/detect), [Segmentation](https://docs.ultralytics.com/tasks/segment), [Classification](https://docs.ultralytics.com/tasks/classify), and [Pose Estimation](https://docs.ultralytics.com/tasks/pose) with [YOLOv8](https://docs.ultralytics.com/models/yolov8) and [YOLO26](https://docs.ultralytics.com/models/yolo26) ONNX models using [ONNX Runtime](https://onnxruntime.ai/).
 
 ## ✨ Recently Updated
 
@@ -23,12 +23,12 @@ For a maintained Rust library and CLI covering every Ultralytics YOLO task, see 
 
 Please follow the official Rust installation guide: [https://rust-lang.org/tools/install](https://rust-lang.org/tools/install).
 
-### 2. ONNXRuntime Linking
+### 2. ONNX Runtime Linking
 
 - The `download-binaries` and `copy-dylibs` features of the `ort` crate (enabled in `Cargo.toml`) download prebuilt ONNX Runtime binaries at build time, so no manual setup is needed on supported platforms.
 - To link your own ONNX Runtime build instead, refer to the [ORT documentation](https://ort.pyke.io/setup/linking).
 
-### 3. [Optional] Install CUDA & CuDNN & TensorRT
+### 3. [Optional] Install CUDA, cuDNN, and TensorRT
 
 - The CUDA execution provider requires [CUDA](https://developer.nvidia.com/cuda/toolkit) `12.x` and [cuDNN](https://developer.nvidia.com/cuda/cuda-x-libraries/cudnn) `9.x`.
 - The TensorRT execution provider additionally requires [TensorRT](https://developer.nvidia.com/tensorrt) `10.x`.

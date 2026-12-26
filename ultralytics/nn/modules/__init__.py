@@ -13,7 +13,7 @@ Examples:
     >>> m = Conv(128, 128)
     >>> f = f"{m._get_name()}.onnx"
     >>> torch.onnx.export(m, x, f)
-    >>> subprocess.run(f"onnxslim {f} {f} && open {f}", shell=True, check=True)  # pip install onnxslim
+    >>> subprocess.run(["open", f], check=True)
 """
 
 from .block import (

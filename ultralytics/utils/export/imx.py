@@ -128,15 +128,7 @@ def _inference(self, x: dict[str, torch.Tensor]) -> tuple[torch.Tensor, torch.Te
 def pose_forward(self, x: list[torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Forward pass for imx pose estimation, including keypoint decoding."""
     bs = x[0].shape[0]  # batch size
-    nk_out = getattr(self, "nk_output", self.nk)
-    kpt = torch.cat([self.cv4[i](x[i]).view(bs, nk_out, -1) for i in range(self.nl)], -1)
-
-    # If using Pose26 with 5 dims, convert to 3 dims for export
-    if hasattr(self, "nk_output") and self.nk_output != self.nk:
-        spatial = kpt.shape[-1]
-        kpt = kpt.view(bs, self.kpt_shape[0], self.kpt_shape[1] + 2, spatial)
-        kpt = kpt[:, :, :-2, :]  # Remove sigma_x, sigma_y
-        kpt = kpt.view(bs, self.nk, spatial)
+    kpt = torch.cat([self.cv4[i](x[i]).view(bs, self.nk, -1) for i in range(self.nl)], -1)
     x = Detect.forward(self, x)
     pred_kpt = self.kpts_decode(kpt)
     return *x, pred_kpt.permute(0, 2, 1)
@@ -169,7 +161,7 @@ class NMSWrapper(torch.nn.Module):
             score_threshold (float): Score threshold for non-maximum suppression.
             iou_threshold (float): Intersection over union threshold for non-maximum suppression.
             max_detections (int): The number of detections to return.
-            task (str): Task type, one of 'detect', 'pose', or 'segment'.
+            task (str): Task type, one of 'detect', 'segment', or 'pose'.
         """
         super().__init__()
         self.model = model
@@ -225,8 +217,8 @@ def torch2imx(
     """Export YOLO model to IMX format for deployment on Sony IMX500 devices.
 
     This function quantizes a YOLO model using Model Compression Toolkit (MCT) and exports it to IMX format compatible
-    with Sony IMX500 edge devices. It supports both YOLOv8n and YOLO11n models for detection, segmentation, pose
-    estimation, and classification tasks.
+    with Sony IMX500 edge devices. It supports both YOLOv8n and YOLO11n models for detection, segmentation,
+    classification, and pose estimation tasks.
 
     Args:
         model (torch.nn.Module): The YOLO model to export. Must be YOLOv8n or YOLO11n.
@@ -256,7 +248,7 @@ def torch2imx(
 
     Notes:
         - Auto-installs Java>=17, model-compression-toolkit, imx500-converter, and related packages if not present
-        - Only supports YOLOv8n and YOLO11n models (detection, segmentation, pose, and classification tasks)
+        - Only supports YOLOv8n and YOLO11n models (detection, segmentation, classification, and pose tasks)
         - Output includes quantized ONNX model, IMX binary, and labels.txt file
     """
     # Install Java>=17, checked again after the install so a missing Java fails before the packages and quantization
@@ -277,10 +269,9 @@ def torch2imx(
 
     check_requirements(
         (
-            "model-compression-toolkit>=2.4.1",
+            "model-compression-toolkit>=2.4.4",
             "edge-mdt-cl>=1.1.0",
             "edge-mdt-tpc>=1.2.0",
-            "pydantic<2.12",
             "imx500-converter[pt]>=3.18.2",
             "pulp<4",  # MCT 2.5.1 fails with PuLP 4, fixed in SonySemiconductorSolutions/mct-model-optimization#1696
         )

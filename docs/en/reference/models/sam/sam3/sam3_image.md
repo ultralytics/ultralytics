@@ -14,8 +14,4 @@ keywords: Ultralytics, SAM3, SAM, image segmentation, semantic segmentation, mod
 
 ## ::: ultralytics.models.sam.sam3.sam3_image.SAM3SemanticModel
 
-<br><br><hr><br>
-
-## ::: ultralytics.models.sam.sam3.sam3_image._update_out
-
 <br><br>

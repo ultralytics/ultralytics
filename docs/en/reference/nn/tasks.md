@@ -72,6 +72,10 @@ keywords: Ultralytics, ultralytics.nn.tasks, API reference, YOLO, Python
 
 <br><br><hr><br>
 
+## ::: ultralytics.nn.tasks._encode_text_pe
+
+<br><br><hr><br>
+
 ## ::: ultralytics.nn.tasks.temporary_modules
 
 <br><br><hr><br>

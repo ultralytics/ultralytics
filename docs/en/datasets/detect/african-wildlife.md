@@ -7,7 +7,7 @@ creator:
     url: https://www.kaggle.com/datasets/biancaferreira/african-wildlife
 license:
     name: CC-BY-4.0
-    url: https://www.ultralytics.com/license
+    url: https://creativecommons.org/licenses/by/4.0/
 description: Train YOLO object detection models on the African Wildlife Dataset — 1,463 images across 4 classes (buffalo, elephant, rhino, zebra) with automatic download.
 keywords: African Wildlife Dataset, object detection, computer vision, YOLO26, buffalo, elephant, rhino, zebra, wildlife conservation, animal detection
 ---

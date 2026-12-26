@@ -69,7 +69,7 @@ def non_max_suppression(
     # Checks
     assert 0 <= conf_thres <= 1, f"Invalid Confidence threshold {conf_thres}, valid values are between 0.0 and 1.0"
     assert 0 <= iou_thres <= 1, f"Invalid IoU {iou_thres}, valid values are between 0.0 and 1.0"
-    if isinstance(prediction, (list, tuple)):  # model in validation mode, output = (inference_out, loss_out)
+    while isinstance(prediction, (list, tuple)):  # (inference_out, loss_out), Segment nests (inference_out, proto)
         prediction = prediction[0]  # select only inference output
     if classes is not None:
         classes = torch.tensor(classes, device=prediction.device)
@@ -243,7 +243,7 @@ class TorchNMS:
             i = torch.ones_like(sorted_idx).cumsum(0)
             ious = ious * (i.view(-1, 1) < i.view(1, -1))
         # NOTE: no if-else on len(boxes), keeping this path exportable
-        pick = torch.nonzero((ious > iou_threshold).sum(0) <= 0).squeeze_(-1)
+        pick = torch.nonzero((ious > iou_threshold).sum(0) <= 0)[:, 0]
         return sorted_idx[pick]
 
     @staticmethod

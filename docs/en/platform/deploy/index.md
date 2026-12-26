@@ -70,9 +70,9 @@ The shared inference service runs in 3 key regions. Requests to a model are rout
 flowchart TD
     A([User request]) --> B[Platform API]
     B --> C{Model data region?}
-    C -->|US| D[Iowa]
-    C -->|EU| E[Belgium]
-    C -->|AP| F[Taiwan]
+    C -->|US| D[Virginia]
+    C -->|EU| E[Frankfurt]
+    C -->|AP| F[Singapore]
 ```
 
 {% include "macros/platform-data-regions.md" %}

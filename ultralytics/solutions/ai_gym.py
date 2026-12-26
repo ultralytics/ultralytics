@@ -37,9 +37,9 @@ class AIGym(BaseSolution):
             **kwargs (Any): Keyword arguments passed to the parent class constructor including:
                 - model (str): Model name or path, defaults to "yolo26n-pose.pt".
         """
-        kwargs["model"] = kwargs.get("model", "yolo26n-pose.pt")
+        kwargs["model"] = kwargs.get("model") or "yolo26n-pose.pt"
         super().__init__(**kwargs)
-        self.states = defaultdict(lambda: {"angle": 0, "count": 0, "stage": "-"})  # Dict for count, angle and stage
+        self.states = defaultdict(lambda: {"angle": 0.0, "count": 0, "stage": "-"})  # Dict for count, angle and stage
 
         # Extract details from CFG single time for usage later
         self.up_angle = float(self.CFG["up_angle"])  # Pose up predefined angle to consider up pose
@@ -76,16 +76,19 @@ class AIGym(BaseSolution):
         """
         annotator = SolutionAnnotator(im0, line_width=self.line_width)  # Initialize annotator
 
-        self.extract_tracks(im0)  # Extract tracks (bounding boxes, classes, and masks)
+        self.extract_tracks(im0)  # Extract tracks (bounding boxes, classes, and keypoints)
 
         if len(self.boxes):
             kpt_data = self.tracks.keypoints.data.cpu().numpy()  # one host transfer, avoids per-keypoint GPU sync
 
-            for i, k in enumerate(kpt_data):
-                state = self.states[self.track_ids[i]]  # get state details
-                # Get keypoints and estimate the angle
-                state["angle"] = annotator.estimate_pose_angle(*[k[int(idx)] for idx in self.kpts])
+            for track_id, k in zip(self.track_ids, kpt_data):
+                state = self.states[track_id]  # get state details
+                pts = [k[int(idx)] for idx in self.kpts]
                 annotator.draw_specific_kpts(k, self.kpts, radius=self.line_width * 3)
+                if any((p[2] < 0.25 if len(p) > 2 else (p[0] == 0 and p[1] == 0)) for p in pts):
+                    continue
+                # Get keypoints and estimate the angle
+                state["angle"] = annotator.estimate_pose_angle(*pts)
 
                 # Determine stage and count logic based on angle thresholds
                 if state["angle"] < self.down_angle:
@@ -104,7 +107,7 @@ class AIGym(BaseSolution):
                         center_kpt=k[int(self.kpts[1])],  # center keypoint for display
                     )
         plot_im = annotator.result()
-        self.display_output(plot_im)  # Display output image, if environment support display
+        self.display_output(plot_im)  # Display output image, if environment supports display
 
         # Return SolutionResults aligned with currently tracked individuals only.
         # self.states is keyed by track_id and may contain entries for people who have

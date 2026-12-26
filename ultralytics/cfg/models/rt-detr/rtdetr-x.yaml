@@ -43,7 +43,7 @@ head:
 
   - [-1, 1, nn.Upsample, [None, 2, "nearest"]]
   - [4, 1, Conv, [384, 1, 1, None, 1, 1, False]] # 23 input_proj.0
-  - [[-2, -1], 1, Concat, [1]] # cat backbone P4
+  - [[-2, -1], 1, Concat, [1]] # cat backbone P3
   - [-1, 3, RepC3, [384]] # X3 (25), fpn_blocks.1
 
   - [-1, 1, Conv, [384, 3, 2]] # 26, downsample_convs.0

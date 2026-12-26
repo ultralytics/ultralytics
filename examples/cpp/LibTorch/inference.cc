@@ -20,6 +20,10 @@ Predictor::Predictor(const Config& config) : config_(config), device_(torch::kCP
     extra_files["config.txt"] = "";
     module_ = torch::jit::load(config_.model_path, device_, extra_files);
     module_.eval();
+    for (const auto& p : module_.parameters()) {
+        input_fp16_ = (p.scalar_type() == torch::kHalf);
+        break;
+    }
 
     load_metadata(extra_files["config.txt"]);
 }
@@ -29,15 +33,7 @@ void Predictor::load_metadata(const std::string& cfg) {
     if (std::regex_search(cfg, m, std::regex("\"task\"\\s*:\\s*\"([^\"]+)\""))) task_ = TaskFromString(m[1]);
     if (std::regex_search(cfg, m, std::regex("\"imgsz\"\\s*:\\s*\\[\\s*(\\d+)"))) imgsz_ = std::stoi(m[1]);
 
-    names_.clear();
-    // Handle both Python-dict ("0: 'person'") and JSON ("\"0\": \"person\"") key styles.
-    std::regex item("['\"]?(\\d+)['\"]?\\s*:\\s*['\"]([^'\"]*)['\"]");
-    for (std::sregex_iterator it(cfg.begin(), cfg.end(), item), end; it != end; ++it) {
-        int idx = std::stoi((*it)[1].str());
-        if (static_cast<int>(names_.size()) <= idx) names_.resize(idx + 1);
-        names_[idx] = (*it)[2].str();
-    }
-    if (names_.empty()) names_ = CocoNames();
+    names_ = ParseNames(cfg, /*from_json=*/true);
 }
 
 std::vector<Result> Predictor::predict(const cv::Mat& image, cv::Mat& semantic) {
@@ -48,6 +44,7 @@ std::vector<Result> Predictor::predict(const cv::Mat& image, cv::Mat& semantic) 
     torch::NoGradGuard no_grad;
     torch::Tensor input_tensor =
         torch::from_blob(blob.data(), {1, 3, imgsz_, imgsz_}, torch::kFloat32).clone().to(device_);
+    if (input_fp16_) input_tensor = input_tensor.to(torch::kHalf);
     torch::jit::IValue output = module_.forward({input_tensor});
 
     // Collect output tensors (a single tensor for most tasks, a tuple for segment).
@@ -65,7 +62,7 @@ std::vector<Result> Predictor::predict(const cv::Mat& image, cv::Mat& semantic) 
     int main_idx = 0, aux_idx = -1;
     std::vector<std::vector<int64_t>> shapes(tensors.size());
     for (size_t i = 0; i < tensors.size(); ++i) {
-        tensors[i] = tensors[i].to(torch::kCPU).contiguous();
+        tensors[i] = tensors[i].to(torch::kCPU, torch::kFloat32).contiguous();
         const auto sz = tensors[i].sizes();
         shapes[i].assign(sz.begin(), sz.end());
         if (sz.size() == 4) aux_idx = static_cast<int>(i);
@@ -91,8 +88,7 @@ std::vector<Result> Predictor::predict(const cv::Mat& image, cv::Mat& semantic) 
                                       imgsz_, image.size());
         }
         case Task::Semantic:
-            PostprocessSemantic(tensors[main_idx].data_ptr<float>(), shapes[main_idx], scale, imgsz_,
-                                image.size(), semantic);
+            PostprocessSemantic(data, shp, scale, imgsz_, image.size(), semantic);
             return {};
         default:
             return {};

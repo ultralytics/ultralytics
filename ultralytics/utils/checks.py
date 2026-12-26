@@ -30,14 +30,12 @@ from ultralytics.utils import (
     AUTOINSTALL,
     GIT,
     IS_COLAB,
-    IS_DOCKER,
     IS_JUPYTER,
     IS_PIP_PACKAGE,
     LINUX,
     LOGGER,
     MACOS,
     MACOS_VERSION,
-    ONLINE,
     PLATFORM_URL,
     PYTHON_VERSION,
     RKNN_CHIPS,
@@ -54,12 +52,13 @@ from ultralytics.utils import (
     downloads,
     env_bool,
     is_github_action_running,
+    is_online,
     is_pip_package,
     url2file,
 )
 from ultralytics.utils.files import missing_path_hint
 
-REMOTE_FILE_PREFIXES = ("https://", "http://", "rtsp://", "rtmp://", "tcp://", "ul://", "gs://")
+REMOTE_FILE_PREFIXES = ("https://", "http://", "rtsp://", "rtmp://", "tcp://", "ul://", "gs://", "hf://")
 
 
 def normalize_platform_uri(uri):
@@ -175,7 +174,7 @@ def parse_requirements(file_path=ROOT.parent / "requirements.txt", package="", e
             Marker = None
 
         requires = [
-            x
+            x.partition(";")[0]
             for x in metadata.distribution(package).requires or ()  # None when no requirements are declared
             if ("extra == " in x) == bool(extra)
             and (";" not in x or (Marker and Marker(x.partition(";")[2]).evaluate({"extra": extra})))
@@ -262,19 +261,19 @@ def check_imgsz(imgsz, stride=32, min_dim=1, max_dim=2, floor=0):
     # Convert stride to integer if it is a tensor
     stride = int(stride.max() if isinstance(stride, torch.Tensor) else stride)
 
-    # Convert image size to list if it is an integer
-    if isinstance(imgsz, int):
-        imgsz = [imgsz]
-    elif isinstance(imgsz, (list, tuple)):
-        imgsz = list(imgsz)
-    elif isinstance(imgsz, str):  # i.e. '640' or '[640,640]'
+    # Parse string input before normalizing to list of ints
+    if isinstance(imgsz, str):  # i.e. '640', '640,480', or '[640,640]'
         try:
-            imgsz = [int(imgsz)] if imgsz.isnumeric() else ast.literal_eval(imgsz)
+            imgsz = ast.literal_eval(imgsz.strip())
         except (ValueError, SyntaxError):
             raise ValueError(
                 f"'imgsz={imgsz}' is not a valid image size. "
                 f"Valid imgsz values are int i.e. 'imgsz=640' or list i.e. 'imgsz=[640,640]'"
             ) from None
+    if isinstance(imgsz, int):
+        imgsz = [imgsz]
+    elif isinstance(imgsz, (list, tuple)):
+        imgsz = list(imgsz)
     else:
         raise TypeError(
             f"'imgsz={imgsz}' is of invalid type {type(imgsz).__name__}. "
@@ -306,14 +305,14 @@ def check_imgsz(imgsz, stride=32, min_dim=1, max_dim=2, floor=0):
 
 @functools.lru_cache
 def check_uv():
-    """Return True if the uv package manager is installed and can run successfully."""
+    """Return the path to a working uv executable, or None if uv is unavailable."""
+    uv = shutil.which("uv") or str(Path(sys.executable).with_name("uv.exe" if WINDOWS else "uv"))
     try:
-        return subprocess.run(["uv", "-V"], capture_output=True, check=False).returncode == 0
-    except FileNotFoundError:
-        return False
+        return uv if subprocess.run([uv, "-V"], capture_output=True, check=False).returncode == 0 else None
+    except OSError:
+        return None
 
 
-@functools.lru_cache
 def check_version(
     current: str = "0.0.0",
     required: str = "0.0.0",
@@ -347,6 +346,10 @@ def check_version(
 
         Check if current version is between 20.04 and 22.04 (both exclusive)
         >>> check_version(current="21.10", required=">20.04,<22.04")
+
+    Notes:
+        Never cache this function, e.g. with `functools.lru_cache`. Packages can be installed or updated while Python
+        runs, such as from a notebook, and a cached result would keep reporting the old state.
     """
     if not current:  # if current is '' or None
         LOGGER.warning(f"invalid check_version({current}, {required}) requested, please check values.")
@@ -371,22 +374,30 @@ def check_version(
     if not required:  # if required is '' or None
         return True
 
-    if "sys_platform" in required and (  # i.e. required='<2.4.0,>=1.8.0; sys_platform == "win32"'
-        (WINDOWS and "win32" not in required)
-        or (LINUX and "linux" not in required)
-        or (MACOS and "macos" not in required and "darwin" not in required)
-    ):
-        return True
+    req, _, marker = required.partition(";")
+    if "sys_platform" in marker:  # i.e. required='<2.4.0,>=1.8.0; sys_platform == "win32"'
+        matched = (
+            (WINDOWS and "win32" in marker)
+            or (LINUX and "linux" in marker)
+            or (MACOS and ("macos" in marker or "darwin" in marker))
+        )
+        if matched == bool(re.search(r"sys_platform\s*!=", marker)):
+            return True
 
     result = True
     c = parse_version(current)  # '1.2.3' -> (1, 2, 3)
-    for r in required.strip(",").split(","):
+    for r in req.strip(",").split(","):
+        if not (r := r.strip()):
+            continue
         op, version = re.match(r"([^0-9]*)([\d.]+)", r).groups()  # split '>=22.04' -> ('>=', '22.04')
-        if not op:
-            op = ">="  # assume >= if no op passed
-        v = parse_version(version)  # '1.2.3' -> (1, 2, 3)
-        n = max(len(c), len(v))  # pad to equal length so 4-segment pins like '!=4.13.0.90' compare exactly
-        cn, vn = c + (0,) * (n - len(c)), v + (0,) * (n - len(v))
+        op = op.strip() or ">="  # assume >= if no op passed
+        if r.endswith(".*"):
+            vn = tuple(int(x) for x in version.rstrip(".").split("."))
+            cn = (c + (0,) * (len(vn) - len(c)))[: len(vn)]
+        else:
+            v = parse_version(version)  # '1.2.3' -> (1, 2, 3)
+            n = max(len(c), len(v))  # pad to equal length so 4-segment pins like '!=4.13.0.90' compare exactly
+            cn, vn = c + (0,) * (n - len(c)), v + (0,) * (n - len(v))
         if (
             (op == "==" and cn != vn)
             or (op == "!=" and cn == vn)
@@ -431,12 +442,12 @@ def check_pip_update_available():
     Returns:
         (bool): True if an update is available, False otherwise.
     """
-    if ONLINE and IS_PIP_PACKAGE:
+    if IS_PIP_PACKAGE and is_online():
         try:
             from ultralytics import __version__
 
             latest = check_latest_pypi_version()
-            if check_version(__version__, f"<{latest}"):  # check if current version is < latest version
+            if latest and check_version(__version__, f"<{latest}"):  # check if current version is < latest version
                 LOGGER.info(
                     f"New https://pypi.org/project/ultralytics/{latest} available 😃 "
                     f"Update with 'pip install -U ultralytics'"
@@ -506,7 +517,7 @@ def check_font(font=FONT):
         with contextlib.suppress(OSError):
             return ImageFont.truetype(name, 10).path
 
-    if ONLINE:
+    if is_online():
         with contextlib.suppress(ConnectionError):  # Optional fonts can fall back to Pillow's default.
             return downloads.safe_download(url=f"{ASSETS_URL}/{name}", file=file, retry=0)
 
@@ -624,7 +635,7 @@ def check_requirements(requirements=ROOT.parent / "requirements.txt", exclude=()
 
         for candidate in candidates:
             r_stripped = candidate.partition(" @ ")[0].rpartition("/")[-1].replace(".git", "")  # PEP 508 or git URL
-            match = re.match(r"([a-zA-Z0-9-_.]+)(?:\[([^\]]*)\])?([<>!=~]+.*)?", r_stripped)
+            match = re.match(r"([a-zA-Z0-9-_.]+)(?:\[([^\]]*)\])?\s*([<>!=~]+.*)?", r_stripped)
             name, required = match[1], match[3].strip() if match[3] else ""
             try:
                 if not check_version(metadata.version(name), required):
@@ -649,14 +660,14 @@ def check_requirements(requirements=ROOT.parent / "requirements.txt", exclude=()
             pkgs.append(pkg)
 
     @Retry(times=2, delay=1)
-    def attempt_install(packages, commands, use_uv):
+    def attempt_install(packages, commands, uv):
         """Attempt package installation with uv if available, falling back to pip."""
-        if use_uv:
+        if uv:
             # Use --python to explicitly target current interpreter (venv or system)
             # This ensures correct installation when VIRTUAL_ENV env var isn't set
             return subprocess.check_output(
                 [
-                    "uv",
+                    uv,
                     "pip",
                     "install",
                     "--no-cache-dir",
@@ -683,9 +694,8 @@ def check_requirements(requirements=ROOT.parent / "requirements.txt", exclude=()
             LOGGER.info(f"{prefix} Ultralytics requirement{'s' * (n > 1)} {pkgs} not found, attempting AutoUpdate...")
             try:
                 t = time.time()
-                assert ONLINE, "AutoUpdate skipped (offline)"
-                use_uv = check_uv()
-                LOGGER.info(attempt_install(packages, cmds, use_uv=use_uv))
+                assert is_online(), "AutoUpdate skipped (offline)"
+                LOGGER.info(attempt_install(packages, cmds, uv=check_uv()))
                 dt = time.time() - t
                 LOGGER.info(f"{prefix} AutoUpdate success ✅ {dt:.1f}s")
                 LOGGER.warning(
@@ -708,11 +718,7 @@ def check_requirements(requirements=ROOT.parent / "requirements.txt", exclude=()
 
 
 def check_executorch_requirements():
-    """Check and install ExecuTorch requirements including platform-specific dependencies."""
-    # BUG executorch build on arm64 Docker requires packaging>=22.0 https://github.com/pypa/setuptools/issues/4483
-    if LINUX and ARM64 and IS_DOCKER:
-        check_requirements("packaging>=22.0")
-
+    """Check and install ExecuTorch requirements."""
     # executorch>=1.5 no longer declares its torch floor and its runtime fails below torch 2.13 with "tensor does not
     # have a device", so cap it where pip can no longer pair the two itself
     executorch = "executorch" if check_version(TORCH_VERSION, "2.13.0") else "executorch<1.5"
@@ -743,7 +749,9 @@ def check_tensorrt(min_version: str = "7.0.0"):
     """
     if LINUX:
         spec = f">={min_version},!=10.2.0"
-        check_requirements([(f"tensorrt-cu{torch.version.cuda.split('.')[0]}{spec}", f"tensorrt{spec}")])
+        cuda = torch.version.cuda
+        candidates = (f"tensorrt-cu{cuda.split('.')[0]}{spec}", f"tensorrt{spec}") if cuda else (f"tensorrt{spec}",)
+        check_requirements([candidates])
 
 
 def check_torchvision():
@@ -848,7 +856,8 @@ def check_file(file, suffix="", download=True, download_dir=".", hard=True):
     """Search/download file (if necessary), check suffix (if provided), and return path.
 
     Args:
-        file (str | Path): File name or path, URL, Ultralytics Platform URI (ul://) or web URL, or GCS path (gs://).
+        file (str | Path): File name or path, URL, Ultralytics Platform URI (ul://) or web URL, GCS path (gs://), or
+            Hugging Face URI (hf://owner/repo/file) or web URL.
         suffix (str | tuple): Acceptable suffix or tuple of suffixes to validate against the file.
         download (bool): Whether to download the file if it doesn't exist locally.
         download_dir (str | Path): Directory to download the file to.
@@ -859,11 +868,11 @@ def check_file(file, suffix="", download=True, download_dir=".", hard=True):
 
     Raises:
         FileNotFoundError: If the file is not found or multiple files match, and hard=True.
-        ValueError: If an Ultralytics Platform URI contains an unsafe path.
+        ValueError: If an Ultralytics Platform or Hugging Face URI is incomplete or contains an unsafe path.
     """
     file = normalize_platform_uri(file)  # accept Platform web URLs (rewritten to ul://)
     check_suffix(file, suffix)  # optional
-    file = str(file).strip()  # convert to string and strip spaces
+    file = os.path.expanduser(str(file).strip())  # convert to string, strip spaces and expand ~
     file = check_yolov5u_filename(file)  # yolov5n -> yolov5nu
     if (
         not file
@@ -872,26 +881,23 @@ def check_file(file, suffix="", download=True, download_dir=".", hard=True):
         or file.lower().startswith("grpc://")
     ):  # file exists or gRPC Triton images
         return file
-    elif download and file.lower().startswith("ul://"):  # Ultralytics Platform URI
-        url = resolve_platform_uri(file, hard=hard)  # Convert to signed HTTPS URL
-        if url is None:
-            return []  # Not found, soft fail (consistent with file search behavior)
-        # Use URI path for unique directory structure: ul://user/project/model -> user/project/model/filename.pt
-        uri_path = Path(file[5:])  # Remove "ul://"
-        if uri_path.is_absolute() or ".." in uri_path.parts:
-            raise ValueError(f"Unsafe Ultralytics Platform URI path: {file}")
-        local_file = Path(download_dir) / uri_path / url2file(url)
-        if local_file.exists():
-            LOGGER.info(f"Found {clean_url(url)} locally at {local_file}")
-        else:
-            local_file.parent.mkdir(parents=True, exist_ok=True)
-            downloads.safe_download(url=url, file=local_file, unzip=False)
-        return str(local_file)
     elif download and file.lower().startswith(REMOTE_FILE_PREFIXES):  # download
+        # Hugging Face page or download URL -> hf://owner/repo/file
+        file = re.sub(r"(?i)^https://(?:huggingface|hf)\.co/([^/]+/[^/]+)/(?:blob|resolve)/main/", r"hf://\1/", file)
+        url, folder = file, Path()  # warning: Pathlib turns :// -> :/
         if file.lower().startswith("gs://"):
-            file = "https://storage.googleapis.com/" + file[5:]  # convert gs:// to public HTTPS URL
-        url = file  # warning: Pathlib turns :// -> :/
-        file = Path(download_dir) / url2file(file)  # '%2F' to '/', split authentication query strings
+            url = "https://storage.googleapis.com/" + file[5:]  # convert gs:// to public HTTPS URL
+        elif file.lower().startswith("hf://"):  # many repositories use the same file names, so keep one folder for each
+            url = re.sub(r"(?i)^hf://([^/]+/[^/]+)/(?=.*[^/.]$)", r"https://huggingface.co/\1/resolve/main/", file)
+            folder = Path(clean_url(file)[5:]).parent
+        elif file.lower().startswith("ul://"):  # ul://user/project/model -> user/project/model/filename.pt
+            url = resolve_platform_uri(file, hard=hard)  # Convert to signed HTTPS URL
+            if url is None:
+                return []  # Not found, soft fail (consistent with file search behavior)
+            folder = Path(file[5:])
+        if url.lower().startswith("hf://") or folder.is_absolute() or ".." in folder.parts:
+            raise ValueError(f"Invalid URI: {file}. Use ul://user/project/model or hf://owner/repo/file.pt")
+        file = Path(download_dir) / folder / url2file(url)  # '%2F' to '/', split authentication query strings
         if file.exists():
             LOGGER.info(f"Found {clean_url(url)} locally at {file}")  # file already exists
         else:
@@ -1144,8 +1150,6 @@ def check_amp(model):
 
 def check_multiple_install():
     """Check if there are multiple Ultralytics installations."""
-    import sys
-
     try:
         result = subprocess.run(
             [sys.executable, "-m", "pip", "show", "ultralytics"], capture_output=True, text=True, check=False

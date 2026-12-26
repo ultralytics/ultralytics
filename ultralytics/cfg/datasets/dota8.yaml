@@ -2,7 +2,7 @@
 
 # DOTA8 dataset (8 images from the DOTAv1 split) by Ultralytics
 # Documentation: https://docs.ultralytics.com/datasets/obb/dota8
-# Example usage: yolo train model=yolov8n-obb.pt data=dota8.yaml
+# Example usage: yolo obb train data=dota8.yaml model=yolo26n-obb.pt
 # parent
 # ├── ultralytics
 # └── datasets

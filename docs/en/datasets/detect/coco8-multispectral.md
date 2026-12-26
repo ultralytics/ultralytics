@@ -81,7 +81,7 @@ The COCO8-Multispectral dataset is configured using a YAML file, which defines d
     cv2.imwritemulti("example.tiff", image)
 
     # Read TIFF
-    success, frames_list = cv2.imreadmulti("example.tiff")
+    success, frames_list = cv2.imreadmulti("example.tiff", flags=cv2.IMREAD_UNCHANGED)
     image = np.stack(frames_list, axis=2)
     print(image.shape)  # (640, 640, 10)  HWC-order for training and inference
     ```

@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-from copy import copy
-
-import torch
-
-from ultralytics.models import yolo
+from ultralytics.models.yolo.detect import DetectionTrainer
 from ultralytics.nn.tasks import OBBModel
-from ultralytics.utils import DEFAULT_CFG, RANK
+
+from .val import OBBValidator
 
 
-class OBBTrainer(yolo.detect.DetectionTrainer):
+class OBBTrainer(DetectionTrainer):
     """A class extending the DetectionTrainer class for training based on an Oriented Bounding Box (OBB) model.
 
     This trainer specializes in training YOLO models that detect oriented bounding boxes, which are useful for detecting
@@ -31,50 +28,6 @@ class OBBTrainer(yolo.detect.DetectionTrainer):
         >>> trainer.train()
     """
 
-    def __init__(self, cfg=DEFAULT_CFG, overrides: dict | None = None, _callbacks: dict | None = None):
-        """Initialize an OBBTrainer object for training Oriented Bounding Box (OBB) models.
-
-        Args:
-            cfg (dict, optional): Configuration dictionary for the trainer. Contains training parameters and model
-                configuration.
-            overrides (dict, optional): Dictionary of parameter overrides for the configuration. Any values here will
-                take precedence over those in cfg.
-            _callbacks (dict, optional): Dictionary of callback functions to be invoked during training.
-        """
-        if overrides is None:
-            overrides = {}
-        overrides["task"] = "obb"
-        super().__init__(cfg, overrides, _callbacks)
-
-    def get_model(
-        self, cfg: str | dict | None = None, weights: torch.nn.Module | None = None, verbose: bool = True
-    ) -> OBBModel:
-        """Return OBBModel initialized with specified config and weights.
-
-        Args:
-            cfg (str | dict, optional): Model configuration. Can be a path to a YAML config file, a dictionary
-                containing configuration parameters, or None to use default configuration.
-            weights (torch.nn.Module, optional): Pretrained model whose weights are loaded into the new model. If None,
-                random initialization is used.
-            verbose (bool): Whether to display model information during initialization.
-
-        Returns:
-            (OBBModel): Initialized OBBModel with the specified configuration and weights.
-
-        Examples:
-            >>> trainer = OBBTrainer()
-            >>> model = trainer.get_model(cfg="yolo26n-obb.yaml")
-        """
-        model = self.set_model_names_for_load(
-            OBBModel(cfg, nc=self.data["nc"], ch=self.data["channels"], verbose=verbose and RANK == -1)
-        )
-        if weights:
-            model.load(weights)
-
-        return model
-
-    def get_validator(self):
-        """Return an instance of OBBValidator for validation of YOLO model."""
-        return yolo.obb.OBBValidator(
-            self.test_loader, save_dir=self.save_dir, args=copy(self.args), _callbacks=self.callbacks
-        )
+    task = "obb"
+    model_cls = OBBModel
+    validator_cls = OBBValidator

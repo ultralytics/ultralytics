@@ -13,7 +13,7 @@ from torch import nn
 
 
 class Sam3DualViTDetNeck(nn.Module):
-    """A neck that implements a simple FPN as in ViTDet, with support for dual necks (for SAM3 and SAM2)."""
+    """A neck that implements a simple FPN as in ViTDet, with dual necks (for SAM3 and SAM2)."""
 
     def __init__(
         self,
@@ -21,18 +21,16 @@ class Sam3DualViTDetNeck(nn.Module):
         position_encoding: nn.Module,
         d_model: int,
         scale_factors=(4.0, 2.0, 1.0, 0.5),
-        add_sam2_neck: bool = False,
     ):
         """Initialize a SimpleFPN neck à la ViTDet, very lightly adapted from detectron2.
 
-        Supports a "dual neck" setting with two identical necks (for SAM3 and SAM2) that have different weights.
+        Builds a "dual neck" with two identical necks (for SAM3 and SAM2) that have different weights.
 
         Args:
             trunk (nn.Module): The backbone.
             position_encoding (nn.Module): The positional encoding to use.
             d_model (int): The dimension of the model.
             scale_factors (tuple): Scale factors for each FPN level.
-            add_sam2_neck (bool): Whether to add a second neck for SAM2.
         """
         super().__init__()
         self.trunk = trunk
@@ -98,32 +96,8 @@ class Sam3DualViTDetNeck(nn.Module):
             )
             self.convs.append(current)
 
-        self.sam2_convs = None
-        if add_sam2_neck:
-            # Assumes sam2 neck is just a clone of the original neck
-            self.sam2_convs = deepcopy(self.convs)
-
-    def forward(
-        self, tensor_list: torch.Tensor
-    ) -> tuple[list[torch.Tensor], list[torch.Tensor], list[torch.Tensor] | None, list[torch.Tensor] | None]:
-        """Get feature maps and positional encodings from the neck.
-
-        Args:
-            tensor_list (torch.Tensor): Input images with shape (B, C, H, W) passed to the trunk.
-
-        Returns:
-            sam3_out (list[torch.Tensor]): SAM3 neck feature maps, one per scale factor.
-            sam3_pos (list[torch.Tensor]): Positional encodings for sam3_out.
-            sam2_out (list[torch.Tensor] | None): SAM2 neck feature maps, or None if add_sam2_neck is False.
-            sam2_pos (list[torch.Tensor] | None): Positional encodings for sam2_out, or None if add_sam2_neck is False.
-        """
-        xs = self.trunk(tensor_list)
-        x = xs[-1]  # simpleFPN
-        sam3_out, sam3_pos = self.sam_forward_feature_levels(x, self.convs)
-        if self.sam2_convs is None:
-            return sam3_out, sam3_pos, None, None
-        sam2_out, sam2_pos = self.sam_forward_feature_levels(x, self.sam2_convs)
-        return sam3_out, sam3_pos, sam2_out, sam2_pos
+        # Assumes sam2 neck is just a clone of the original neck
+        self.sam2_convs = deepcopy(self.convs)
 
     def sam_forward_feature_levels(
         self, x: torch.Tensor, convs: nn.ModuleList

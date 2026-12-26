@@ -54,16 +54,16 @@ jobs:
         include: # one OS per personality: exports are the most platform-sensitive, predict/val exercise macOS spawn multiprocessing
           - personality: train
             os: ubuntu-latest
-            extras: export-base,export-openvino,solutions
+            extras: export-base,export-openvino
           - personality: export
             os: windows-latest
-            extras: export-base,export-openvino,solutions
+            extras: export-base,export-openvino
           - personality: predict-val
             os: macos-latest
-            extras: export-base,export-openvino,export-coreml,solutions
+            extras: export-base,export-openvino,export-coreml
           - personality: chaos
             os: ubuntu-latest
-            extras: export-base,export-openvino,solutions
+            extras: export-base,export-openvino
     defaults:
       run:
         shell: bash # multi-line run blocks and ${GITHUB_WORKSPACE} expansion on all three OSes

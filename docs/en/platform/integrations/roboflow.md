@@ -25,7 +25,7 @@ The preview stays open after an import. Started and already-imported datasets re
 
 ![Ultralytics Platform Settings Integrations Roboflow Import Dialog](https://cdn.ul.run/i/7aaaaf015071150536297ff196839a51.avif)<!-- screenshot -->
 
-Imported datasets take the workspace's [default dataset visibility](../account/settings.md#default-visibility) and appear in your [Datasets](../data/datasets.md) list immediately with a `processing` status and become ready once their images and annotations finish importing.
+Imported datasets take the workspace's [default dataset visibility](../account/settings.md#default-visibility), appear in your [Datasets](../data/datasets.md) list immediately with a `processing` status, and become ready once their images and annotations finish importing.
 
 Any workspace editor can run the import. The preview is the slow step: Roboflow generates each new dataset's export archive before it can report a size, so a workspace with many fresh versions can take a minute or more to preview. If a very large workspace times out, run it again — Roboflow keeps generating the exports it already started, so the next preview has less to wait for.
 
@@ -48,7 +48,7 @@ Roboflow projects are mapped to the matching [YOLO task type](../data/index.md#s
 
 !!! note "Unsupported projects are skipped"
 
-    Projects with unsupported task types (such as multi-label classification and semantic segmentation) and projects that don't yet have a generated version are skipped; the preview counts the unsupported ones. A dataset whose export size Roboflow can't report in time is also left out and counted under **couldn't be sized, retry later**.
+    Projects with unsupported task types (such as semantic segmentation and multi-label classification) and projects that don't yet have a generated version are skipped; the preview counts the unsupported ones. A dataset whose export size Roboflow can't report in time is also left out and counted under **couldn't be sized, retry later**.
 
 !!! tip "Re-run to sync new datasets"
 
@@ -66,7 +66,7 @@ Platform [saves the key](../account/api-keys.md#provider-keys-for-agents-and-ann
 
 ### Which Roboflow projects are imported?
 
-Object detection, instance segmentation, single-label classification, and keypoint detection projects that have at least one generated version. Multi-label classification and semantic segmentation projects, and projects without a version, are skipped. Select the new datasets you want to import in the preview.
+Object detection, instance segmentation, single-label classification, and keypoint detection projects that have at least one generated version. Semantic segmentation and multi-label classification projects, and projects without a version, are skipped. Select the new datasets you want to import in the preview.
 
 ### How do I pick up new datasets after the first import?
 

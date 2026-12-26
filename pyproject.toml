@@ -98,30 +98,25 @@ export-base = [
     "onnxruntime>=1.20.0; python_version >= '3.11'",
 ]
 export-openvino = [
-    "nncf>=2.14.0; python_version >= '3.9'",  # OpenVINO INT8 export
     "openvino>=2024.0.0",  # OpenVINO export
-    "packaging>=26.0; platform_machine == 'aarch64' and platform_system == 'Linux' and python_version >= '3.9'", # NNCF on Linux ARM64
 ]
 export-legacy-torch = [
     "numpy<2; python_version < '3.13'",  # legacy torch wheels break with NumPy 2 and stop at Python 3.12
     "setuptools<81.0.0; python_version >= '3.9'",  # legacy torch's torch_version imports pkg_resources, removed in setuptools>=81
-    "nncf<3.0.0; python_version >= '3.9'",  # nncf>=3 reads torch.uint16, added in torch 2.3
 ]
 export-tensorflow = [
-    "numpy<2.0.0; python_version < '3.13'", # TF 2.20 compatibility
-    "tensorflow>=2.0.0,<=2.19.0; python_version < '3.13'", # TF bug https://github.com/ultralytics/ultralytics/issues/5161
-    "tensorflow>2.19.0; python_version >= '3.13'",
-    "googleapis-common-protos<1.74.0; python_version <= '3.12'", # >=1.74.0 uses protobuf gencode 7.34.1, incompatible with tensorflow<=2.19 (protobuf<6) and breaks ray[tune] import
+    # TensorFlow 2.20 and newer abort in the same macOS process as MNN and PaddlePaddle; 2.19 needs NumPy 1 and protobuf 5
+    "numpy<2.0.0; platform_system == 'Darwin' and python_version < '3.13'",
+    "tensorflow>=2.0.0,<=2.19.0; platform_system == 'Darwin' and python_version < '3.13'",
+    "tensorflow>=2.0.0; platform_system != 'Darwin' or python_version >= '3.13'",
+    "googleapis-common-protos<1.74.0; platform_system == 'Darwin' and python_version < '3.13'",
     "h5py!=3.11.0; platform_machine == 'aarch64'", # fix h5py build issues due to missing aarch64 wheels in 3.11 release
 ]
 export-coreai = [
     "coreai-torch>=0.4.3; ((platform_system == 'Darwin' and platform_machine == 'arm64') or (platform_system == 'Linux' and platform_machine == 'x86_64')) and python_version >= '3.11' and python_version < '3.15'",  # Core AI export
-    "coreai-opt>=0.5.0; ((platform_system == 'Darwin' and platform_machine == 'arm64') or (platform_system == 'Linux' and platform_machine == 'x86_64')) and python_version >= '3.11' and python_version < '3.15'",  # Core AI INT8 quantization
 ]
 export-coreml = [
-    "numpy<=2.3.5; platform_system != 'Windows' and python_version <= '3.13'",  # pin until CoreML>9.0 fixes numpy>=2.4 int() cast crash
     "coremltools>=9.0; platform_system != 'Windows' and python_version <= '3.13'", # CoreML supported on macOS and Linux
-    "scikit-learn>=1.3.2; platform_system != 'Windows' and python_version <= '3.13'", # CoreML k-means quantization
 ]
 export-executorch = [
     "executorch",
@@ -196,7 +191,6 @@ version = { attr = "ultralytics.__version__" }
 conflicts = [
     [{ extra = "export" }, { extra = "export-executorch" }, { extra = "export-legacy-torch" }],
     [{ extra = "export-deepx" }, { extra = "export-executorch" }, { extra = "export-tensorflow" }],
-    [{ extra = "export-legacy-torch" }, { extra = "export-openvino" }],
     [{ extra = "export-legacy-torch" }, { extra = "export-tensorflow" }],
     [{ extra = "export-xilinx" }, { extra = "export" }, { extra = "export-legacy-torch" }],
     [{ extra = "export-xilinx" }, { extra = "export-tensorflow" }, { extra = "export-deepx" }],

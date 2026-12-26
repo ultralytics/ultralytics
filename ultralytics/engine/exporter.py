@@ -159,7 +159,6 @@ from ultralytics.utils.torch_utils import (
     TORCH_1_11,
     TORCH_1_13,
     TORCH_2_1,
-    TORCH_2_3,
     TORCH_2_8,
     TORCH_2_9,
     is_qat,
@@ -391,7 +390,7 @@ EXPORT_ENVS = {
         "python": "3.14",
         "extras": ["export-base"],
         "torch": None,
-        "requirements": ["MNN>=2.9.6", "aliyun-log-python-sdk", "protobuf<6.0.0,>=3.20.3"],
+        "requirements": ["MNN>=2.9.6"],
         "indexes": [],
         "env": {},
         "smoke": ["yolo export format=mnn model=yolo26n.pt imgsz=32"],
@@ -1445,11 +1444,7 @@ class Exporter:
 
         calibration_dataset = None
         if self.args.quantize == 8:
-            check_requirements("packaging>=23.2")  # must be installed first to build nncf wheel
-            check_requirements("nncf>=2.14.0,<3.0.0" if not TORCH_2_3 else "nncf>=2.14.0")
-            import nncf
-
-            calibration_dataset = nncf.Dataset(self.get_int8_calibration_dataloader(prefix), self._transform_fn)
+            calibration_dataset = map(self._transform_fn, self.get_int8_calibration_dataloader(prefix))
 
         ov_model = torch2openvino(
             model=NMSModel(self.model, self.args) if self.args.nms else self.model,
@@ -1552,8 +1547,7 @@ class Exporter:
         mlmodel = self.args.format == "mlmodel"  # legacy *.mlmodel export format requested
         from ultralytics.utils.export.coreml import IOSDetectModel, pipeline_coreml, torch2coreml
 
-        # numpy 2.4.x breaks coremltools CoreML export https://github.com/apple/coremltools/issues/2633
-        check_requirements(["coremltools>=9.0", "numpy>=1.14.5,<=2.3.5"])
+        check_requirements("coremltools>=9.0")
         import coremltools as ct
 
         assert not WINDOWS, "CoreML export is not supported on Windows, please run on macOS or Linux."

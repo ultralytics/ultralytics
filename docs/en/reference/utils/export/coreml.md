@@ -24,6 +24,14 @@ keywords: Ultralytics, CoreML, model export, PyTorch to CoreML, Apple iOS, macOS
 
 <br><br><hr><br>
 
+## ::: ultralytics.utils.export.coreml._coreml_cast
+
+<br><br><hr><br>
+
+## ::: ultralytics.utils.export.coreml.kmeans_lut
+
+<br><br><hr><br>
+
 ## ::: ultralytics.utils.export.coreml.torch2coreml
 
 <br><br>

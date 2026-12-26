@@ -105,7 +105,7 @@ model = move_to_device_pass(program, "cuda").module()  # or "mps"
 
 ## Compile for Faster Inference
 
-In FP32 on a GPU, a `.pt2` file runs at the speed of the `.pt` model. It is slower on x86 CPUs and in FP16 on NVIDIA GPUs, where `.pt` models use the faster channels-last memory layout. Compile the file to run faster than `.pt`:
+In FP32 on a GPU, a `.pt2` file runs at the speed of the `.pt` model. It is slower on x86 and Linux ARM64 CPUs and in FP16 on NVIDIA GPUs, where `.pt` models use the faster channels-last memory layout. Compile the file to run faster than `.pt`:
 
 - **`torch.compile`**: pass `compile=True` to `predict` or `val`. PyTorch compiles the model at the start of every process.
 - **[AOTInductor](https://docs.pytorch.org/docs/stable/user_guide/torch_compiler/torch.compiler_aot_inductor.html)**: compile once, ahead of time, into a package that Python loads without compiling again and that C++ programs can load through LibTorch.

@@ -140,13 +140,8 @@ def pytest_sessionfinish(session, exitstatus):
 
     from ultralytics.utils import WEIGHTS_DIR
 
-    # Remove exported model files (preserving pre-cached ONNX assets such as yolo26n-reid.onnx)
-    models = [
-        path
-        for x in ("*.onnx", "*.torchscript")
-        for path in WEIGHTS_DIR.rglob(x)
-        if not path.name.endswith("-reid.onnx")
-    ]
+    # Remove exported model files
+    models = [path for x in ("*.onnx", "*.torchscript") for path in WEIGHTS_DIR.rglob(x)]
     for file in ["bus.jpg", "yolo26n.onnx", "yolo26n.torchscript", *models]:
         Path(file).unlink(missing_ok=True)
 

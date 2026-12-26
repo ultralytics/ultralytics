@@ -16,7 +16,7 @@ class FastSAMValidator(SegmentationValidator):
         dataloader (torch.utils.data.DataLoader): The data loader object used for validation.
         save_dir (Path): The directory where validation results will be saved.
         args (SimpleNamespace): Additional arguments for customization of the validation process.
-        _callbacks (dict): Dictionary of callback functions to be invoked during validation.
+        callbacks (dict): Dictionary of callback functions to be invoked during validation.
         metrics (SegmentMetrics): Segmentation metrics calculator for evaluation.
 
     Methods:
@@ -36,5 +36,4 @@ class FastSAMValidator(SegmentationValidator):
             Plots for ConfusionMatrix and other related metrics are disabled in this class to avoid errors.
         """
         super().__init__(dataloader, save_dir, args, _callbacks)
-        self.args.task = "segment"
         self.args.plots = False  # disable ConfusionMatrix and other plots to avoid errors

@@ -66,7 +66,7 @@ Ultralytics YOLO supports the following trackers. Enable one by passing its YAML
 
 | Tracker                                         | Config file                | Motion model               | Appearance / ReID      | Camera motion compensation  | Occlusion handling                              |
 | ----------------------------------------------- | -------------------------- | -------------------------- | ---------------------- | --------------------------- | ----------------------------------------------- |
-| **[Ultralytics Tracker](#ultralytics-tracker)** | `ultralytics-tracker.yaml` | Damped-velocity Kalman     | Native four-point P3   | Sparse optical flow         | Motion and appearance uncertainty               |
+| **[Ultralytics Tracker](#ultralytics-tracker)** | `ultralytics-tracker.yaml` | Damped-velocity Kalman     | Native P3 + HSV color  | Sparse optical flow         | Motion and appearance uncertainty               |
 | **[BoT-SORT](#bot-sort)**                       | `botsort.yaml`             | Linear Kalman              | Optional (`with_reid`) | Configurable (`gmc_method`) | Track buffer + ReID rebinding                   |
 | **[ByteTrack](#bytetrack)**                     | `bytetrack.yaml`           | Linear Kalman              | None                   | No                          | Two-stage low-conf rescue                       |
 | **[OC-SORT](#oc-sort)**                         | `ocsort.yaml`              | Observation-centric Kalman | None                   | No                          | ORU, OCM, OCR re-update from last observation   |
@@ -193,7 +193,7 @@ Each algorithm exposes additional knobs on top of the shared parameters. See the
 
 ### Enabling Re-Identification (ReID)
 
-[ReID](https://www.ultralytics.com/glossary/object-re-identification-re-id) is enabled by default for Ultralytics Tracker on compatible YOLO models. For BoT-SORT, Deep OC-SORT, and TrackTrack, enable it with `with_reid: True` in the tracker config file.
+[ReID](https://www.ultralytics.com/glossary/object-re-identification-re-id) is enabled by default for Ultralytics Tracker using native YOLO features and image HSV color appearance. For BoT-SORT, Deep OC-SORT, and TrackTrack, enable it with `with_reid: True` in the tracker config file.
 
 **ReID model options for BoT-SORT, Deep OC-SORT, and TrackTrack:**
 
@@ -208,13 +208,13 @@ with_reid: True
 model: yolo26n-reid.onnx # downloaded on first use; swap n→s/m/l/x for a larger encoder
 ```
 
-| Model                                                                                                 | size<br><sup>(pixels) | params<br><sup>(M) | FLOPs<br><sup>(B) |
-| ----------------------------------------------------------------------------------------------------- | --------------------- | ------------------ | ----------------- |
-| [YOLO26n-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n-reid.onnx) | 448                   | 2.8                | 2.0               |
-| [YOLO26s-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26s-reid.onnx) | 448                   | 7.5                | 6.6               |
-| [YOLO26m-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26m-reid.onnx) | 448                   | 12.4               | 20.1              |
-| [YOLO26l-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26l-reid.onnx) | 448                   | 15.3               | 25.2              |
-| [YOLO26x-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26x-reid.onnx) | 448                   | 32.7               | 55.9              |
+| Model                                                                                                 | size<br><sup>(pixels)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
+| ----------------------------------------------------------------------------------------------------- | --------------------------- | ------------------------ | ----------------------- |
+| [YOLO26n-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n-reid.onnx) | 448                         | 2.8                      | 2.0                     |
+| [YOLO26s-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26s-reid.onnx) | 448                         | 7.5                      | 6.6                     |
+| [YOLO26m-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26m-reid.onnx) | 448                         | 12.4                     | 20.1                    |
+| [YOLO26l-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26l-reid.onnx) | 448                         | 15.3                     | 25.2                    |
+| [YOLO26x-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26x-reid.onnx) | 448                         | 32.7                     | 55.9                    |
 
 !!! note "ReID is tracking-only"
 
@@ -392,13 +392,15 @@ With OBB models, OCR uses the Kalman-predicted oriented box because an oriented 
 
 ### Ultralytics Tracker
 
-On compatible PyTorch YOLO models, and on models [exported with `embed=1`](export.md#feature-map-outputs), [Ultralytics Tracker](https://arxiv.org/abs/2612.14102) samples the center of each box quadrant from the detector's finest feature map. It updates appearance statistics online and grows motion and appearance uncertainty during a gap. Detection scores and established tracks continuously influence the confidence required to confirm tracks in the current scene.
+On compatible PyTorch YOLO models, and on models [exported with `embed=1`](export.md#feature-map-outputs), [Ultralytics Tracker](https://arxiv.org/abs/2612.14102) combines quadrant features from the detector's finest feature map with lightweight 3-strip HSV color histograms sampled from the image for axis-aligned boxes (OBB models use ProbIoU geometry and native detector features). Scene-whitened color matching activates once a frame contains at least two trusted detections. It updates appearance statistics online and grows motion and appearance uncertainty during a gap. Detection scores and established tracks continuously influence the confidence required to confirm tracks in the current scene.
 
-Ultralytics Tracker matches observations to existing tracks before starting new ones. A strong detection can get an ID on its first frame. Weaker detections need consistent evidence over time. After a long gap, the tracker waits for multiple observations before restoring an ID. Lost identities expire after ten seconds by default. Independent still images return detections without IDs. For a live track, `tracker.estimate(track_id, time)` also exposes box and appearance estimates during a gap, including marginal variances. It can interpolate the most recently closed gap after observations resume.
+Ultralytics Tracker matches observations to existing tracks before starting new ones. A strong detection can get an ID on its first frame. Weaker detections need consistent evidence over time. Lost identities expire after ten seconds by default. Independent still images return detections without IDs. For a live track, `tracker.estimate(track_id, time)` also exposes box and appearance estimates during a gap, including marginal variances. It can interpolate the most recently closed gap after observations resume.
 
-Video and stream inputs use the reported frame rate and source frame spacing, including frames skipped by the live stream buffer. Inputs without usable timing metadata use 30 FPS. Image folders process every image regardless of `vid_stride`. Backends without native features use motion-only tracking. Set `with_reid: False` to use motion-only tracking on a compatible backend.
+Video and stream inputs use the reported frame rate and source frame spacing, including frames skipped by the live stream buffer. Inputs without usable timing metadata use 30 FPS. Image folders process every image regardless of `vid_stride`. Backends without native features still use image color appearance when an image is provided. Set `with_reid: False` to use motion-only tracking.
 
 Set `new_track_thresh` to adjust the confidence needed to start a track and `max_age` to change how long to retain a lost ID in seconds. A box must score above `conf` and at least `track_low_thresh` to start a track or appear in the output. For detection models, lower-scoring boxes can still help estimate scene clutter and update existing tracks. Observations below `track_low_thresh` update motion only.
+
+A track prefers detections of its own class but can continue with another class, so an object whose detected class flickers, for example between car and truck, usually keeps its ID. Each ID reports one class at a time: the class of its most confident detection so far, or the newly detected class once the object has been detected as another class for two seconds without its own class in between. The reported class can therefore differ from the class detected in the current frame. If an object disappears while another class strongly overlaps it, such as a bicycle behind its rider, the second object can take over the ID and is reported with the first object's class for up to about two seconds. Tools that count each ID once then do not count the second object separately. With class-aware NMS, one object can keep a box and an ID for each class; set `agnostic_nms=True` to keep only the most confident box.
 
 When two objects overlap, non-maximum suppression (NMS) can remove one of their boxes. For axis-aligned detection with class-aware NMS, the tracker can recover a recently seen ID from a suppressed box that matches the predicted track better than its neighbor. This requires access to boxes before NMS and is disabled for tiled inference. Recovered boxes cannot start new tracks.
 
@@ -440,7 +442,7 @@ For a model dedicated to a NumPy or PIL frame loop, set the rate of the frames y
 | `angle_weight`   | `0.0-1.0`                                     | Weight of corner-angle distance.                                                                               |
 | `penalty_p`      | `0.0-1.0`                                     | Cost penalty for low-confidence detections.                                                                    |
 | `penalty_q`      | `0.0-1.0`                                     | Cost penalty for detections recovered by secondary NMS.                                                        |
-| `reduce_step`    | `0.0-1.0`                                     | Match-threshold relaxation per iteration.                                                                      |
+| `reduce_step`    | `0.0-1.0`                                     | Match-threshold tightening step per iteration.                                                                 |
 | `tai_thr`        | `0.0-1.0`                                     | IoU threshold for Track-Aware Initialization NMS.                                                              |
 | `min_track_len`  | `>=0`                                         | Minimum history length before a new track is confirmed.                                                        |
 | `lost_match_thr` | `0.0-1.0`                                     | Looser cost gate for relaxed lost-rebind pass; `0` disables it.                                                |

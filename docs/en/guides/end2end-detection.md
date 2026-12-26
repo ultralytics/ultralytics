@@ -85,7 +85,7 @@ An exported model's graph determines its outputs. Passing `nms` when loading it 
 
 ## Export Format Compatibility
 
-ONNX, TensorRT, CoreML, OpenVINO and several other formats support NMS-free exports. NCNN, RKNN, PaddlePaddle, ExecuTorch, IMX, Edge TPU and Qualcomm QNN fall back to the one-to-many path when their operators cannot support end-to-end output. Format warnings explain the fallback.
+ONNX, TensorRT, CoreML, OpenVINO and several other formats support NMS-free exports. NCNN, RKNN, PaddlePaddle, ExecuTorch, IMX, Edge TPU, Qualcomm QNN, NXP, and ST Edge AI fall back to the one-to-many path when their operators cannot support end-to-end output. Format warnings explain the fallback.
 
 - **Embedded NMS:** `nms=True` is subject to each format's task, precision and dynamic-shape restrictions. Formats without embedded NMS support export native outputs for external processing.
 - **CoreML:** Embedded NMS supports detect, segment and pose with static shapes. Use `nms=True` for detection models that need Xcode Preview's NMS pipeline.

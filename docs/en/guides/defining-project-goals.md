@@ -113,7 +113,7 @@ A clear problem statement names the core issue your project solves, its scope, t
 
 ### How do I choose the right computer vision task for my problem?
 
-Match the output your problem needs to the task that produces it: a single label per image points to [image classification](https://www.ultralytics.com/glossary/image-classification), object locations point to [object detection](../tasks/detect.md), pixel-level boundaries point to [image segmentation](../tasks/segment.md), and identities maintained across video frames call for that same detection model run in [track mode](../modes/track.md). Monitoring vehicle speeds, for example, needs tracking because speed is computed from each vehicle's movement over time. See the [Ultralytics tasks page](../tasks/index.md) for all supported tasks.
+Match the output your problem needs to the task that produces it: one or more labels per image point to [image classification](https://www.ultralytics.com/glossary/image-classification), object locations point to [object detection](../tasks/detect.md), pixel-level boundaries point to [image segmentation](../tasks/segment.md), and identities maintained across video frames call for that same detection model run in [track mode](../modes/track.md). Monitoring vehicle speeds, for example, needs tracking because speed is computed from each vehicle's movement over time. See the [Ultralytics tasks page](../tasks/index.md) for all supported tasks.
 
 ### How do I set effective measurable objectives for my computer vision project?
 

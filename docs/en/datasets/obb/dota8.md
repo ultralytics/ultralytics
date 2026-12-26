@@ -21,7 +21,7 @@ keywords: DOTA8 dataset, Ultralytics, YOLO26, object detection, debugging, train
 
 - **Images**: 8 aerial tiles (4 train, 4 val) sourced from DOTAv1.
 - **Classes**: Inherits the 15 DOTAv1 categories such as plane, ship, and large vehicle.
-- **Labels**: YOLO-format oriented bounding boxes saved as `.txt` files beside each image.
+- **Labels**: YOLO-format oriented bounding boxes saved as `.txt` files in matching `labels/` directories.
 - **Download**: 1 MB, fetched automatically from Ultralytics GitHub assets the first time you train.
 - **Recommended layout**:
 

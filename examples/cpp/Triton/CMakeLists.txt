@@ -7,7 +7,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Require external Triton client directory as a parameter
-if(NOT DEFINED TRITON_CLIENT_DIR)
+if(NOT TRITON_CLIENT_DIR)
     message(FATAL_ERROR "Please specify -DTRITON_CLIENT_DIR=/path/to/tritonclient")
 endif()
 
@@ -56,3 +56,6 @@ target_link_libraries(${PROJECT_NAME}
     ${OpenCV_LIBS}
     grpcclient
 )
+
+# Embed Triton client lib dir so ./yolo_triton finds libgrpcclient.so without LD_LIBRARY_PATH
+set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY BUILD_RPATH "${TRITON_CLIENT_DIR}/lib")

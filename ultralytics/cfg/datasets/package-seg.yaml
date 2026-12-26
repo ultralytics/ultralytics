@@ -3,7 +3,7 @@
 # Package-seg dataset curated by Ultralytics
 # Dataset license: CC BY 4.0
 # Documentation: https://docs.ultralytics.com/datasets/segment/package-seg
-# Example usage: yolo train data=package-seg.yaml
+# Example usage: yolo segment train data=package-seg.yaml model=yolo26n-seg.pt
 # parent
 # ├── ultralytics
 # └── datasets

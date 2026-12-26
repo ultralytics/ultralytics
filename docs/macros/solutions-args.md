@@ -26,7 +26,6 @@
     "max_speed": ["int", "120", "Upper limit in km/h applied to each speed estimate."],
     "data": ["str", "'images'", "Directory of images to index for similarity search."],
     "imgsz": ["int`, `tuple`, or `list", "640", "Target image size in pixels for inference. An integer sets a square and `(height, width)` sets a rectangle."],
-    "recognizer": ["str` or `Callable", "'paddleocr'", "Text recognition backend. Use `'paddleocr'` for PP-OCRv6 on ONNX Runtime, `'openvino'` for PP-OCRv6 on CPU with OpenVINO, `'tensorrt'` for an FP16 TensorRT engine on NVIDIA GPUs, a PaddleOCR model name such as `'korean_PP-OCRv5_mobile_rec'`, or a callable taking a BGR crop and returning `(text, confidence)`."],
 } %}
 {% for param in params or default_params %}
 {% if param in default_params %}

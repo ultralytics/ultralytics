@@ -62,6 +62,8 @@ Choose an integration for your runtime, hardware, or development workflow.
 
 - [ExecuTorch](executorch.md): Developed by [Meta](https://about.meta.com/), ExecuTorch is PyTorch's unified solution for deploying Ultralytics YOLO models on edge devices.
 
+- [ExportedProgram](pt2.md): The `.pt2` file of PyTorch's `torch.export`, which replaces TorchScript. It runs Ultralytics YOLO models in PyTorch without their Python code and compiles ahead of time with AOTInductor.
+
 - [Google LiteRT](litert.md): Developed by [Google](https://www.google.com/), LiteRT (formerly TensorFlow Lite) is the on-device runtime for the `.tflite` format, deploying a single model across mobile, embedded, edge, and the browser (via LiteRT.js).
 
 - [Intel OpenVINO](openvino.md): Intel's toolkit for optimizing and deploying [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) models on Intel CPUs, GPUs, and NPUs.
@@ -76,7 +78,7 @@ Choose an integration for your runtime, hardware, or development workflow.
 
 - [TF SavedModel](tf-savedmodel.md): Developed by [Google](https://www.google.com/), TF SavedModel is the standard serialization format of [TensorFlow](https://www.ultralytics.com/glossary/tensorflow), a directory that TensorFlow loads in Python and [TensorFlow Serving](https://www.tensorflow.org/tfx/guide/serving) serves on servers. For mobile and edge devices, export [LiteRT](litert.md) instead.
 
-- [TorchScript](torchscript.md): Part of the [PyTorch](https://pytorch.org/) framework, TorchScript runs models from C++ without Python. PyTorch has deprecated it, so Ultralytics keeps it for existing C++ applications; use [ExecuTorch](executorch.md) for new mobile and edge deployments.
+- [TorchScript](torchscript.md): Part of the [PyTorch](https://pytorch.org/) framework, TorchScript runs models from C++ without Python. PyTorch has deprecated it, so Ultralytics keeps it for existing C++ applications; use [ExportedProgram](pt2.md) for new Python projects and [ExecuTorch](executorch.md) for new mobile and edge deployments.
 
 The table below lists every export format with its `format` argument:
 
@@ -92,7 +94,7 @@ Explore the links to learn more about each integration and how to get the most o
 
 - [AMD Xilinx](xilinx.md): Export Ultralytics YOLO with `format="xilinx"` for AMD Versal AI Edge Series Gen 2 NPUs using AMD Quark INT8 quantization and Vitis AI compilation, with notes on Zynq, Kria and VEK280 targets.
 
-- [Axelera AI](axelera.md): Explore Metis accelerators and the Voyager SDK for running Ultralytics models with efficient edge inference.
+- [Axelera AI](axelera.md): Explore Metis and Europa accelerators and the Voyager SDK for running Ultralytics models with efficient edge inference.
 
 - [AXERA](axera.md): Compile Ultralytics YOLO models to the AXERA `.axmodel` format with the Pulsar2 compiler for INT8 inference on AXERA NPUs such as the AX650, or BF16 on the AX8860.
 
@@ -106,7 +108,7 @@ Explore the links to learn more about each integration and how to get the most o
 
 - [Luxonis OAK](luxonis.md): Convert Ultralytics YOLO models with Luxonis Hub or local Luxonis tooling and run them on-device on Luxonis OAK `RVC2` and `RVC4` cameras.
 
-- [MediaTek Dimensity](mediatek.md): Deploy Ultralytics YOLO on MediaTek Dimensity Android phones with the [LiteRT](litert.md) export and the official Flutter plugin, with measured CPU and NPU results for all seven YOLO26 tasks.
+- [MediaTek Dimensity](mediatek.md): Deploy Ultralytics YOLO on MediaTek Dimensity Android phones with the [LiteRT](litert.md) export and the official Flutter plugin, with measured CPU and Dimensity 9500 NPU results for all seven YOLO26 tasks.
 
 - [NVIDIA DGX Spark](../guides/nvidia-dgx-spark.md): Set up Ultralytics YOLO on NVIDIA DGX Spark with Docker or a native install, export TensorRT engines, and compare FP16 and INT8 results.
 
@@ -149,6 +151,8 @@ Explore the links to learn more about each integration and how to get the most o
 - [Comet](comet.md): Enhance your model development with Ultralytics by tracking, comparing, and optimizing your machine learning experiments.
 
 - [DVC](dvc.md): Track Ultralytics experiments with DVCLive, logging metrics, plots, and models automatically and comparing runs with DVC plots.
+
+- [Hugging Face](hugging-face.md): Load YOLO models from public Hugging Face repositories with an `hf://` path, and upload your own models to share them.
 
 - [MLflow](mlflow.md): Streamline the entire ML lifecycle of Ultralytics models, from experimentation and reproducibility to deployment.
 

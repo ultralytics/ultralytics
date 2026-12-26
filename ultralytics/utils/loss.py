@@ -356,6 +356,7 @@ class v8DetectionLoss:
             beta=6.0,
             stride=self.stride.tolist(),
             topk2=tal_topk2,
+            reg_max=m.reg_max,
         )
         self.bbox_loss = BboxLoss(m.reg_max).to(device)
         self.proj = torch.arange(m.reg_max, dtype=torch.float, device=device)
@@ -650,7 +651,9 @@ class SegmentLoss26(v8SegmentationLoss):
     def __init__(self, model: torch.nn.Module, tal_topk: int = 10, tal_topk2: int | None = None):
         """Initialize the segmentation loss with the mask-aware SegTaskAlignedAssigner; model must be de-paralleled."""
         super().__init__(model, tal_topk, tal_topk2)
-        args = {k: getattr(self.assigner, k) for k in ("topk", "topk2", "num_classes", "alpha", "beta", "stride")}
+        args = {
+            k: getattr(self.assigner, k) for k in ("topk", "topk2", "num_classes", "alpha", "beta", "stride", "reg_max")
+        }
         self.assigner = SegTaskAlignedAssigner(**args)
 
     def get_assigned_targets_and_loss(self, preds: dict[str, torch.Tensor], batch: dict[str, Any]) -> tuple:
@@ -845,7 +848,9 @@ class PoseLoss26(v8PoseLoss):
             self.target_weights = (
                 torch.from_numpy(RLE_WEIGHT).to(self.device) if is_pose else torch.ones(nkpt, device=self.device)
             )
-        args = {k: getattr(self.assigner, k) for k in ("topk", "topk2", "num_classes", "alpha", "beta", "stride")}
+        args = {
+            k: getattr(self.assigner, k) for k in ("topk", "topk2", "num_classes", "alpha", "beta", "stride", "reg_max")
+        }
         self.assigner = PoseTaskAlignedAssigner(self.keypoint_loss.sigmas, **args)
 
     @staticmethod
@@ -929,6 +934,7 @@ class v8OBBLoss(v8DetectionLoss):
             beta=6.0,
             stride=self.stride.tolist(),
             topk2=tal_topk2,
+            reg_max=self.reg_max,
         )
         self.bbox_loss = RotatedBboxLoss(self.reg_max).to(self.device)
 

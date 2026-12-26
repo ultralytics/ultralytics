@@ -6,6 +6,7 @@ import json
 import re
 import types
 from functools import lru_cache
+from importlib.util import find_spec
 from pathlib import Path
 
 import torch
@@ -145,6 +146,21 @@ def head_output_pattern(graph) -> re.Pattern:
     return re.compile(rf".*/model\.{head}/((?!.*/conv/).*/Conv(Transpose)?$|dfl/)")
 
 
+def check_tensorrt_11() -> bool:
+    """Install TensorRT if it is missing or unsupported, and return whether its version is 11 or newer.
+
+    The version comes from the package metadata, because importing TensorRT before the ONNX export can crash it
+    https://github.com/ultralytics/ultralytics/issues/7016
+    """
+    # Force re-install TensorRT on CUDA 13 ARM devices to >=10.15 for RT-DETR exports, <11 on JetPack (unsupported)
+    # https://github.com/ultralytics/ultralytics/issues/22873
+    if is_jetson(jetpack=7) or is_dgx():
+        check_tensorrt("10.15,<11" if IS_JETSON else "10.15")
+    elif not find_spec("tensorrt"):
+        check_tensorrt()
+    return any(check_version(name, ">=11") for name in ("tensorrt", "tensorrt-cu12", "tensorrt-cu13"))
+
+
 def onnx2engine(
     onnx_file: str,
     output_file: Path | str | None = None,
@@ -198,16 +214,9 @@ def onnx2engine(
     """
     import onnx
 
-    # Force re-install TensorRT on CUDA 13 ARM devices to >=10.15 for RT-DETR exports, <11 on JetPack (unsupported)
-    # https://github.com/ultralytics/ultralytics/issues/22873
-    if is_jetson(jetpack=7) or is_dgx():
-        check_tensorrt("10.15,<11" if IS_JETSON else "10.15")
+    check_tensorrt_11()
+    import tensorrt as trt
 
-    try:
-        import tensorrt as trt
-    except ImportError:
-        check_tensorrt()
-        import tensorrt as trt
     check_version(trt.__version__, ">=7.0.0", hard=True)
     check_version(trt.__version__, "!=10.2.0", msg="https://github.com/ultralytics/ultralytics/pull/24367")
 

@@ -406,8 +406,8 @@ def fuse_deconv_and_bn(deconv, bn):
     return deconv.requires_grad_(False)
 
 
-def prepare_qat(model: nn.Module, dataloader, preprocess, batches: int = 8) -> None:
-    """Prepare a model in place for INT8 quantization-aware training (QAT).
+def prepare_qat(model: nn.Module, dataloader, preprocess, batches: int = 8, exclude: tuple[str, ...] = ()) -> None:
+    """Prepare a model in place for INT8 quantization-aware training (QAT) or TensorRT 11 export.
 
     Measures the input range of each convolution on a few batches and makes it round its input and weight to INT8, so
     that training adapts the weights to the rounding and export writes it as Q/DQ nodes. The input ranges then stay
@@ -419,6 +419,7 @@ def prepare_qat(model: nn.Module, dataloader, preprocess, batches: int = 8) -> N
         dataloader (Iterable): Loader yielding Ultralytics batches for the range calibration.
         preprocess (Callable): Task trainer preprocessing applied to each calibration batch.
         batches (int): Number of calibration batches.
+        exclude (tuple[str, ...]): Parts of the names of more layers to keep in float.
     """
     assert TORCH_1_13, f"QAT requires torch>=1.13.0 but torch=={TORCH_VERSION} is installed"
     from ultralytics.nn.modules.conv import QuantConv2d
@@ -436,7 +437,9 @@ def prepare_qat(model: nn.Module, dataloader, preprocess, batches: int = 8) -> N
     hooks = [
         m.register_forward_pre_hook(observe)
         for n, m in model.named_modules()
-        if type(m) is nn.Conv2d and (not n.startswith(head) or (n.endswith(".conv") and ".dfl." not in n))
+        if type(m) is nn.Conv2d
+        and (not n.startswith(head) or (n.endswith(".conv") and ".dfl." not in n))
+        and not any(x in n for x in exclude)
     ]
     training = model.training
     model.eval()  # freeze BatchNorm statistics

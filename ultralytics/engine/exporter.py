@@ -145,7 +145,6 @@ from ultralytics.utils.checks import (
     check_imgsz,
     check_python,
     check_requirements,
-    check_tensorrt,
     check_version,
     is_intel,
     rocm_is_available,
@@ -1624,24 +1623,20 @@ class Exporter:
     def export_engine(self, prefix=colorstr("TensorRT:")):  # noqa: B008
         """Export YOLO model to TensorRT format https://developer.nvidia.com/tensorrt."""
         assert self.im.device.type != "cpu", "export running on CPU but must be on GPU, i.e. use 'device=0'"
-        if self.args.quantize == 8 and not self.qat:
-            check_tensorrt()
-            names = "tensorrt", "tensorrt-cu12", "tensorrt-cu13"
-            if any(check_version(name, ">=11") for name in names):  # no calibrator, so the ONNX graph needs Q/DQ nodes
-                loader = self.get_int8_calibration_dataloader(prefix)
-                batches = max(512 // loader.batch_size, 1)  # NVIDIA recommends at least 500 images
-                prepare_qat(self.model, loader, lambda b: b["img"].to(self.device).float() / 255, batches)
-                for n, m in self.model.named_modules():
-                    # In INT8, `one2one_cv3` lets duplicate boxes through and SM 12.1 GPUs (GB10) break HGBlock's `sc`
-                    if type(m).__name__ == "QuantConv2d" and (
-                        ".one2one_cv3." in n
-                        or (n.endswith(".sc.conv") and torch.cuda.get_device_capability(self.device) == (12, 1))
-                    ):
-                        m.__class__ = torch.nn.Conv2d
-                self.qat = True
-        f_onnx = self.export_onnx()  # run before TRT import https://github.com/ultralytics/ultralytics/issues/7016
-        from ultralytics.utils.export.engine import onnx2engine
+        from ultralytics.utils.export.engine import check_tensorrt_11, onnx2engine
 
+        if self.args.quantize == 8 and not self.qat and check_tensorrt_11():  # no calibrator, so export Q/DQ nodes
+            loader = self.get_int8_calibration_dataloader(prefix)
+            prepare_qat(
+                self.model,
+                loader,
+                lambda batch: batch["img"].to(self.device).float() / 255,
+                batches=max(512 // loader.batch_size, 1),  # NVIDIA recommends at least 500 images
+                # In INT8, `one2one_cv3` lets duplicate boxes through and SM 12.1 GPUs (GB10) break HGBlock's `sc`
+                exclude=(".one2one_cv3.", *[".sc."] * (torch.cuda.get_device_capability(self.device) == (12, 1))),
+            )
+            self.qat = True
+        f_onnx = self.export_onnx()  # run before TRT import https://github.com/ultralytics/ultralytics/issues/7016
         assert Path(f_onnx).exists(), f"failed to export ONNX file: {f_onnx}"
         f = self.file.with_suffix(".engine")  # TensorRT engine file
         onnx2engine(

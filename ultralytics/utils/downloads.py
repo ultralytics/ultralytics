@@ -26,7 +26,6 @@ GITHUB_ASSETS_NAMES = frozenset(
     + [f"yolo26{k}{suffix}.pt" for k in "nsmlx" for suffix in ("", "-seg", "-sem", "-depth", "-cls", "-pose", "-obb")]
     + [f"yolo26{k}-objv1{suffix}.pt" for k in "nsmlx" for suffix in ("-150", "-seg")]
     + [f"yolo26{k}-{suffix}.pt" for k in "nsmlx" for suffix in ("distill", "sem-ade20k")]
-    + [f"yolo26{k}-reid.onnx" for k in "nsmlx"]
     + [f"yolo26{k}-text.pt" for k in "nsmlx"]
     + [f"yolo26{k}-ocr.pt" for k in "nsmlx"]
     + [f"yolov5{k}{resolution}u.pt" for k in "nsmlx" for resolution in ("", "6")]

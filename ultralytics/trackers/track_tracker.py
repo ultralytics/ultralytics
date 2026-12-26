@@ -17,7 +17,6 @@ from .bot_sort import BOTrack
 from .utils import matching
 from .utils.gmc import GMC
 from .utils.kalman_filter import KalmanFilterXYWH
-from .utils.reid import build_encoder, smooth_feature
 from .utils.stracks import joint_stracks, merge_track_pools, multi_gmc, parse_bboxes
 
 # Corner index arrays (LT, LB, RT, RB of an (x1,y1,x2,y2) box) for angle-distance vectorization.
@@ -258,7 +257,7 @@ class TTSTrack(BOTrack):
     def update_features(self, feat: np.ndarray) -> None:
         """Normalize `feat` and blend it into `smooth_feat` via score-adaptive EMA."""
         beta = self._alpha + (1 - self._alpha) * (1 - self.score)
-        curr, smooth = smooth_feature(feat, self.smooth_feat, beta)
+        curr, smooth = matching.smooth_feature(feat, self.smooth_feat, beta)
         if curr is not None:
             self.curr_feat, self.smooth_feat = curr, smooth
 
@@ -338,7 +337,7 @@ class TRACKTRACK:
         match_thr (float): Cost gate for the main iterative assignment.
         lost_match_thr (float): Cost gate for the optional relaxed lost-rebind pass; 0 disables it.
         gmc (GMC): Global motion compensation for camera-motion warping.
-        encoder (Any): ReID encoder, or None when ReID is disabled.
+        with_reid (bool): Whether to match by the detector's appearance features.
 
     Methods:
         update: Advance the tracker by one frame and return per-object tracking results.
@@ -386,9 +385,7 @@ class TRACKTRACK:
         self.min_track_len = getattr(args, "min_track_len", 3)
 
         self.gmc = GMC(method=getattr(args, "gmc_method", "sparseOptFlow"))
-        self.encoder = build_encoder(
-            getattr(args, "with_reid", False), getattr(args, "model", "auto"), getattr(args, "device", None)
-        )
+        self.with_reid = getattr(args, "with_reid", False)
 
     @classmethod
     def setup_predictor(cls, predictor: Any) -> None:
@@ -415,7 +412,7 @@ class TRACKTRACK:
     def _cost_matrix(self, tracks: list[TTSTrack], dets: list[TTSTrack]) -> np.ndarray:
         """Return the multi-cue cost matrix (HMIoU + ReID + confidence + angle), gated by IoU support."""
         iou_sim, hmiou_dist = _hmiou_distance(tracks, dets)
-        if self.encoder is not None:
+        if self.with_reid:
             cos = _cosine_distance(tracks, dets)
             # Where appearance is missing (NaN: new track, or occlusion-suppressed detection), fall back to
             # pure motion cost for that pair so the embedding neither helps nor penalizes it.
@@ -451,7 +448,7 @@ class TRACKTRACK:
             dets_del (tuple[np.ndarray, np.ndarray, np.ndarray] | None): Optional `(xywh, conf, cls)` detections
                 (`xywhr` for OBB) dropped by tight NMS and recovered with a looser NMS, used as extra
                 low-priority candidates.
-            **kwargs (Any): Additional inputs; `feats` supplies per-detection features for native (`model="auto"`) ReID.
+            **kwargs (Any): Additional inputs; `feats` supplies per-detection features for ReID.
 
         Returns:
             (np.ndarray): Array of shape (N, 8) with `[x1, y1, x2, y2, track_id, score, cls, idx]` rows, or (N, 9) with
@@ -474,17 +471,9 @@ class TRACKTRACK:
 
         high_boxes, high_scores, high_cls = boxes[high_mask], scores[high_mask], results.cls[high_mask]
         feats = kwargs.get("feats")
-        use_native = getattr(self.args, "model", "auto") == "auto"
-        encoder_input = None
-        if self.encoder is not None and len(high_boxes) > 0:
-            if use_native:
-                encoder_input = feats[high_mask] if (feats is not None and len(feats)) else None
-            elif img is not None:
-                encoder_input = img
-
-        if encoder_input is not None:
-            features = self.encoder(encoder_input, high_boxes)
-            dets_high = [_new_track(b, s, c, f) for b, s, c, f in zip(high_boxes, high_scores, high_cls, features)]
+        if self.with_reid and feats is not None and len(feats):
+            feats = feats[high_mask]
+            dets_high = [_new_track(b, s, c, f) for b, s, c, f in zip(high_boxes, high_scores, high_cls, feats)]
         else:
             dets_high = [_new_track(b, s, c) for b, s, c in zip(high_boxes, high_scores, high_cls)]
         dets_low = [_new_track(b, s, c) for b, s, c in zip(boxes[low_mask], scores[low_mask], results.cls[low_mask])]

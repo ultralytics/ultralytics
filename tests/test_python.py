@@ -788,12 +788,12 @@ def test_kalman_update_keeps_covariance_symmetric():
 
 @pytest.mark.parametrize("tracker_type", ["botsort", "deepocsort", "tracktrack", "ultralytics-tracker"])
 def test_track_reid_auto_user_detections(tracker_type):
-    """Native ReID (model='auto') must track user-supplied detections cleanly without encoding raw frame rows."""
+    """Native ReID must track user-supplied detections cleanly without encoding raw frame rows."""
     from ultralytics.engine.results import Boxes
     from ultralytics.trackers.track import TRACKER_MAP
     from ultralytics.utils import ROOT, YAML, IterableSimpleNamespace
 
-    cfg = {**YAML.load(ROOT / f"cfg/trackers/{tracker_type}.yaml"), "with_reid": True, "model": "auto"}
+    cfg = {**YAML.load(ROOT / f"cfg/trackers/{tracker_type}.yaml"), "with_reid": True}
     tracker = TRACKER_MAP[tracker_type](IterableSimpleNamespace(**cfg))
     img = np.full((640, 640, 3), 128, dtype=np.uint8)  # nonzero so bogus frame-derived features would not be dropped
     data = torch.tensor([[10, 10, 50, 50, 0.9, 0], [200, 200, 260, 260, 0.9, 0]], dtype=torch.float32)
@@ -855,10 +855,10 @@ def test_track_stream(model, tmp_path, solution_assets):
         model.track(video_url, imgsz=160, tracker=f"{tracker_type}.yaml", **kwargs)
 
     # Test Global Motion Compensation (GMC) methods and ReID on botsort
-    for gmc, reidm in zip(["orb", "sift", "ecc"], ["auto", "auto", "yolo26n-cls.pt"]):
+    for gmc in ("orb", "sift", "ecc"):
         default_args = YAML.load(ROOT / "cfg/trackers/botsort.yaml")
         custom_yaml = tmp_path / f"botsort-{gmc}.yaml"
-        YAML.save(custom_yaml, {**default_args, "gmc_method": gmc, "with_reid": True, "model": reidm})
+        YAML.save(custom_yaml, {**default_args, "gmc_method": gmc, "with_reid": True})
         model.track(video_url, imgsz=160, tracker=custom_yaml)
 
     if name == "yolo26n.pt":

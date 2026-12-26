@@ -461,7 +461,7 @@ jobs:
       - name: Install requirements
         run: |
           sed -i'' -e 's/"opencv-python/"opencv-python-headless/' pyproject.toml  # headless OpenCV
-          uv pip install --system -e ".[export-base]" pytest-cov timm "git+https://github.com/ultralytics/CLIP.git" "onnxruntime-gpu[cuda]>=1.30.0" tensorrt-cu13 cloudpickle --torch-backend cu132 --excludes <(echo onnxruntime)
+          uv pip install --system -e ".[export-base]" pytest-cov timm "git+https://github.com/ultralytics/CLIP.git" "onnxruntime-gpu[cuda]" tensorrt-cu13 cloudpickle --torch-backend cu132 --excludes <(echo onnxruntime)
       - name: Check environment
         run: |
           yolo checks

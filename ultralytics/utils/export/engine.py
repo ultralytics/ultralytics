@@ -11,7 +11,13 @@ from pathlib import Path
 import torch
 
 from ultralytics.utils import IS_JETSON, LOGGER, TORCH_VERSION, ThreadingLocked, is_dgx, is_jetson
-from ultralytics.utils.checks import ONNXRUNTIME_BUILDS, check_requirements, check_tensorrt, check_version
+from ultralytics.utils.checks import (
+    ONNXRUNTIME_BUILDS,
+    ONNXRUNTIME_CUDA,
+    check_requirements,
+    check_tensorrt,
+    check_version,
+)
 from ultralytics.utils.export.onnx import onnx_to_fp16
 from ultralytics.utils.torch_utils import TORCH_2_4
 
@@ -185,10 +191,10 @@ def onnx2engine(
     Notes:
         TensorRT version compatibility is handled for workspace size and engine building. On TensorRT 7-10, INT8
         calibration uses an ``IInt8Calibrator`` over ``dataset``, while FP16/INT8 are enabled with builder flags. On
-        TensorRT 11 these were removed in favor of strongly-typed networks, so INT8 needs an ONNX graph with Q/DQ nodes, and
-        all other operators are converted to FP16 by `onnx_to_fp16`. The TensorRT 7-10 path keeps the head Sigmoid layers in FP32 to preserve confidence-score calibration (see #24668)
-        and the head's output layers in FP16 for accuracy. Metadata is serialized and written to the engine file if
-        provided.
+        TensorRT 11 these were removed in favor of strongly-typed networks, so INT8 needs an ONNX graph with Q/DQ nodes,
+        and all other operators are converted to FP16 by `onnx_to_fp16`. The TensorRT 7-10 path keeps the head Sigmoid
+        layers in FP32 to preserve confidence-score calibration (see #24668) and the head's output layers in FP16 for
+        accuracy. Metadata is serialized and written to the engine file if provided.
     """
     import onnx
 
@@ -266,7 +272,7 @@ def onnx2engine(
         if use_int8 and not qdq:
             raise ValueError("TensorRT 11 INT8 needs an ONNX model with Q/DQ nodes, as written by the YOLO exporter.")
         LOGGER.info(f"{prefix} converting ONNX to FP16...")
-        check_requirements([("onnxruntime", *ONNXRUNTIME_BUILDS)])
+        check_requirements([(ONNXRUNTIME_CUDA, *ONNXRUNTIME_BUILDS)])
         model = onnx_to_fp16(onnx.load(onnx_file), nms=nms, op_block_list=[])  # TensorRT runs every operator in FP16
         onnx_file = str(Path(onnx_file).with_suffix(".fp16.onnx"))
         onnx.save(model, onnx_file)
@@ -376,9 +382,9 @@ def onnx2engine(
 
     if (use_fp16 or use_int8 or qdq) and not is_trt11:  # unquantized layers take the fastest precision allowed
         config.set_flag(trt.BuilderFlag.FP16)
-        # Implicit quantization cannot exclude op types, so keep the head Sigmoid (an
-        # ACTIVATION layer named after its ONNX node) in FP32 via per-layer precision constraints to preserve
-        # confidence-score calibration, mirroring the OpenVINO IgnoredScope
+        # Implicit quantization cannot exclude op types, so keep the head Sigmoid (an ACTIVATION layer named after its
+        # ONNX node) in FP32 via per-layer precision constraints to preserve confidence-score calibration, mirroring the
+        # OpenVINO IgnoredScope
         # https://github.com/ultralytics/ultralytics/issues/24668, and the head's output layers and DFL in FP16 as
         # `prepare_qat` does. Scope this to the head: every SiLU activation is also a Sigmoid, and
         # constraining all of them costs INT8 speed across backbone and neck.

@@ -326,7 +326,7 @@ def convert_coco(
             data = json.load(f)
 
         # Create image dict
-        images = {f"{x['id']:d}": x for x in data["images"]}
+        images = {x["id"]: x for x in data["images"]}
         # Create image-annotations dict
         annotations = defaultdict(list)
         for ann in data["annotations"]:
@@ -340,7 +340,7 @@ def convert_coco(
         dropped = False
         # Write labels file
         for img_id, anns in TQDM(annotations.items(), desc=f"Annotations {json_file}"):
-            img = images[f"{img_id:d}"]
+            img = images[img_id]
             h, w = img["height"], img["width"]
             f = Path(img["coco_url"]).relative_to("http://images.cocodataset.org") if lvis else Path(img["file_name"])
 
@@ -351,20 +351,24 @@ def convert_coco(
                 if ann.get("iscrowd", False):
                     continue
                 # The COCO box format is [top left x, top left y, width, height]
-                box = np.array(ann["bbox"], dtype=np.float64)
-                box[:2] += box[2:] / 2  # xy top-left corner to center
-                box[0:4:2] /= w  # normalize x
-                box[1:4:2] /= h  # normalize y
-                if box[2] <= 0 or box[3] <= 0:  # if w <= 0 or h <= 0
+                bx, by, bw, bh = ann["bbox"]
+                bw_n, bh_n = bw / w, bh / h
+                if bw_n <= 0 or bh_n <= 0:  # if w <= 0 or h <= 0
                     continue
 
                 cls = coco80[ann["category_id"] - 1] if cls91to80 else ann["category_id"] - 1  # class
-                box = [cls, *box.tolist()]
+                box = [cls, (bx + bw * 0.5) / w, (by + bh * 0.5) / h, bw_n, bh_n]
                 if use_keypoints:
-                    if not any((ann.get("keypoints") or [])[2::3]):  # no labeled keypoints, ignored by COCO eval
+                    kpts = ann.get("keypoints") or []
+                    if not any(kpts[2::3]):  # no labeled keypoints, ignored by COCO eval
                         continue
                     keypoints.append(
-                        box + (np.array(ann["keypoints"]).reshape(-1, 3) / np.array([w, h, 1])).reshape(-1).tolist()
+                        box
+                        + [
+                            v
+                            for i in range(0, len(kpts), 3)
+                            for v in (kpts[i] / w, kpts[i + 1] / h, float(kpts[i + 2]))
+                        ]
                     )
                 bboxes.append(box)
                 if use_segments:

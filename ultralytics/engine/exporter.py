@@ -456,8 +456,7 @@ EXPORT_ENVS = {
         "requirements": [
             f"axelera-devkit=={AXELERA_SDK}",
             f"axelera-rt=={AXELERA_SDK}",
-            "onnx>=1.12.0,<2.0.0",
-            "onnxslim>=0.1.71",
+            "onnx>=1.13.0,<2.0.0",
         ],
         "indexes": [
             ("--extra-index-url", "https://software.axelera.ai/artifactory/api/pypi/axelera-pypi/simple"),
@@ -1298,16 +1297,14 @@ class Exporter:
         int8 = self.args.format in {"onnx", "stedgeai"} and self.args.quantize == 8 and not self.qat
         fp16 = self.args.quantize == 16 and self.args.format == "onnx" and self.device.type == "cpu"
         # Pulsar2 reads TensorProto.FLOAT8E8M0 (ONNX 1.19), ONNX Runtime INT8 quantization reads INT4 (1.16).
-        onnx_min = "1.19.0" if self.args.format == "axera" else "1.16.0" if int8 else "1.12.0"
+        onnx_min = "1.19.0" if self.args.format == "axera" else "1.16.0" if int8 else "1.13.0"
         requirements = ["onnx>=1.16.1,<1.19.0" if self.args.format == "rknn" else f"onnx>={onnx_min},<2.0.0"]
-        if self.args.simplify or int8 or fp16:
+        if int8 or fp16:
             # Pass onnxruntime variants as interchangeable candidates so AutoUpdate keeps an installed build
             # (e.g. onnxruntime-qnn for QNN export) instead of reinstalling stable onnxruntime and breaking its ABI.
             # ROCm gets stock onnxruntime, the base the MIGraphX EP plugin installs onto at inference.
             ort = ONNXRUNTIME_CUDA if "cuda" in self.device.type and not rocm_is_available() else "onnxruntime"
             requirements += [(ort, *ONNXRUNTIME_BUILDS)]
-        if self.args.simplify:
-            requirements += ["onnxslim>=0.1.82"]
         check_requirements(requirements)
         import onnx
 
@@ -1360,14 +1357,11 @@ class Exporter:
 
         # Simplify
         if self.args.simplify:
-            try:
-                import onnxslim
+            from ultralytics.utils.export.onnx import simplify_onnx
 
-                LOGGER.info(f"{prefix} slimming with onnxslim {onnxslim.__version__}...")
-                model_onnx = onnxslim.slim(model_onnx)
-
-            except Exception as e:
-                LOGGER.warning(f"{prefix} simplifier failure: {e}")
+            n = len(model_onnx.graph.node)
+            model_onnx = simplify_onnx(model_onnx)
+            LOGGER.info(f"{prefix} simplified graph from {n} to {len(model_onnx.graph.node)} nodes")
 
         # CANN requires the optional score-threshold input on ONNX NonMaxSuppression nodes. Scores were already
         # filtered by args.conf in NMSModel, so zero preserves the graph's semantics.
@@ -1659,8 +1653,8 @@ class Exporter:
         """Export YOLO model to TensorFlow SavedModel format."""
         from ultralytics.utils.export.tensorflow import check_tf_requirements, onnx2saved_model
 
-        cuda = self.device.type == "cuda" and not rocm_is_available()  # TensorFlow and onnxruntime-gpu are CUDA-only
-        check_tf_requirements(cuda)  # before the ONNX export imports onnx, so protobuf is installed only once
+        cuda = self.device.type == "cuda" and not rocm_is_available()  # TensorFlow is CUDA-only
+        check_tf_requirements()  # before the ONNX export imports onnx, so protobuf is installed only once
         f = Path(str(self.file).replace(self.file.suffix, "_saved_model"))
         if f.is_dir():
             shutil.rmtree(f)  # delete output folder

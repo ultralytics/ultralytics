@@ -1,6 +1,67 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
+import numpy as np
+
 from ultralytics.utils import LOGGER
+
+
+def simplify_onnx(model):
+    """Fold constants and drop Identity and unused nodes of an ONNX model.
+
+    Args:
+        model (onnx.ModelProto): Model to simplify in place.
+
+    Returns:
+        (onnx.ModelProto): Equivalent model with inferred shapes.
+    """
+    import onnx
+    from onnx.reference import ReferenceEvaluator
+
+    def nested(node):
+        """Return a node and all nodes in its If and Loop subgraphs."""
+        return [node, *(m for a in node.attribute for g in (a.g, *a.graphs) for n in g.node for m in nested(n))]
+
+    graph, count = model.graph, None
+    opsets = {o.domain: o.version for o in model.opset_import}
+    outputs = {x.name for x in graph.output}
+    while count != (count := len(graph.node)):  # folded shapes let the next pass infer and fold more
+        inferred = onnx.shape_inference.infer_shapes(model, data_prop=True).graph
+        shapes = {
+            x.name: [d.dim_value for d in x.type.tensor_type.shape.dim]
+            for x in (*inferred.input, *inferred.value_info)
+            if x.type.tensor_type.HasField("shape")
+            and all(d.HasField("dim_value") for d in x.type.tensor_type.shape.dim)
+        }
+        const, names, nodes = {x.name: x for x in graph.initializer}, {}, []
+        for node in graph.node:
+            for n in nested(node):
+                n.input[:] = [names.get(x, x) for x in n.input]
+            op, x = node.op_type, node.input
+            # Q/DQ nodes carry quantization ranges for the runtimes, and random nodes differ on every run
+            keep = node.domain or op.startswith(("Quantize", "Dequantize", "Random")) or len(nested(node)) > 1
+            if keep or not outputs.isdisjoint(node.output):
+                nodes.append(node)
+            elif op == "Identity":
+                names[node.output[0]] = x[0]
+            elif op == "Shape" and x[0] in shapes and not node.attribute:
+                name = node.output[0]
+                const[name] = onnx.numpy_helper.from_array(np.array(shapes[x[0]], np.int64), name)
+            elif all(not i or i in const for i in x):
+                feeds = {i: onnx.numpy_helper.to_array(const[i]) for i in x if i}
+                for name, y in zip(node.output, ReferenceEvaluator(node, opsets=opsets).run(None, feeds)):
+                    const[name] = onnx.numpy_helper.from_array(np.asarray(y), name)
+            else:
+                nodes.append(node)
+        used, live = set(outputs), []
+        for node in reversed(nodes):
+            if not used.isdisjoint(node.output):
+                used.update(x for n in nested(node) for x in n.input)
+                live.append(node)
+        new = onnx.GraphProto(node=live[::-1], initializer=[v for k, v in const.items() if k in used])
+        for field in ("node", "initializer", "value_info"):
+            graph.ClearField(field)
+        graph.MergeFrom(new)
+    return onnx.shape_inference.infer_shapes(model)
 
 
 def onnx_calibration_reader(dataset, transform_fn, input_name: str = "images"):

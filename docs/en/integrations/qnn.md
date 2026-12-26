@@ -31,7 +31,7 @@ Install the Ultralytics package with the ONNX export dependencies and the QNN Ex
 pip install "ultralytics[export-base]" onnxruntime-qnn
 ```
 
-`onnxruntime-qnn` brings the Qualcomm AI Runtime (QAIRT) libraries and installs next to `onnxruntime`, which it requires. With a plain `pip install ultralytics`, the first export installs `onnx`, `onnxslim`, `onnxruntime`, and `onnxruntime-qnn` itself, logs `Restart runtime or rerun command for updates to take effect`, and still completes in the same run. The export has these version requirements:
+`onnxruntime-qnn` brings the Qualcomm AI Runtime (QAIRT) libraries and installs next to `onnxruntime`, which it requires. With a plain `pip install ultralytics`, the first export installs `onnx`, `onnxruntime`, and `onnxruntime-qnn` itself, logs `Restart runtime or rerun command for updates to take effect`, and still completes in the same run. The export has these version requirements:
 
 | Requirement       | Version                                                                                                                                                                                             |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -125,7 +125,7 @@ QNN export supports all seven Ultralytics tasks: [detection](../tasks/detect.md)
 | `batch`    | `int`                     | `1`     | Batch size of the exported model, fixed in the input shape. Also the batch size used for calibration.                                                                                                                                                                               |
 | `nms`      | `bool`, optional          | `None`  | Has no effect: every value writes the raw output of `None`, see [Output Format](#output-format).                                                                                                                                                                                    |
 | `opset`    | `int`                     | `None`  | ONNX opset version of the intermediate ONNX graph. When unset, the highest opset of your PyTorch version up to `18`, which is `18` with PyTorch 2.4 or newer. W8A16 calibration raises it to `21` for 16-bit activations.                                                           |
-| `simplify` | `bool`                    | `True`  | Simplifies the intermediate ONNX graph with `onnxslim`.                                                                                                                                                                                                                             |
+| `simplify` | `bool`                    | `True`  | Simplifies the intermediate ONNX graph.                                                                                                                                                                                                                                             |
 | `device`   | `str`                     | `None`  | Device that traces the intermediate ONNX graph, `cpu` by default.                                                                                                                                                                                                                   |
 
 For the arguments shared by all formats, see the [Export mode documentation](../modes/export.md).

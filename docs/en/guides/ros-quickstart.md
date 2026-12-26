@@ -200,7 +200,7 @@ Install the runtime packages that Ultralytics needs for ONNX and OpenVINO yourse
 
     ```bash
     source ~/yolo-ros/bin/activate
-    pip install onnx onnxslim onnxruntime openvino "numpy<2" "opencv-python<5" # Humble and Jazzy; on Lyrical drop "numpy<2"
+    pip install onnx onnxruntime openvino "numpy<2" "opencv-python<5" # Humble and Jazzy; on Lyrical drop "numpy<2"
     yolo export model=yolo26n.pt format=onnx                                   # or format=openvino
     ```
 
@@ -208,7 +208,7 @@ Install the runtime packages that Ultralytics needs for ONNX and OpenVINO yourse
 
     ```bash
     source ~/yolo-ros/bin/activate
-    pip install onnx onnxslim onnxruntime openvino "numpy==1.23.5" "opencv-python<5"
+    pip install onnx onnxruntime openvino "numpy==1.23.5" "opencv-python<5"
     yolo export model=yolo26n.pt format=onnx # or format=openvino
     ```
 

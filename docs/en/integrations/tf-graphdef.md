@@ -33,7 +33,7 @@ python3 -m venv tf-env && source tf-env/bin/activate
 pip install ultralytics
 ```
 
-The first Ultralytics TF GraphDef export installs TensorFlow and the ONNX packages that the conversion uses: `onnx`, `onnxslim`, and `onnxruntime`. On Python 3.10 to 3.12, it installs TensorFlow 2.19.0, which requires NumPy below 2.2.0, so the export replaces a newer NumPy with a version below 2.2.0. It installs them together, so `protobuf` stays at the version that TensorFlow requires. The export logs `Restart runtime or rerun command for updates to take effect` and still completes in the same run.
+The first Ultralytics TF GraphDef export installs TensorFlow and `onnx`, which the conversion uses. On Python 3.10 to 3.12, it installs TensorFlow 2.19.0, which requires NumPy below 2.2.0, so the export replaces a newer NumPy with a version below 2.2.0. It installs them together, so `protobuf` stays at the version that TensorFlow requires. The export logs `Restart runtime or rerun command for updates to take effect` and still completes in the same run.
 
 To install all of this before the first Ultralytics export, for example in a container image that runs with `YOLO_AUTOINSTALL=false`, install the TensorFlow export extra, which holds the packages that the export checks for:
 
@@ -47,7 +47,7 @@ With these, an export with `YOLO_AUTOINSTALL=false` installed nothing on Python 
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Python           | 3.8 to 3.14: the first export in a new environment ran with each of these versions on Linux, and exports ran with 3.12 and 3.13 on macOS                                                                                  |
 | `tensorflow`     | 2.0.0 to 2.19.0 on Python 3.12 and older, newer than 2.19.0 on Python 3.13 and newer, the ranges the export installs. For this page it installed 2.13.1 on Python 3.8, 2.19.0 on 3.9 to 3.12, and 2.22.0 on 3.13 and 3.14 |
-| ONNX packages    | `onnx` 1.13.0 or newer and below 2.0.0, `onnxslim` 0.1.82 or newer, and `onnxruntime`                                                                                                                                     |
+| `onnx`           | 1.13.0 or newer and below 2.0.0                                                                                                                                                                                           |
 | `protobuf`       | The version TensorFlow requires: below 6.0.0 for TensorFlow 2.19.0, 6.31.1 or newer and below 8.0.0 for 2.21.0 and newer                                                                                                  |
 | Operating system | Linux and macOS. Exports for this page ran on Ubuntu 24.04 x86-64 and on macOS 27 with an Apple M5 Pro; Windows and ARM64 Linux were not run, see [Limitations and Troubleshooting](#limitations-and-troubleshooting)     |
 

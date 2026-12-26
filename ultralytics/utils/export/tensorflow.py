@@ -13,7 +13,6 @@ import torch
 from ultralytics.nn.modules import Detect, Pose, Pose26, Segment, YOLOESegment
 from ultralytics.utils import ARM64, AUTOINSTALL, LINUX, LOGGER, USER_CONFIG_DIR
 from ultralytics.utils.checks import (
-    IS_PYTHON_MINIMUM_3_13,
     ONNXRUNTIME_BUILDS,
     ONNXRUNTIME_CUDA,
     check_requirements,
@@ -99,7 +98,7 @@ def check_tf_requirements(cuda: bool = False):
         *(f"protobuf{r.specifier}" for b in builds for r in parse_requirements(package=b) if r.name == "protobuf"),
     ]
     if not builds:
-        requirements.insert(0, "tensorflow>2.19.0" if IS_PYTHON_MINIMUM_3_13 else "tensorflow>=2.0.0,<=2.19.0")
+        requirements.insert(0, "tensorflow>=2.0.0")
     # One install that re-resolves onnx against TensorFlow's protobuf pin, with any installed TensorFlow pinned into it
     check_requirements(requirements, constrain=[onnx, *(f"{b}=={metadata.version(b)}" for b in builds)])
 

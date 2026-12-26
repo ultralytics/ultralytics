@@ -33,7 +33,7 @@ python3 -m venv tf-env && source tf-env/bin/activate
 pip install ultralytics
 ```
 
-The first Ultralytics TF GraphDef export installs TensorFlow and the ONNX packages that the conversion uses: `onnx`, `onnxslim`, and `onnxruntime`. On Python 3.10 to 3.12, it installs TensorFlow 2.19.0, which requires NumPy below 2.2.0, so the export replaces a newer NumPy with a version below 2.2.0. It installs them together, so `protobuf` stays at the version that TensorFlow requires. The export logs `Restart runtime or rerun command for updates to take effect` and still completes in the same run.
+The first Ultralytics TF GraphDef export installs TensorFlow and the ONNX packages that the conversion uses: `onnx`, `onnxslim`, and `onnxruntime`. It installs them together, so `protobuf` stays at the version that TensorFlow requires. The export logs `Restart runtime or rerun command for updates to take effect` and still completes in the same run.
 
 To install all of this before the first Ultralytics export, for example in a container image that runs with `YOLO_AUTOINSTALL=false`, install the TensorFlow export extra, which holds the packages that the export checks for:
 
@@ -43,13 +43,13 @@ pip install "ultralytics[export-base,export-tensorflow]"
 
 With these, an export with `YOLO_AUTOINSTALL=false` installed nothing on Python 3.12 and 3.13, and the exported model predicted in the same environment. On Linux ARM64 with Python 3.10, such as NVIDIA Jetson, the extras leave out ONNX Runtime, so also install the ONNX Runtime build for the device. The export has these version requirements:
 
-| Requirement      | Version                                                                                                                                                                                                                   |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Python           | 3.8 to 3.14: the first export in a new environment ran with each of these versions on Linux, and exports ran with 3.12 and 3.13 on macOS                                                                                  |
-| `tensorflow`     | 2.0.0 to 2.19.0 on Python 3.12 and older, newer than 2.19.0 on Python 3.13 and newer, the ranges the export installs. For this page it installed 2.13.1 on Python 3.8, 2.19.0 on 3.9 to 3.12, and 2.22.0 on 3.13 and 3.14 |
-| ONNX packages    | `onnx` 1.13.0 or newer and below 2.0.0, `onnxslim` 0.1.82 or newer, and `onnxruntime`                                                                                                                                     |
-| `protobuf`       | The version TensorFlow requires: below 6.0.0 for TensorFlow 2.19.0, 6.31.1 or newer and below 8.0.0 for 2.21.0 and newer                                                                                                  |
-| Operating system | Linux and macOS. Exports for this page ran on Ubuntu 24.04 x86-64 and on macOS 27 with an Apple M5 Pro; Windows and ARM64 Linux were not run, see [Limitations and Troubleshooting](#limitations-and-troubleshooting)     |
+| Requirement      | Version                                                                                                                                                                                                               |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Python           | 3.8 to 3.14: the first export in a new environment ran with each of these versions on Linux, and exports ran with 3.12 and 3.13 on macOS                                                                              |
+| `tensorflow`     | 2.0.0 or newer; the export installs the newest version for your Python. Exports for this page used 2.13.1 on Python 3.8, 2.19.0 on 3.9 to 3.12, and 2.22.0 on 3.13 and 3.14                                           |
+| ONNX packages    | `onnx` 1.13.0 or newer and below 2.0.0, `onnxslim` 0.1.82 or newer, and `onnxruntime`                                                                                                                                 |
+| `protobuf`       | The version TensorFlow requires: below 6.0.0 for TensorFlow 2.19.0, 6.31.1 or newer and below 8.0.0 for 2.21.0 and newer                                                                                              |
+| Operating system | Linux and macOS. Exports for this page ran on Ubuntu 24.04 x86-64 and on macOS 27 with an Apple M5 Pro; Windows and ARM64 Linux were not run, see [Limitations and Troubleshooting](#limitations-and-troubleshooting) |
 
 For other installation methods, see the [installation guide](../quickstart.md). Then export an Ultralytics YOLO26 model and load the exported `.pb` file to [run inference](../modes/predict.md) or [validate](../modes/val.md) its accuracy:
 
@@ -272,7 +272,7 @@ A `.pb` file is a TensorFlow 1 artifact, and current TensorFlow tools read it on
 
 ## Limitations and Troubleshooting
 
-- **Automatic installation turned off**: with `YOLO_AUTOINSTALL=false` and a plain `pip install ultralytics`, the export logs `Ultralytics requirements ['tensorflow>=2.0.0,<=2.19.0', 'onnx>=1.13.0,<2.0.0', ...] not found, AutoUpdate disabled by YOLO_AUTOINSTALL=False` (on Python 3.12) and fails with `No module named 'onnx'`. Install the packages first with the commands in [Quickstart](#quickstart).
+- **Automatic installation turned off**: with `YOLO_AUTOINSTALL=false` and a plain `pip install ultralytics`, the export logs `Ultralytics requirements ['tensorflow>=2.0.0', 'onnx>=1.13.0,<2.0.0', ...] not found, AutoUpdate disabled by YOLO_AUTOINSTALL=False` and fails with `No module named 'onnx'`. Install the packages first with the commands in [Quickstart](#quickstart).
 - **Dynamic shapes**: `dynamic=True` fails with `argument 'dynamic' is not supported for format='pb'`. Export again to change the image size or the batch size.
 - **`simplify=False`**: fails with `argument 'simplify' is not supported for format='pb'`; the export always simplifies the intermediate ONNX model.
 - **Minimum opset**: for YOLO26n detection, with `opset=8`, the export fails with `ONNX export requires opset>=9 for this model, but got opset=8`. YOLO26n detection exported with every opset from 9 to 22, where 18 is the default; the other tasks were not run with other opsets.

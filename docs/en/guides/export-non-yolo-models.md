@@ -192,9 +192,9 @@ resnet18_saved_model/
 
 Pass `quantize=8` with `images`, a `(N, H, W, 3)` array of calibration images with values from 0 to 255, to also write `resnet18_full_integer_quant.tflite`, a full-integer INT8 [LiteRT](../integrations/litert.md) model with `int8` input and output.
 
-Requirements on Python 3.12 and older (on Python 3.13 or newer the export requires `tensorflow>2.19.0` instead), all in the `export-base` and `export-tensorflow` extras:
+Requirements, all in the `export-base` and `export-tensorflow` extras:
 
-- `tensorflow>=2.0.0,<=2.19.0`
+- `tensorflow>=2.0.0`
 - `onnxslim>=0.1.82`
 - `onnx>=1.13.0,<2.0.0`
 - `onnxruntime`, or another ONNX Runtime build; the extras leave it out on Linux ARM64 with Python 3.10, such as NVIDIA Jetson, where the build for the device is installed separately

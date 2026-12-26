@@ -20,6 +20,10 @@ keywords: ONNX export, ONNX INT8, onnxruntime quantization, CalibrationDataReade
 
 <br><br><hr><br>
 
+## ::: ultralytics.utils.export.onnx.onnx_to_fp16
+
+<br><br><hr><br>
+
 ## ::: ultralytics.utils.export.onnx.head_outputs
 
 <br><br><hr><br>

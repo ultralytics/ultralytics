@@ -152,6 +152,8 @@ Explore the links to learn more about each integration and how to get the most o
 
 - [DVC](dvc.md): Track Ultralytics experiments with DVCLive, logging metrics, plots, and models automatically and comparing runs with DVC plots.
 
+- [Hugging Face](hugging-face.md): Load YOLO models from public Hugging Face repositories with an `hf://` path, and upload your own models to share them.
+
 - [MLflow](mlflow.md): Streamline the entire ML lifecycle of Ultralytics models, from experimentation and reproducibility to deployment.
 
 - [Ray Tune](ray-tune.md): Run [hyperparameter tuning](https://www.ultralytics.com/glossary/hyperparameter-tuning) for your Ultralytics models at any scale.

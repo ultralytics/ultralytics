@@ -29,9 +29,7 @@ _executor = ThreadPoolExecutor(max_workers=10)
 
 
 def _platform_client(max_retries):
-    """Return a Platform SDK client that follows redirects and retries POST requests."""
-    import httpx2
-
+    """Return a Platform SDK client that retries POST requests."""
     from ultralytics import Platform
 
     return Platform(
@@ -39,7 +37,6 @@ def _platform_client(max_retries):
         base_url=PLATFORM_URL,
         max_retries=max_retries,
         retry_methods=("POST",),
-        http_client=httpx2.Client(follow_redirects=True),
     )
 
 

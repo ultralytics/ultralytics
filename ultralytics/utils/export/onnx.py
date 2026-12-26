@@ -38,7 +38,11 @@ def simplify_onnx(model):
                 n.input[:] = [names.get(x, x) for x in n.input]
             op, x = node.op_type, node.input
             # Q/DQ nodes carry quantization ranges for the runtimes, and random nodes differ on every run
-            keep = node.domain or op.startswith(("Quantize", "Dequantize", "Random")) or len(nested(node)) > 1
+            keep = (
+                node.domain
+                or op.startswith(("Quantize", "Dequantize", "Random", "Bernoulli", "Multinomial"))
+                or len(nested(node)) > 1
+            )
             if keep or not outputs.isdisjoint(node.output):
                 nodes.append(node)
             elif op == "Identity":

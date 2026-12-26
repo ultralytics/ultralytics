@@ -166,10 +166,10 @@ class Detect(nn.Module):
             LOGGER.warning("The one-to-many head was removed by fusion; using the remaining one-to-one head.")
         self._end2end = value
 
-    def _cat_levels(self, head: nn.ModuleList, x: list[torch.Tensor], c: int) -> torch.Tensor:
+    def _cat_levels(self, head: nn.ModuleList, x: list[torch.Tensor], c: int, *args: torch.Tensor) -> torch.Tensor:
         """Apply a head branch to each feature level and concatenate its outputs to shape (B, c, num_anchors)."""
         bs = x[0].shape[0]  # batch size
-        outputs = [m(xi) for m, xi in zip(head, x)]
+        outputs = [m(xi, *args) for m, xi in zip(head, x)]
         for y in outputs:
             if self.training and y.device.type == "mps" and y.requires_grad:  # strided grads slow or crash MPS convs
                 y.register_hook(torch.Tensor.contiguous)
@@ -950,10 +950,10 @@ class WorldDetect(Detect):
             (dict[str, torch.Tensor] | torch.Tensor | tuple): Raw prediction dict in training, decoded predictions of
                 shape (B, 4 + nc, num_anchors) in export mode, otherwise a (predictions, raw prediction dict) tuple.
         """
-        bs, self.nc = x[0].shape[0], int(text.shape[1])  # self.nc could be changed when inference with different texts
+        self.nc = int(text.shape[1])  # self.nc could be changed when inference with different texts
         self.no = self.nc + self.reg_max * 4
         boxes = self._cat_levels(self.cv2, x, 4 * self.reg_max)
-        scores = torch.cat([self.cv4[i](self.cv3[i](x[i]), text).view(bs, self.nc, -1) for i in range(self.nl)], dim=-1)
+        scores = self._cat_levels(self.cv4, [self.cv3[i](x[i]) for i in range(self.nl)], self.nc, text)
         preds = {"boxes": boxes, "scores": scores, "feats": x}
         if self.training:
             return preds
@@ -1266,12 +1266,9 @@ class YOLOEDetect(Detect):
         assert len(x) == 4, f"Expected 4 features including 3 feature maps and 1 text embeddings, but got {len(x)}."
         if box_head is None or cls_head is None:  # for fused inference
             return {}
-        bs = x[0].shape[0]  # batch size
         boxes = self._cat_levels(box_head, x, 4 * self.reg_max)
         self.nc = int(x[-1].shape[1])
-        scores = torch.cat(
-            [contrastive_head[i](cls_head[i](x[i]), x[-1]).reshape(bs, self.nc, -1) for i in range(self.nl)], dim=-1
-        )
+        scores = self._cat_levels(contrastive_head, [cls_head[i](x[i]) for i in range(self.nl)], self.nc, x[-1])
         self.no = self.nc + self.reg_max * 4  # self.nc could be changed when inference with different texts
         return {"boxes": boxes, "scores": scores, "feats": x[:3]}
 

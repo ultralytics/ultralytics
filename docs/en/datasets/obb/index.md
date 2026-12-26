@@ -19,7 +19,7 @@ The YOLO OBB format designates bounding boxes by their four corner points with c
 class_index x1 y1 x2 y2 x3 y3 x4 y4
 ```
 
-Internally, YOLO processes losses and outputs in the `xywhr` format, which represents the [bounding box](https://www.ultralytics.com/glossary/bounding-box)'s center point (xy), width, height, and rotation.
+List the corners in order around the object, starting at any of them. For training, YOLO converts them to the smallest rotated [bounding box](https://www.ultralytics.com/glossary/bounding-box) in `xywhr` format: center point (xy), width, height, and rotation, with the [longer side as the width](../../tasks/obb.md#train). The first corner does not mark the front of an object. To predict a direction, see [how to predict the heading](../../tasks/obb.md#how-do-i-predict-an-objects-heading-over-the-full-360).
 
 <p align="center"><img width="800" src="https://cdn.ul.run/i/d8afded69a70a2bd2a033a6064dd4900.avif" alt="Oriented bounding box annotation format examples"></p>
 

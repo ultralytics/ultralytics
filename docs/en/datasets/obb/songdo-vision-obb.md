@@ -15,7 +15,7 @@ keywords: Songdo Vision OBB, oriented bounding boxes, OBB, rotated object detect
 
 The [Songdo Vision OBB](https://doi.org/10.5281/zenodo.15050577) dataset is the [Oriented Bounding Box (OBB)](index.md) version of the [Songdo Vision](../detect/songdo-vision.md) dataset. It provides the same 5,419 4K bird's-eye-view (BEV) drone frames of urban traffic in the Songdo International Business District, South Korea, with each of the 274,190 vehicle annotations given as a rotated rectangle instead of an axis-aligned box.
 
-In top-down drone imagery, vehicles appear at any in-plane angle. A vehicle traveling or parked diagonally fills only part of its axis-aligned box, and the rest is road surface or a neighboring vehicle. Oriented boxes fit the vehicle itself, and their angle gives the vehicle's orientation.
+In top-down drone imagery, vehicles appear at any in-plane angle. A vehicle traveling or parked diagonally fills only part of its axis-aligned box, and the rest is road surface or a neighboring vehicle. Oriented boxes fit the vehicle itself, and their angle gives the vehicle's orientation, but not [which end is the front](../../tasks/obb.md#how-do-i-predict-an-objects-heading-over-the-full-360).
 
 ## Key Features
 

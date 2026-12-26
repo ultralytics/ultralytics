@@ -173,7 +173,7 @@ Each anchor point therefore emits `no = nc + 4 * reg_max` outputs. [Removing pre
 
 ### Distribution Focal Loss (DFL)
 
-YOLOv8 and YOLO11 regress each of the 4 box coordinates as a **distribution** over `reg_max = 16` bins rather than a single scalar (the integral form from [Generalized Focal Loss](https://arxiv.org/abs/2006.04388)). The `DFL` module reshapes the `4 * reg_max` box channels to `(4, reg_max)`, applies a softmax over the `reg_max` bins, and takes the expected bin index — each bin index weighted by its softmax probability, then summed — as the predicted coordinate. This is implemented as a fixed `1x1` convolution whose weights are the bin indices `arange(reg_max)`, so the weighted sum is a single dot product.
+YOLOv8 and YOLO11 regress each of the 4 box coordinates as a **distribution** over `reg_max = 16` bins rather than a single scalar (the integral form from [Generalized Focal Loss](https://arxiv.org/abs/2006.04388)). The `DFL` module reshapes the `4 * reg_max` box channels to `(4, reg_max)`, applies a softmax over the `reg_max` bins, and takes the expected bin index — each bin index weighted by its softmax probability, then summed — as the predicted coordinate. This is implemented as a fixed `1x1` convolution whose weights are the bin indices `arange(reg_max)`, so the weighted sum is a single dot product. The largest bin index also limits box size: a side lies at most 15 strides from its anchor point, so the stride-32 level cannot predict boxes wider or taller than 960 px at the network input size. Reduce `imgsz` or add a P6 level for longer objects.
 
 ### YOLO26: NMS-free, DFL-free
 

@@ -255,6 +255,8 @@ def onnx2engine(
     fp16_onnx = any(i.type.tensor_type.elem_type == 10 for i in onnx_graph.input)  # TensorProto.FLOAT16
     calibrate = use_int8 and not qdq  # explicit quantization carries its ranges in the graph
     nms = (metadata or {}).get("args", {}).get("nms")  # NMSModel-wrapped export, the only owner of NMS_SCOPE
+    if calibrate and is_trt11:
+        raise ValueError("TensorRT 11 INT8 needs an ONNX model with Q/DQ nodes, as written by the YOLO exporter.")
     if calibrate and dataset is None:
         raise ValueError("INT8 TensorRT export requires a calibration dataset.")
 
@@ -278,8 +280,6 @@ def onnx2engine(
     # TensorRT 11 is strongly-typed and removed the FP16/INT8 builder flags and INT8 calibrator, so the ONNX graph must
     # carry the precision: Q/DQ nodes for INT8, and FP16 for everything else
     if is_trt11 and (use_int8 or (use_fp16 and not fp16_onnx)):
-        if use_int8 and not qdq:
-            raise ValueError("TensorRT 11 INT8 needs an ONNX model with Q/DQ nodes, as written by the YOLO exporter.")
         LOGGER.info(f"{prefix} converting ONNX to FP16...")
         check_requirements([(ONNXRUNTIME_CUDA, *ONNXRUNTIME_BUILDS)])
         model = onnx_to_fp16(onnx.load(onnx_file), nms=nms, op_block_list=[])  # TensorRT runs every operator in FP16
@@ -327,7 +327,7 @@ def onnx2engine(
         config.set_flag(trt.BuilderFlag.INT8)
         config.profiling_verbosity = trt.ProfilingVerbosity.DETAILED
     # Explicit Q/DQ graphs need neither calibration nor per-layer Sigmoid constraints.
-    if calibrate and not is_trt11:
+    if calibrate:
 
         class EngineCalibrator(trt.IInt8Calibrator):
             """Custom INT8 calibrator for TensorRT engine optimization.

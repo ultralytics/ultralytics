@@ -17,7 +17,6 @@ Usage - sources:
 Usage - formats:
     $ yolo predict model=yolo26n.pt                 # PyTorch
                          yolo26n.torchscript        # TorchScript
-                         yolo26n.pt2                # ExportedProgram
                          yolo26n.onnx               # ONNX Runtime or OpenCV DNN with dnn=True
                          yolo26n_openvino_model     # OpenVINO
                          yolo26n.engine             # TensorRT

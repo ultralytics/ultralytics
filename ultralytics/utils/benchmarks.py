@@ -11,7 +11,6 @@ Format                  | `format=argument`         | Model
 ---                     | ---                       | ---
 PyTorch                 | -                         | yolo26n.pt
 TorchScript             | `torchscript`             | yolo26n.torchscript
-ExportedProgram         | `pt2`                     | yolo26n.pt2
 ONNX                    | `onnx`                    | yolo26n.onnx
 OpenVINO                | `openvino`                | yolo26n_openvino_model/
 TensorRT                | `engine`                  | yolo26n.engine

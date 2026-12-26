@@ -337,7 +337,7 @@ The table compares the PyTorch checkpoint with the INT8 model that the Neutron c
 | Depth    | NYU Depth V2 val (654)    | delta1        | 78.3    | 76.7 / 77.1 / 77.4        | -1.6 to -0.9 |
 | Classify | ImageNet val (50,000)     | top-1         | 71.4    | 70.5 / 70.5               | -0.9         |
 | Pose     | COCO-Pose val2017 (2,346) | pose mAP50-95 | 56.7    | 55.6 / 55.6 / 55.6 / 54.9 | -1.8 to -1.1 |
-| OBB      | DOTAv1 val (458)          | mAP50-95      | 34.2    | 32.8 / 32.5               | -1.7 to -1.4 |
+| OBB      | DOTAv1 val (458)          | mAP50-95      | 46.4    | 45.2 / 45.1               | -1.3 to -1.2 |
 
 The INT8 model of every task scored 0.2 to 1.8 points below PyTorch.
 
@@ -351,7 +351,7 @@ Sizes of the YOLO26 detection exports at `imgsz=640`, in MB (10^6 bytes). The ex
 | YOLO26l | 53.2    | 26.4           | 25.3          |
 | YOLO26x | 118.7   | 57.8           | 57.2          |
 
-Measured with `ultralytics` 8.4.224 (8.4.258 for OBB, because 8.4.227 changed [how OBB validation is scored](../tasks/obb.md#val)), `eiq-neutron-sdk` 3.3.0, `litert-torch` 0.10.0, `ai-edge-litert` 2.3.0, `ai-edge-quantizer` 0.10.1, and PyTorch 2.14.1, on Python 3.13. The INT8 models ran at `batch=1`, the size they were exported with. PyTorch ran with `rect=False`, at the same input size as the exported model. On COCO, the dataset YAML set `val: val2017.txt` with the COCO `annotations` folder beside it, so the Ultralytics validator scored against the COCO JSON annotations and ignored crowd regions, as the COCO API does. The [YOLO26 model page](../models/yolo26.md) lists the accuracy of the PyTorch checkpoints measured with other settings.
+Measured with `ultralytics` 8.4.224, `eiq-neutron-sdk` 3.3.0, `litert-torch` 0.10.0, `ai-edge-litert` 2.3.0, `ai-edge-quantizer` 0.10.1, and PyTorch 2.14.1, on Python 3.13. The INT8 models ran at `batch=1`, the size they were exported with. PyTorch ran with `rect=False`, at the same input size as the exported model. On COCO, the dataset YAML set `val: val2017.txt` with the COCO `annotations` folder beside it, so the Ultralytics validator scored against the COCO JSON annotations and ignored crowd regions, as the COCO API does. The [YOLO26 model page](../models/yolo26.md) lists the accuracy of the PyTorch checkpoints measured with other settings.
 
 ## About NXP eIQ Neutron
 

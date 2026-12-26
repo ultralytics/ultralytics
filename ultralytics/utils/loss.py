@@ -325,8 +325,6 @@ class KeypointLoss(nn.Module):
 class v8DetectionLoss:
     """Criterion class for computing training losses for YOLOv8 object detection."""
 
-    assigner_class = TaskAlignedAssigner
-
     def __init__(
         self, model: torch.nn.Module, tal_topk: int = 10, tal_topk2: int | None = None
     ):  # model must be de-paralleled
@@ -351,14 +349,13 @@ class v8DetectionLoss:
         if self.class_weights is not None:
             self.class_weights = self.class_weights.to(device).view(1, 1, -1)
 
-        self.assigner = self.assigner_class(
+        self.assigner = TaskAlignedAssigner(
             topk=tal_topk,
             num_classes=self.nc,
             alpha=0.5,
             beta=6.0,
             stride=self.stride.tolist(),
             topk2=tal_topk2,
-            reg_max=m.reg_max,
         )
         self.bbox_loss = BboxLoss(m.reg_max).to(device)
         self.proj = torch.arange(m.reg_max, dtype=torch.float, device=device)
@@ -650,7 +647,11 @@ class v8SegmentationLoss(v8DetectionLoss):
 class SegmentLoss26(v8SegmentationLoss):
     """Criterion class for YOLO26 segmentation, whose task-aligned assignment also scores each predicted mask."""
 
-    assigner_class = SegTaskAlignedAssigner
+    def __init__(self, model: torch.nn.Module, tal_topk: int = 10, tal_topk2: int | None = None):
+        """Initialize the segmentation loss with the mask-aware SegTaskAlignedAssigner; model must be de-paralleled."""
+        super().__init__(model, tal_topk, tal_topk2)
+        args = {k: getattr(self.assigner, k) for k in ("topk", "topk2", "num_classes", "alpha", "beta", "stride")}
+        self.assigner = SegTaskAlignedAssigner(**args)
 
     def get_assigned_targets_and_loss(self, preds: dict[str, torch.Tensor], batch: dict[str, Any]) -> tuple:
         """Assign with mask coefficients, prototype-pixel scales, prototypes and per-object ground-truth masks."""
@@ -829,8 +830,6 @@ class v8PoseLoss(v8DetectionLoss):
 class PoseLoss26(v8PoseLoss):
     """Criterion class for computing training losses for YOLO26 pose estimation with RLE loss support."""
 
-    assigner_class = PoseTaskAlignedAssigner
-
     def __init__(
         self, model: torch.nn.Module, tal_topk: int = 10, tal_topk2: int | None = None
     ):  # model must be de-paralleled
@@ -846,7 +845,8 @@ class PoseLoss26(v8PoseLoss):
             self.target_weights = (
                 torch.from_numpy(RLE_WEIGHT).to(self.device) if is_pose else torch.ones(nkpt, device=self.device)
             )
-        self.assigner.sigmas = self.keypoint_loss.sigmas
+        args = {k: getattr(self.assigner, k) for k in ("topk", "topk2", "num_classes", "alpha", "beta", "stride")}
+        self.assigner = PoseTaskAlignedAssigner(self.keypoint_loss.sigmas, **args)
 
     @staticmethod
     def kpts_decode(anchor_points: torch.Tensor, pred_kpts: torch.Tensor) -> torch.Tensor:
@@ -918,12 +918,18 @@ class v8ClassificationLoss:
 class v8OBBLoss(v8DetectionLoss):
     """Calculates losses for object detection, classification, and box distribution in rotated YOLO models."""
 
-    assigner_class = RotatedTaskAlignedAssigner
-
     def __init__(self, model: torch.nn.Module, tal_topk: int = 10, tal_topk2: int | None = None):
         """Initialize v8OBBLoss with model, assigner, and rotated bbox loss; model must be de-paralleled."""
-        super().__init__(model, tal_topk, tal_topk2)
+        super().__init__(model, tal_topk=tal_topk)
         self.loss_names = (*self.loss_names, "angle_loss")
+        self.assigner = RotatedTaskAlignedAssigner(
+            topk=tal_topk,
+            num_classes=self.nc,
+            alpha=0.5,
+            beta=6.0,
+            stride=self.stride.tolist(),
+            topk2=tal_topk2,
+        )
         self.bbox_loss = RotatedBboxLoss(self.reg_max).to(self.device)
 
     def preprocess(self, targets: torch.Tensor, batch_size: int, scale_tensor: torch.Tensor) -> torch.Tensor:

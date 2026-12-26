@@ -26,7 +26,7 @@ Raising `imgsz` and tiling both give small objects more pixels. A larger `imgsz`
 | Workload tested                                           | Setting                              | Measured with YOLO26s and YOLO26s-obb                                                                           |
 | --------------------------------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
 | VisDrone drone images, COCO weights not trained on tiles  | A larger `imgsz`, without `tile`     | `imgsz=1920` reached 23.7 mAP against 21.7 mAP with `tile=640`, at 5.8 ms against 13.5 ms per 1920 × 1080 frame |
-| DOTAv1 aerial images, weights trained on 1024-pixel crops | `tile` equal to the training `imgsz` | `tile=1024` reached 49.6 mAP in 40.8 ms and 2.2 GB, against 46.0 mAP in 60.9 ms and 9.0 GB with `imgsz=4096`    |
+| DOTAv1 aerial images, weights trained on 1024-pixel crops | `tile` equal to the training `imgsz` | `tile=1024` reached 64.4 mAP in 40.8 ms and 2.2 GB, against 61.1 mAP in 60.9 ms and 9.0 GB with `imgsz=4096`    |
 
 ## Usage
 
@@ -113,7 +113,7 @@ During training, boxes and polygons are cropped to their windows, OBB clipping p
 
 ## Benchmarks
 
-Both benchmarks ran Ultralytics 8.4.216 in PyTorch FP32 on one **NVIDIA RTX PRO 6000 Blackwell Server Edition** GPU. The OBB accuracy was measured later with 8.4.258, because 8.4.227 changed [how OBB validation is scored](../tasks/obb.md#val). Accuracy is mAP<sup>val</sup> 50-95 from `model.val()`, and latency is the full `model.predict()` call for one already decoded image, with tiles batched 16 at a time unless noted.
+Both benchmarks ran Ultralytics 8.4.216 in PyTorch FP32 on one **NVIDIA RTX PRO 6000 Blackwell Server Edition** GPU. Accuracy is mAP<sup>val</sup> 50-95 from `model.val()`, and latency is the full `model.predict()` call for one already decoded image, with tiles batched 16 at a time unless noted.
 
 ### Large Aerial Images
 
@@ -125,11 +125,11 @@ The pretrained [YOLO26 OBB](../tasks/obb.md) models, trained at `imgsz=1024`, we
 
     | Model       | `imgsz=1024` | `imgsz=2048` | `imgsz=4096` | `tile=2048` | `tile=1024` | `tile=768` |
     | ----------- | ------------ | ------------ | ------------ | ----------- | ----------- | ---------- |
-    | YOLO26n-obb | 34.5         | 42.9         | 44.6         | 43.3        | 47.3        | **47.6**   |
-    | YOLO26s-obb | 38.3         | 46.0         | 46.0         | 46.4        | **49.6**    | 49.3       |
-    | YOLO26m-obb | 40.8         | 48.3         | 47.2         | 48.6        | **50.6**    | 50.1       |
-    | YOLO26l-obb | 41.4         | 48.4         | 47.7         | 48.9        | **51.1**    | 50.4       |
-    | YOLO26x-obb | 42.7         | 49.0         | 47.8         | 49.9        | **51.0**    | 50.5       |
+    | YOLO26n-obb | 46.5         | 57.3         | 60.0         | 58.4        | 62.7        | **63.1**   |
+    | YOLO26s-obb | 50.6         | 60.2         | 61.1         | 61.0        | **64.4**    | 64.1       |
+    | YOLO26m-obb | 53.8         | 62.7         | 62.2         | 63.7        | **64.9**    | 64.8       |
+    | YOLO26l-obb | 54.2         | 62.6         | 62.1         | 63.6        | **65.4**    | 64.7       |
+    | YOLO26x-obb | 55.8         | 63.5         | 62.7         | 64.7        | **65.5**    | 64.9       |
 
 === "Latency"
 
@@ -155,10 +155,10 @@ The pretrained [YOLO26 OBB](../tasks/obb.md) models, trained at `imgsz=1024`, we
     | YOLO26l-obb | 0.42         | 1.27         | 9.58         | 2.73        | 5.24        | 5.24       |
     | YOLO26x-obb | 0.75         | 2.33         | 14.36        | 4.97        | 9.32        | 9.32       |
 
-- **`tile=1024`** was the most accurate setting for four of the five models and within 0.3 mAP of the best for YOLO26n-obb. Against `imgsz=4096` it scored 2.7 to 3.6 mAP higher, ran 1.3 to 1.5 times faster, and used 1.5 to 4.2 times less GPU memory.
-- **`imgsz=4096`** took 4.0 to 4.9 times longer than `imgsz=2048` and scored higher only on YOLO26n-obb.
-- **`tile=2048`** with `imgsz=1024` scored 0.3 to 0.9 mAP higher than `imgsz=2048` and ran 1.1 to 1.3 times slower.
-- **`tile=768`**, a window smaller than the training size, scored 0.3 mAP higher than `tile=1024` on YOLO26n-obb and 0.3 to 0.7 lower on the other four models, and took 1.9 to 2.3 times longer.
+- **`tile=1024`** was the most accurate setting for four of the five models and within 0.4 mAP of the best for YOLO26n-obb. Against `imgsz=4096` it scored 2.7 to 3.3 mAP higher, ran 1.3 to 1.5 times faster, and used 1.5 to 4.2 times less GPU memory.
+- **`imgsz=4096`** took 4.0 to 4.9 times longer than `imgsz=2048` and scored lower on YOLO26m-obb, YOLO26l-obb, and YOLO26x-obb.
+- **`tile=2048`** with `imgsz=1024` scored 0.8 to 1.2 mAP higher than `imgsz=2048` and ran 1.1 to 1.3 times slower.
+- **`tile=768`**, a window smaller than the training size, scored 0.4 mAP higher than `tile=1024` on YOLO26n-obb and 0.1 to 0.7 lower on the other four models, and took 1.9 to 2.3 times longer.
 
 ### Drone Images
 

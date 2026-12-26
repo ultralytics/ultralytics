@@ -18,7 +18,7 @@ from .qnn import onnx2qnn
 from .rdk import onnx2rdk
 from .rknn import onnx2rknn
 from .tensorflow import keras2pb, onnx2saved_model, tflite2edgetpu
-from .torchscript import torch2exported_program, torch2torchscript
+from .torchscript import torch2torchscript
 from .xilinx import onnx2xilinx
 
 __all__ = [
@@ -38,7 +38,6 @@ __all__ = [
     "torch2coreai",
     "torch2coreml",
     "torch2executorch",
-    "torch2exported_program",
     "torch2imx",
     "torch2litert",
     "torch2ncnn",

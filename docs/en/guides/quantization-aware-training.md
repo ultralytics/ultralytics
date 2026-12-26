@@ -28,11 +28,8 @@ Start from a trained checkpoint, either your own `best.pt` or a pretrained model
                 epochs=5,
                 batch=64,
                 optimizer="AdamW",
-                lr0=0.00001,
-                lrf=0.1,
-                warmup_epochs=0.5,
-                warmup_bias_lr=0.0,
-                cos_lr=True,
+                lr0=0.000001,
+                warmup_epochs=0,
                 mosaic=0.0,
             )
             model.export(format="engine", quantize=8)  # or format="onnx"
@@ -41,7 +38,7 @@ Start from a trained checkpoint, either your own `best.pt` or a pretrained model
     === "CLI"
 
         ```bash
-        yolo train model=path/to/best.pt data=path/to/data.yaml quantize=8 epochs=5 batch=64 optimizer=AdamW lr0=0.00001 lrf=0.1 warmup_epochs=0.5 warmup_bias_lr=0.0 cos_lr=True mosaic=0.0
+        yolo train model=path/to/best.pt data=path/to/data.yaml quantize=8 epochs=5 batch=64 optimizer=AdamW lr0=0.000001 warmup_epochs=0 mosaic=0.0
 
         # Use the best.pt path that the training run prints
         yolo export model=runs/detect/train/weights/best.pt format=engine quantize=8 # or format=onnx
@@ -66,17 +63,25 @@ If FP16 is fast enough on your hardware, use `quantize=16` instead. It keeps nea
 
 ## Results on COCO
 
-mAP<sub>50-95</sub> on COCO val2017 with TensorRT 10.16 engines at `imgsz=640` and batch 1. Each QAT checkpoint was trained with `epochs=20 patience=3` and the default `warmup_bias_lr=0.1`:
+mAP<sup>val</sup> 50-95 on COCO val2017 at `imgsz=640` and batch 1. The PTQ exports were calibrated with `data=coco.yaml fraction=0.1`, and the QAT checkpoints were fine-tuned with the recipe above for one epoch:
 
-| Model     | FP32 engine | PTQ INT8 engine | QAT INT8 engine | Recovered by QAT |
-| --------- | ----------- | --------------- | --------------- | ---------------- |
-| `yolo26n` | 0.4032      | 0.3934          | 0.3935          | 0.0001           |
-| `yolo26s` | 0.4794      | 0.4412          | 0.4711          | 0.0299           |
-| `yolo26m` | 0.5269      | 0.4696          | 0.5137          | 0.0441           |
-| `yolo26l` | 0.5440      | 0.4889          | 0.5307          | 0.0418           |
-| `yolo26x` | 0.5701      | 0.5138          | 0.5527          | 0.0389           |
+| Model     | FP32 | ONNX PTQ | ONNX QAT | TensorRT PTQ | TensorRT QAT |
+| --------- | ---- | -------- | -------- | ------------ | ------------ |
+| `yolo26n` | 40.9 | 39.0     | @n_o@    | 39.9         | @n_t@        |
+| `yolo26s` | 48.5 | 46.5     | @s_o@    | 47.6         | @s_t@        |
+| `yolo26m` | 53.2 | 51.5     | @m_o@    | 52.5         | @m_t@        |
+| `yolo26l` | 54.9 | 53.0     | @l_o@    | 54.2         | @l_t@        |
+| `yolo26x` | 57.5 | 56.1     | @x_o@    | 57.0         | @x_t@        |
 
-QAT bought almost nothing on `yolo26n`, where calibration already worked well, and 0.030 to 0.044 on the larger models. Results differ with the dataset, export format, and TensorRT version, so measure your own.
+@summary@
+
+TensorRT 10 calibrates INT8 less precisely than TensorRT 11, so QAT recovers more there. On YOLO26s to YOLO26x with TensorRT 10.16, PTQ lost 3.8 to 5.7 mAP, and QAT with an earlier recipe recovered 3.0 to 4.4 of it.
+
+Results differ with the dataset, export format, and hardware, so [measure your own](#check-the-result).
+
+??? note "Benchmark setup"
+
+    Ultralytics 8.4.259, PyTorch 2.16, NVIDIA ModelOpt 0.49, ONNX Runtime 1.30, and TensorRT 11.5 on NVIDIA RTX PRO 6000 Blackwell GPUs. Batch size 64, and 32 for YOLO26x. One epoch is 1,849 steps at batch size 64.
 
 ## How It Works
 
@@ -90,14 +95,14 @@ The output layers of the head stay in floating point, because rounding them cost
 
 QAT adjusts a model that is already trained, so it needs a short run with a small learning rate. These settings differ from a normal training run:
 
-| Argument                          | Value                 | Why                                                                          |
-| --------------------------------- | --------------------- | ---------------------------------------------------------------------------- |
-| `quantize`                        | `8`                   | Turns on QAT                                                                 |
-| `epochs`                          | `5`                   | The model only needs to adapt to INT8, not learn the task again              |
-| `optimizer`                       | `AdamW`               | Must be set explicitly, because `optimizer=auto` ignores `lr0`               |
-| `lr0`, `lrf`, `cos_lr`            | `1e-5`, `0.1`, `True` | Small steps keep the trained weights close to where they started             |
-| `warmup_epochs`, `warmup_bias_lr` | `0.5`, `0.0`          | The default bias warmup rate is far above `lr0` and would disturb the biases |
-| `mosaic`                          | `0.0`                 | Trains and calibrates on images that look like deployment images             |
+| Argument        | Value   | Why                                                                                                                                        |
+| --------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `quantize`      | `8`     | Turns on QAT                                                                                                                               |
+| `epochs`        | `5`     | The weights only need to adapt to INT8. On a dataset as large as COCO, one epoch is enough                                                 |
+| `optimizer`     | `AdamW` | Must be set explicitly, because `optimizer=auto` ignores `lr0`                                                                             |
+| `lr0`           | `1e-6`  | Larger steps move a trained model away from its best weights. With `1e-5`, YOLO26m was 0.5 mAP below its starting accuracy after one epoch |
+| `warmup_epochs` | `0`     | Warmup starts the biases at `warmup_bias_lr=0.1`, which is far above `lr0`                                                                 |
+| `mosaic`        | `0.0`   | Trains and calibrates on images that look like deployment images                                                                           |
 
 Lower `batch` if you run out of GPU memory. See [Train settings](../modes/train.md#train-settings) for every argument.
 

@@ -136,7 +136,7 @@ yolo train model=yolo26n.pt data=coco8.yaml epochs=1 device=mps
 If you will deploy in INT8 with ONNX or TensorRT and the exported model loses accuracy, fine-tune your trained checkpoint with `quantize=8`. The weights adapt to INT8 rounding, and the export needs no calibration data:
 
 ```bash
-yolo train model=path/to/best.pt data=path/to/data.yaml quantize=8 epochs=5 optimizer=AdamW lr0=0.00001 warmup_bias_lr=0.0 mosaic=0.0
+yolo train model=path/to/best.pt data=path/to/data.yaml quantize=8 epochs=5 optimizer=AdamW lr0=0.000001 warmup_epochs=0 mosaic=0.0
 ```
 
 See the [Quantization-Aware Training guide](../guides/quantization-aware-training.md) for the full recipe, COCO results, and supported export formats.

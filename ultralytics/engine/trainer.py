@@ -791,8 +791,9 @@ class BaseTrainer:
         """Set model in training mode."""
         self.model.train()
         # Freeze BN stat
+        freeze_all = self.args.quantize == 8  # QAT ranges are calibrated with fixed statistics
         for n, m in self.model.named_modules():
-            if any(filter(lambda f: f in n, self.freeze_layer_names)) and isinstance(m, nn.BatchNorm2d):
+            if isinstance(m, nn.BatchNorm2d) and (freeze_all or any(f in n for f in self.freeze_layer_names)):
                 m.eval()
 
     def save_model(self):

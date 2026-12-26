@@ -21,7 +21,7 @@ import numpy as np
 from ultralytics import YOLO
 from ultralytics.cfg import TRACK_TASKS
 from ultralytics.data.utils import IMG_FORMATS, VID_FORMATS
-from ultralytics.utils import LOGGER, PREDICT_IOU
+from ultralytics.utils import LOGGER, PREDICT_IOU, WINDOWS
 from ultralytics.utils.patches import imread
 
 MAX_UPLOAD = 200 << 20  # bytes per file
@@ -69,9 +69,9 @@ class Inference:
         page = (Path(__file__).parent / "templates/inference.html").read_text(encoding="utf-8")
         self.page = page.replace("{ config }", json.dumps(config).replace("<", "\\u003c"))  # no early </script>
         try:
-            self.server = ThreadingHTTPServer((host, port), Handler)
+            self.server = Server((host, port), Handler)
         except OSError:  # port in use
-            self.server = ThreadingHTTPServer((host, 0), Handler)
+            self.server = Server((host, 0), Handler)
         self.server.app = self
 
     def inference(self) -> None:
@@ -124,6 +124,12 @@ class Inference:
         if (scale := 1280 / max(frame.shape[:2])) < 1:
             pair = cv2.resize(pair, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
         return {"image": base64.b64encode(cv2.imencode(".jpg", pair)[1]).decode()}
+
+
+class Server(ThreadingHTTPServer):
+    """Threaded web server that never shares its port with another server."""
+
+    allow_reuse_address = not WINDOWS  # Windows would let two servers use one port
 
 
 class Handler(BaseHTTPRequestHandler):

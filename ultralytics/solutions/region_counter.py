@@ -87,13 +87,13 @@ class RegionCounter(BaseSolution):
             {
                 "name": name,
                 "polygon": polygon,
-                "tests": self._polygon_tests(polygon_points),
                 "centroid": (int(m["m10"] / area), int(m["m01"] / area)),
                 "region_color": region_color,
                 "text_color": text_color,
             }
         )
         self.counting_regions.append(region)
+        self.tests = self._polygon_tests([region["polygon"] for region in self.counting_regions])
         return region
 
     def initialize_regions(self):
@@ -127,8 +127,7 @@ class RegionCounter(BaseSolution):
             annotator.box_label(box, label=self.adjust_box_label(cls, conf, track_id), color=colors(track_id, True))
         if len(self.track_ids):
             centers = self._box_centers()[: len(self.track_ids)]
-            for region in self.counting_regions:
-                cnt = self._count_inside(region["tests"], centers)
+            for region, cnt in zip(self.counting_regions, self._count_inside(self.tests, centers)):
                 region["counts"] = cnt
                 self.region_counts[region["name"]] = cnt
 

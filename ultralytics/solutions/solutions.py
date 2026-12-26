@@ -229,27 +229,32 @@ class BaseSolution:
         if not len(self.boxes):
             return np.empty((0, 2))
         if isinstance(self.boxes, torch.Tensor):
-            boxes = self.boxes.reshape(len(self.boxes), -1, 2).cpu().numpy()  # 2 or 4 corners
-            # Midpoint of opposite corners, as float64 like the region tests to spare them a conversion each
-            return np.add(boxes[:, 0], boxes[:, boxes.shape[1] // 2], dtype=np.float64) / 2
+            boxes = self.boxes.flatten(1).cpu().numpy().T  # rows of 2 or 4 corners
+            half = len(boxes) // 2  # row of the corner opposite the first
+            return (np.add(boxes[:2], boxes[half : half + 2], dtype=np.float64) / 2).T
         return np.array([((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) for b in map(self.get_enclosing_box, self.boxes)])
 
     @staticmethod
-    def _polygon_tests(points: list[tuple[float, float]]) -> tuple[np.ndarray, np.ndarray]:
-        """Return `(a, b)` for `_count_inside`: `a @ point > b` tests being right of each edge, then below each corner."""
-        p = np.array([*points, points[0]], np.float64)
+    def _polygon_tests(polygons: list[list[tuple[float, float]]]) -> tuple:
+        """Return `(a, b, corners, rows)` for `_count_inside`: `a @ point > b` tests being right of each edge, `corners`
+        are the heights of the edge ends, and `rows` are the edges of each polygon.
+        """
+        rings = [np.array([*points, points[0]], np.float64) for points in polygons]
+        p = np.concatenate(rings)
+        ends = np.cumsum([len(ring) for ring in rings]) - 1
         (x, y), (dx, dy) = p[:-1].T, np.diff(p, axis=0).T
         sign = np.where(dy < 0, -1, 1)
-        a = np.concatenate([np.stack([dy * sign, -dx * sign], 1), np.tile((0.0, 1.0), (len(p), 1))])
-        return a, np.concatenate([(x * dy - y * dx) * sign, p[:, 1]])[:, None]
+        sign[ends[:-1]] = 0  # the gap between two polygons is not an edge
+        rows = [slice(end - len(ring) + 1, end) for end, ring in zip(ends.tolist(), rings)]
+        return np.stack([dy * sign, -dx * sign], 1), ((x * dy - y * dx) * sign)[:, None], p[:, 1:], rows
 
     @staticmethod
-    def _count_inside(tests: tuple[np.ndarray, np.ndarray], centers: np.ndarray) -> int:
-        """Count the (N, 2) centers inside a polygon, i.e. with an odd number of its edges to their left."""
-        passed = tests[0].dot(centers.T) > tests[1]
-        edges = len(passed) // 2
-        right, below = passed[:edges], passed[edges:]
-        return int(np.count_nonzero(np.logical_xor.reduce(right & (below[1:] != below[:-1]))))
+    def _count_inside(tests: tuple, centers: np.ndarray) -> list[int]:
+        """Count the (N, 2) centers inside each polygon, i.e. with an odd number of its edges to their left."""
+        a, b, corners, rows = tests
+        below = centers[:, 1] > corners
+        crossed = (a.dot(centers.T) > b) & (below[1:] != below[:-1])
+        return [int(np.count_nonzero(np.logical_xor.reduce(crossed[r]))) for r in rows]
 
     def initialize_region(self) -> None:
         """Initialize the counting region and line segment based on configuration settings."""

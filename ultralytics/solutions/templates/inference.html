@@ -119,6 +119,7 @@
       source.append(...["webcam", "video", "image"].map((name) => new Option(name)));
       model.append(...config.models.map((name) => new Option(name)));
       [conf.value, iou.value] = [config.conf, config.iou];
+      update();
       load();
     </script>
   </body>

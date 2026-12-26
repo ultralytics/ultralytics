@@ -13,6 +13,7 @@ import ssl
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from functools import partial
+from http.cookiejar import DefaultCookiePolicy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
@@ -1265,6 +1266,7 @@ async def _convert_ndjson_to_yolo(
         adapter.proxy_manager_for = partial(adapter.proxy_manager_for, ssl_context=context)
         session.mount("https://", adapter)
         session.mount("http://", adapter)
+        session.cookies.set_policy(DefaultCookiePolicy(allowed_domains=[]))  # threads cannot share a cookie jar
         pbar = TQDM(
             total=len(image_records),
             desc=f"Converting {ndjson_path.name} fraction={fraction} → {dataset_dir} "

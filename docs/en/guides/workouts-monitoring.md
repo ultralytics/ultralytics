@@ -101,6 +101,8 @@ The `AIGym` solution runs [pose estimation](../tasks/pose.md) with a model such 
 
 ![YOLO pose estimation keypoints order diagram](https://cdn.ul.run/i/81cf2f22517cde0e0773b02eb3d852ee.avif)
 
+The [keypoint index map](../tasks/pose.md#keypoint-index-map) lists each number's joint name.
+
 ### `AIGym` Arguments
 
 Here's a table with the `AIGym` arguments:

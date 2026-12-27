@@ -39,7 +39,7 @@ A **mode** is an operation you run on a model. Start with [Predict](predict.md) 
 
 </div>
 
-[![Ultralytics Platform lifecycle: annotate with SAM smart annotation, train on cloud GPUs, and deploy across global regions, with integration partner logos](https://cdn.ul.run/i/fbf0023d730487acb0200fab459e7a29.avif)](https://platform.ultralytics.com)
+[![Ultralytics Platform lifecycle: annotate with SAM smart annotation, train on cloud GPUs, and deploy across global regions, with integration partner logos](https://cdn.ul.run/i/fd142d7f9060567b827d8416040733a8.avif)](https://platform.ultralytics.com)
 
 ## Run your first prediction
 

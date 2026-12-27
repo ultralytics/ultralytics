@@ -53,10 +53,6 @@ Two mAP metrics are most commonly reported:
 
 Other mAP metrics include mAP<sub>75</sub>, which uses a stricter IoU threshold of 0.75, and AP<sub>S</sub>, AP<sub>M</sub>, and AP<sub>L</sub>, which evaluate precision on small, medium, and large objects.
 
-<p align="center">
-  <img width="100%" src="https://cdn.ul.run/i/f9ce0dffc074bde740386eaf4f955300.avif" alt="Three ways to improve mAP: data quality, model optimization, and annotation process">
-</p>
-
 ## Evaluating a YOLO26 Model
 
 You can evaluate a trained YOLO26 model with the [validation mode](../modes/val.md). For a deeper look at how each metric is computed and interpreted, see the [YOLO26 performance metrics](./yolo-performance-metrics.md) guide.

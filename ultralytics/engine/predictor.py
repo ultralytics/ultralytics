@@ -342,6 +342,14 @@ class BasePredictor:
         size = tuple(self.imgsz)
         return [x if x.shape[:2] == size and min(x.strides) >= 0 else letterbox(image=x) for x in im]
 
+    @staticmethod
+    def _orig_images(orig_imgs: torch.Tensor | list[np.ndarray]) -> np.ndarray | list[np.ndarray]:
+        """Restore tensor inputs for Results, reversing only RGB as in _normalize_batch."""
+        if isinstance(orig_imgs, list):
+            return orig_imgs
+        images = ops.convert_torch2numpy_batch(orig_imgs)
+        return images[..., ::-1] if images.shape[-1] == 3 else images
+
     def postprocess(self, preds, img, orig_imgs):
         """Post-process predictions for an image and return them."""
         return preds

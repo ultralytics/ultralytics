@@ -809,8 +809,7 @@ class OCRPredictor(BasePredictor):
 
     def postprocess(self, preds, img, orig_imgs):
         """Apply rotated NMS, read oriented words (or PDF text + raster OCR), and return Results with `.texts`."""
-        if not isinstance(orig_imgs, list):
-            orig_imgs = ops.convert_torch2numpy_batch(orig_imgs)[..., ::-1]
+        orig_imgs = self._orig_images(orig_imgs)
         pdf_batch = getattr(self, "_pdf_batch", None)
         self._pdf_batch = None
         if not pdf_batch or len(pdf_batch) != len(orig_imgs):

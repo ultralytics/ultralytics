@@ -16,6 +16,7 @@ from typing import Any
 import numpy as np
 import torch
 
+from ultralytics.data.utils import IMG_FORMATS, PDF_FORMATS, VID_FORMATS
 from ultralytics.utils import LOGGER, DataExportMixin, SimpleClass, ops
 from ultralytics.utils.plotting import FONT, Annotator, colors, save_one_box
 
@@ -893,12 +894,15 @@ class Results(SimpleClass, DataExportMixin):
             if attr is not None:
                 LOGGER.warning(f"{task} task does not support `save_crop`.")
                 return
+        name = Path(file_name)
+        if name.suffix[1:].lower() in IMG_FORMATS | VID_FORMATS | PDF_FORMATS:  # keep other dotted names whole
+            name = name.with_suffix("")
         boxes = self.obb if self.obb is not None else self.boxes
         for d in boxes.cpu() if boxes is not None else []:  # one host transfer avoids per-box GPU syncs
             save_one_box(
                 d.xyxyxyxy if self.obb is not None else d.xyxy,
                 self.orig_img,
-                file=Path(save_dir) / self.names[int(d.cls.item())] / Path(file_name).with_suffix(".jpg"),
+                file=Path(save_dir) / self.names[int(d.cls.item())] / f"{name}.jpg",
                 BGR=True,
             )
 

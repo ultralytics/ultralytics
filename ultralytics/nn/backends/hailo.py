@@ -61,10 +61,10 @@ class HailoBackend(BaseBackend):
         self.hef = HEF(str(hef_file))
         self.input_info = self.hef.get_input_vstream_infos()[0]
         self.output_infos = self.hef.get_output_vstream_infos()
-        
+
         arch = str(self.metadata.get("hailo_arch", "")).lower()
-        self._use_infer_model = arch in {"hailo10h", "hailo15h", "hailo15l"}        
-        
+        self._use_infer_model = arch in {"hailo10h", "hailo15h", "hailo15l"}
+
         with ExitStack() as stack:
             target = stack.enter_context(VDevice())
             if self._use_infer_model:

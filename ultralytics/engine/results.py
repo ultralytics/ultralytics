@@ -1324,11 +1324,17 @@ class Masks(BaseTensor):
         rois, masks, shape = self.local
         return Masks((rois[idx].reshape(-1, 6), masks, shape), self.orig_shape)
 
-    def _segments(self) -> tuple[list[np.ndarray], tuple[int, int]]:
-        """Return each mask's outline in mask pixels with the (height, width) of the frame the masks span."""
+    def _segments(self, normalize: bool) -> list[np.ndarray]:
+        """Scale all mask outlines in one pass since they share the same letterbox transform."""
         crops = list(self.numpy().crops())  # numpy() moves each batch of masks once
         segments = ops.masks2segments([m for _, m in crops])
-        return [s + np.float32(box[:2]) for s, (box, _) in zip(segments, crops)], self.shape[1:]
+        for segment, ((x, y, _, _), _) in zip(segments, crops):
+            if x or y:
+                segment += np.float32((x, y))
+        if len(segments) < 2:
+            return [ops.scale_coords(self.shape[1:], s, self.orig_shape, normalize=normalize) for s in segments]
+        points = ops.scale_coords(self.shape[1:], np.concatenate(segments), self.orig_shape, normalize=normalize)
+        return np.split(points, np.cumsum([len(s) for s in segments[:-1]]))
 
     @cached_property
     def xyn(self) -> list[np.ndarray]:
@@ -1348,8 +1354,7 @@ class Masks(BaseTensor):
             >>> normalized_coords = masks.xyn
             >>> print(normalized_coords[0])  # Normalized coordinates of the first mask
         """
-        segments, shape = self._segments()
-        return [ops.scale_coords(shape, x, self.orig_shape, normalize=True) for x in segments]
+        return self._segments(normalize=True)
 
     @cached_property
     def xy(self) -> list[np.ndarray]:
@@ -1369,8 +1374,7 @@ class Masks(BaseTensor):
             >>> print(len(xy_coords))  # Number of masks
             >>> print(xy_coords[0].shape)  # Shape of first mask's coordinates
         """
-        segments, shape = self._segments()
-        return [ops.scale_coords(shape, x, self.orig_shape, normalize=False) for x in segments]
+        return self._segments(normalize=False)
 
 
 class Keypoints(BaseTensor):

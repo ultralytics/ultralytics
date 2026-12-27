@@ -52,7 +52,7 @@ Each item in Trash displays:
 | ------------ | ------------------------------------------------------------------------------- |
 | **Name**     | Original resource name                                                          |
 | **Type**     | Project, Dataset, or Model (color-coded)                                        |
-| **Deleted**  | How long ago the item was deleted                                               |
+| **Deleted**  | How long ago the item was deleted, or the date after a week                     |
 | **Expires**  | Days until permanent deletion (e.g. "30d"), amber under 15 days and red under 8 |
 | **Size**     | Storage used by the item                                                        |
 | **Cascaded** | Child items included, shown as a `+N` badge next to the name                    |

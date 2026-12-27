@@ -19,6 +19,7 @@ from ultralytics.utils.checks import (
     parse_requirements,
 )
 from ultralytics.utils.downloads import safe_download
+from ultralytics.utils.export.onnx import add_onnx_metadata
 from ultralytics.utils.tal import make_anchors
 
 
@@ -586,12 +587,13 @@ def onnx2saved_model(
     return function
 
 
-def keras2pb(model, output_file: Path | str, prefix: str = "") -> str:
+def keras2pb(model, output_file: Path | str, metadata: dict | None = None, prefix: str = "") -> str:
     """Write a TensorFlow function as a frozen GraphDef (.pb) file.
 
     Args:
         model (tf.types.experimental.ConcreteFunction): Function that `onnx2saved_model` returns.
         output_file (Path | str): Output ``.pb`` file path.
+        metadata (dict | None): Optional metadata embedded in the ``.pb`` as ONNX ``metadata_props``.
         prefix (str, optional): Logging prefix. Defaults to "".
 
     Returns:
@@ -610,6 +612,11 @@ def keras2pb(model, output_file: Path | str, prefix: str = "") -> str:
         name=output_file.name,
         as_text=False,
     )
+    if metadata:
+        import onnx
+
+        with open(output_file, "ab") as f:  # protobuf messages concatenate, and GraphDef parsers skip unknown fields
+            f.write(add_onnx_metadata(onnx.ModelProto(), metadata).SerializeToString())
     return str(output_file)
 
 

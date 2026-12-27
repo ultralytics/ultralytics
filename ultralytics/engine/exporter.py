@@ -1292,6 +1292,8 @@ class Exporter:
     @try_export
     def export_onnx(self, prefix=colorstr("ONNX:")):  # noqa: B008
         """Export YOLO model to ONNX format."""
+        from ultralytics.utils.export.onnx import add_onnx_metadata, onnx_int8_quantize, onnx_to_fp16, simplify_onnx
+
         int8 = self.args.format in {"onnx", "stedgeai"} and self.args.quantize == 8 and not self.qat
         fp16 = self.args.quantize == 16 and self.args.format == "onnx" and self.device.type == "cpu"
         # Pulsar2 reads TensorProto.FLOAT8E8M0 (ONNX 1.19), ONNX Runtime INT8 quantization reads INT4 (1.16).
@@ -1355,8 +1357,6 @@ class Exporter:
 
         # Simplify
         if self.args.simplify:
-            from ultralytics.utils.export.onnx import simplify_onnx
-
             n = len(model_onnx.graph.node)
             model_onnx = simplify_onnx(model_onnx)
             LOGGER.info(f"{prefix} simplified graph from {n} to {len(model_onnx.graph.node)} nodes")
@@ -1372,10 +1372,7 @@ class Exporter:
                         onnx.helper.make_tensor(threshold_name, onnx.TensorProto.FLOAT, [1], [0.0])
                     )
 
-        # Metadata
-        for k, v in self.metadata.items():
-            meta = model_onnx.metadata_props.add()
-            meta.key, meta.value = k, str(v)
+        add_onnx_metadata(model_onnx, self.metadata)
 
         # IR version
         if getattr(model_onnx, "ir_version", 0) > 10:
@@ -1384,16 +1381,12 @@ class Exporter:
 
         # FP16 conversion for CPU export (GPU exports are already FP16 from model.half() during tracing)
         if fp16:
-            from ultralytics.utils.export.onnx import onnx_to_fp16
-
             LOGGER.info(f"{prefix} converting to FP16...")
             model_onnx = onnx_to_fp16(model_onnx, nms=self.args.nms)
 
         onnx.save(model_onnx, f)
         del model_onnx
         if self.args.quantize == 8 and self.args.format == "onnx" and not self.qat:  # QAT exports Q/DQ directly
-            from ultralytics.utils.export.onnx import onnx_int8_quantize
-
             source = Path(f)
             f_int8 = str(source.with_name(f"{source.stem}_int8{source.suffix}"))
             f = onnx_int8_quantize(
@@ -1681,7 +1674,7 @@ class Exporter:
         """Export YOLO model to TensorFlow GraphDef *.pb format https://github.com/leimao/Frozen-Graph-TensorFlow."""
         from ultralytics.utils.export.tensorflow import keras2pb
 
-        return keras2pb(function, output_file=self.file.with_suffix(".pb"), prefix=prefix)
+        return keras2pb(function, output_file=self.file.with_suffix(".pb"), metadata=self.metadata, prefix=prefix)
 
     @try_export
     def export_axelera(self, prefix=colorstr("Axelera:")):  # noqa: B008

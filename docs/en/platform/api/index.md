@@ -1989,8 +1989,8 @@ this `429` with fewer exports running. Jetson targets don't count toward these l
 
 **Supported Formats:**
 
-Use the `format` argument from any row of the shared export table below. PyTorch is the source format
-and is not an API export target.
+Use the `format` argument from any row of the shared export table below except PyTorch, which is the source
+format, and PyTorch ExportedProgram (`pt2`), which is not available through the API.
 
 {% include "macros/export-table.md" %}
 

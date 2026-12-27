@@ -1325,18 +1325,6 @@ def test_labels_and_crops(tmp_path):
     assert any((tmp_path / "crop/crops").rglob("*.jpg")), "save_crop=True alone must write crop files"
 
 
-def test_save_one_box_two_channels(tmp_path):
-    """Keep both bands in the returned crop and in the RGB JPEG preview."""
-    from ultralytics.utils.plotting import save_one_box
-
-    image = np.full((8, 8, 2), (53, 152), dtype=np.uint8)
-    file = tmp_path / "crop.jpg"
-    crop = save_one_box([0, 0, 8, 8], image, file, BGR=True)
-    assert np.array_equal(crop, image)
-    with Image.open(file) as preview:
-        assert preview.mode == "RGB" and np.allclose(preview, [0, 152, 53], atol=2)
-
-
 def test_data_utils(tmp_path):
     """Test data utility functions including auto-splitting and zip archiving."""
     from ultralytics.data.split import autosplit

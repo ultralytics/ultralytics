@@ -256,7 +256,7 @@ Ultralytics 支持广泛的 YOLO 模型，从早期的版本如 [YOLOv3](https:/
 使用 [Ultralytics Platform](https://docs.ultralytics.com/platform/train/cloud-training#remote-training) 或 [Weights & Biases](https://docs.ultralytics.com/integrations/weights-biases) 跟踪训练指标并比较不同的训练运行。请参阅[全部集成](https://docs.ultralytics.com/integrations)，了解用于数据集标注的 [Roboflow](https://docs.ultralytics.com/integrations/roboflow) 和用于部署的 [Intel OpenVINO](https://docs.ultralytics.com/integrations/openvino)。
 
 <a href="https://platform.ultralytics.com" target="_blank">
-    <img width="100%" src="https://github.com/ultralytics/assets/raw/main/yolov8/banner-integrations.png" alt="Ultralytics active learning integrations">
+    <img width="100%" src="https://cdn.ul.run/i/fd142d7f9060567b827d8416040733a8.avif" alt="Ultralytics Platform lifecycle: annotate with SAM smart annotation, train on cloud GPUs, and deploy across global regions, with integration partner logos">
 </a>
 
 ## 🤝 贡献

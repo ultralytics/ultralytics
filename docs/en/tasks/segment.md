@@ -8,7 +8,7 @@ model_name: yolo26n-seg
 
 # Instance Segmentation with Ultralytics YOLO {#instance-segmentation}
 
-<img width="1024" src="https://cdn.ul.run/i/cf52e30c0986666e4e850b17e0514a54.avif" alt="Ultralytics YOLO instance segmentation examples">
+<img width="1024" src="https://cdn.ul.run/i/4f347873b4473e2ccab72d0df4350e7e.avif" alt="Ultralytics YOLO instance segmentation examples">
 
 [Instance segmentation](https://academy.ultralytics.com/courses/computer-vision-foundations/instance-segmentation) returns a separate mask for each object, even when two objects have the same class. Use [semantic segmentation](semantic.md) to assign one class to each pixel.
 

@@ -61,26 +61,14 @@ class HailoBackend(BaseBackend):
         self.hef = HEF(str(hef_file))
         self.input_info = self.hef.get_input_vstream_infos()[0]
         self.output_infos = self.hef.get_output_vstream_infos()
-
-        arch = str(self.metadata.get("hailo_arch", "")).lower()
-        self._use_infer_model = arch in {"hailo10h", "hailo15h", "hailo15l"}
-
         with ExitStack() as stack:
             target = stack.enter_context(VDevice())
-            if self._use_infer_model:
-                im_api = target.create_infer_model(str(hef_file))
-                im_api.set_batch_size(1)
-                im_api.input().set_format_type(FormatType.UINT8)
-                for out_node in im_api.outputs:
-                    out_node.set_format_type(FormatType.FLOAT32)
-                self.model = stack.enter_context(im_api.configure())
-            else:
-                configure_params = ConfigureParams.create_from_hef(self.hef, interface=HailoStreamInterface.PCIe)
-                network_group = target.configure(self.hef, configure_params)[0]
-                stack.enter_context(network_group.activate(network_group.create_params()))
-                input_params = InputVStreamParams.make(network_group, format_type=FormatType.UINT8)
-                output_params = OutputVStreamParams.make(network_group, format_type=FormatType.FLOAT32)
-                self.model = stack.enter_context(InferVStreams(network_group, input_params, output_params))
+            configure_params = ConfigureParams.create_from_hef(self.hef, interface=HailoStreamInterface.PCIe)
+            network_group = target.configure(self.hef, configure_params)[0]
+            stack.enter_context(network_group.activate(network_group.create_params()))
+            input_params = InputVStreamParams.make(network_group, format_type=FormatType.UINT8)
+            output_params = OutputVStreamParams.make(network_group, format_type=FormatType.FLOAT32)
+            self.model = stack.enter_context(InferVStreams(network_group, input_params, output_params))
             self._stack = stack.pop_all()
         self._anchors = None
         if self.task in {"segment", "pose", "obb"}:
@@ -105,23 +93,8 @@ class HailoBackend(BaseBackend):
                 segmentation), semantic logits or class map, depth map, or class probabilities, depending on task.
         """
         im = im.mul(255).clamp_(0, 255).to(torch.uint8).permute(0, 2, 3, 1).contiguous().cpu().numpy()
-        if self._use_infer_model:
-            batch_outs = [[] for _ in self.output_infos]
-            for frame in im:
-                bind = self.model.create_bindings()
-                bind.input().set_buffer(np.ascontiguousarray(frame))
-                frame_bufs = []
-                for idx, info in enumerate(self.output_infos):
-                    arr = np.empty(info.shape, dtype=np.float32)
-                    bind.output(info.name).set_buffer(arr)
-                    frame_bufs.append(arr)
-                self.model.run([bind], timeout=10000)
-                for idx, arr in enumerate(frame_bufs):
-                    batch_outs[idx].append(arr)
-            outputs = [np.stack(items, axis=0) for items in batch_outs]
-        else:
-            results = self.model.infer({self.input_info.name: im})
-            outputs = [results[x.name] for x in self.output_infos]
+        results = self.model.infer({self.input_info.name: im})
+        outputs = [results[x.name] for x in self.output_infos]
         if self.task == "segment":
             return self._decode_segment(outputs)
         if self.task == "pose":

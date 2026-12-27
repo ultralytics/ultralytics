@@ -78,10 +78,21 @@ def bbox_ioa(box1: np.ndarray, box2: np.ndarray, iou: bool = False, eps: float =
 def _box_intersection(box1: np.ndarray, box2: np.ndarray) -> np.ndarray:
     """Return pairwise intersection areas for two sets of xyxy boxes."""
     x1, y1, x2, y2 = box1.T
-    x3, y3, x4, y4 = box2.T
-    return (np.minimum(x2[:, None], x4) - np.maximum(x1[:, None], x3)).clip(0) * (
-        np.minimum(y2[:, None], y4) - np.maximum(y1[:, None], y3)
-    ).clip(0)
+    x3, y3, x4, y4 = np.ascontiguousarray(box2.T)  # unit stride along the broadcast inner axis
+    # Bound temporary arrays for dense pairs while keeping small comparisons in one block.
+    inter = np.empty((len(box1), len(box2)), dtype=np.result_type(box1, box2))
+    rows = max(1, 65536 // max(1, len(box2)))
+    for start in range(0, len(box1), rows):
+        block = slice(start, start + rows)
+        w = inter[block]
+        np.minimum(x2[block, None], x4, out=w)
+        w -= np.maximum(x1[block, None], x3)
+        h = np.minimum(y2[block, None], y4)
+        h -= np.maximum(y1[block, None], y3)
+        np.maximum(w, 0, out=w)
+        np.maximum(h, 0, out=h)
+        w *= h
+    return inter
 
 
 def _polygon_intersection(p1: np.ndarray, p2: np.ndarray) -> np.ndarray:

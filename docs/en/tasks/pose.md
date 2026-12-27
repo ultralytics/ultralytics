@@ -8,7 +8,7 @@ model_name: yolo26n-pose
 
 # Pose Estimation with Ultralytics YOLO {#pose-estimation}
 
-<img width="1024" src="https://cdn.ul.run/i/78b97a2089bd03e3a54f0ee693be727f.avif" alt="Ultralytics YOLO pose estimation with human body keypoint detection">
+<img width="1024" src="https://cdn.ul.run/i/477e6f71d8227d8edf9f240147bc03fe.avif" alt="Ultralytics YOLO pose estimation with human body keypoint detection">
 
 [Pose estimation](https://www.ultralytics.com/glossary/pose-estimation) locates landmarks on each detected object. The pretrained COCO model returns [17 keypoints](#keypoint-index-map) per person. Use [detection](detect.md) if a box around each person is enough.
 

@@ -487,7 +487,7 @@ Batch Annotation runs one model — a YOLO model, on datasets with 1–200 class
 3. Turn on **Include annotated images** to also run over images that already have labels; the run keeps the labels they have and adds only what an image does not already have. Samples of annotated images preview their labels plus what the run adds
 4. Review the **Estimated Cost**, which reads **Free for a limited time** with Ultralytics VLM1 2B or Ultralytics VLM1 4B, and click **Start**
 
-![Ultralytics Platform Batch Annotation dialog with Ultralytics VLM1 2B selected, Save version before annotating and Include annotated images switches, sample predictions on six site photos, and an estimated cost that reads Free](https://cdn.ul.run/i/platform-datasets-batch-annotation-dialog.avif)
+![Ultralytics Platform Batch Annotation dialog with Ultralytics VLM1 2B selected, Save version before annotating and Include annotated images switches, sample predictions on six photos of kitchen tools, and an estimated cost that reads Free](https://cdn.ul.run/i/platform-datasets-batch-annotation-dialog.avif)
 
 By default only unlabeled images are annotated, and existing labels are never changed. A run needs dataset classes. For a YOLO model, if the model's classes differ from the dataset's, a **Map classes** step maps each model class to a dataset class or skips it, and on a dataset without classes it creates them — the run starts only after the classes exist. On a Platform-hosted dataset, turn on **Save version before annotating** to keep a restorable [dataset version](datasets.md#versions-tab). The switch is off by default.
 

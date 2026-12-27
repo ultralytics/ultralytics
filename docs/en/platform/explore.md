@@ -84,7 +84,7 @@ Projects tab.
 
 ### Find Models by What They Detect
 
-On the Models tab, describe what you need to detect, such as `safety vest` or `aerial drones`, to find public trained
+On the Models tab, describe what you need to detect, such as `traffic light` or `aerial drones`, to find public trained
 models even when no model or project name contains your words.
 
 ![Ultralytics Platform Explore Models Tab Search Results](https://cdn.ul.run/i/platform-explore-models-tab-search-results.avif)

@@ -183,7 +183,7 @@ To replay any tour:
 
 Open `Annotate` in the sidebar and click the `+` to create a new dataset. You can also drag and drop files directly onto the Datasets card on the Home dashboard.
 
-![Ultralytics Platform Datasets Upload Dialog File Formats](https://cdn.ul.run/i/platform-datasets-upload-dialog-file-formats.avif)
+![Ultralytics Platform Datasets Upload Dialog File Formats](https://cdn.ul.run/i/platform-datasets-upload-dialog-task-selector.avif)
 
 The **New Dataset** dialog offers four sources. This quickstart uses **Upload**; the others are covered in
 [Datasets](data/datasets.md) and [Integrations](integrations/index.md):

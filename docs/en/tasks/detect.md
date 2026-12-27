@@ -8,7 +8,7 @@ model_name: yolo26n
 
 # Object Detection with Ultralytics YOLO {#object-detection}
 
-<img width="1024" src="https://cdn.ul.run/i/3072f66ad6b2cc3c423a81128af9842f.avif" alt="Ultralytics YOLO object detection with bounding boxes">
+<img width="1024" src="https://cdn.ul.run/i/e0d2cbeb1a1421b134a38986df7ee7c9.avif" alt="Ultralytics YOLO object detection with bounding boxes">
 
 An [object detector](https://academy.ultralytics.com/courses/computer-vision-foundations/object-detection) returns a [bounding box](https://www.ultralytics.com/glossary/bounding-box), class, and confidence score for each detection. For [real-time inference](https://www.ultralytics.com/glossary/real-time-inference), measure latency on your target device. For precise outlines, use [instance segmentation](segment.md).
 

@@ -697,12 +697,13 @@ def test_track_second_association_indices():
 
     args = IterableSimpleNamespace(**{**YAML.load(ROOT / "cfg/trackers/bytetrack.yaml"), "fuse_score": False})
     tracker = BYTETracker(args)
-    boxes = [[10, 10, 50, 50], [200, 200, 260, 260], [400, 400, 480, 480]]
-    for confs in ([0.9, 0.9, 0.9], [0.9, 0.9, 0.2]):  # third detection drops to low confidence on frame 2
+    boxes = [[x, 10, x + 40, 50] for x in range(0, 540, 60)]
+    for confs in ([0.9] * 9, [0.8] * 8 + [0.2]):  # eight batched corrections, then one low-confidence match
         data = torch.tensor([[*b, c, 0] for b, c in zip(boxes, confs)], dtype=torch.float32)
         tracks = tracker.update(Boxes(data, (640, 640)))
-    low = tracks[np.isclose(tracks[:, 5], 0.2)]  # columns are [x1, y1, x2, y2, id, score, cls, idx]
-    assert len(low) == 1 and int(low[0, -1]) == 2, f"second-association idx not preserved:\n{tracks}"
+    tracks = tracks[tracks[:, 0].argsort()]  # columns are [x1, y1, x2, y2, id, score, cls, idx]
+    np.testing.assert_array_equal(tracks[:, -1], np.arange(9))
+    np.testing.assert_allclose(tracks[:, 5], confs)
 
 
 def test_track_split_detections_degenerate_boxes():

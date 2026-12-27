@@ -101,7 +101,7 @@ Set `format` to benchmark one runtime, such as [ONNX Runtime](../integrations/on
 
 After you choose a runtime, [export the model](export.md) and test it on the target device. For a hosted model, [monitor request latency](../platform/deploy/monitoring.md) separately from the inference time reported by Benchmark.
 
-[![Ultralytics Platform lifecycle: annotate with SAM smart annotation, train on cloud GPUs, and deploy across global regions, with integration partner logos](https://cdn.ul.run/i/f874ab850f33f361d01a01e9a8c98655.avif)](https://platform.ultralytics.com)
+[![Ultralytics Platform lifecycle: annotate with SAM smart annotation, train on cloud GPUs, and deploy across global regions, with integration partner logos](https://cdn.ul.run/i/fbf0023d730487acb0200fab459e7a29.avif)](https://platform.ultralytics.com)
 
 ## FAQ
 

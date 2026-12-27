@@ -126,15 +126,17 @@ def _imread_pil(filename: str, flags: int = cv2.IMREAD_COLOR) -> np.ndarray | No
 
     Args:
         filename (str): Path to the file to read.
-        flags (int, optional): OpenCV imread flags (used to determine grayscale conversion).
+        flags (int, optional): OpenCV imread flags controlling grayscale conversion and alpha preservation.
 
     Returns:
-        (np.ndarray | None): The read image array in BGR format, or None if reading fails.
+        (np.ndarray | None): Grayscale, BGR or BGRA image, or None if reading fails.
     """
     try:
         with Image.open(filename) as im, ImageOps.exif_transpose(im) as img:  # upright, like cv2 JPEG decodes
             if flags == cv2.IMREAD_GRAYSCALE:
                 return np.asarray(img.convert("L"))
+            if flags == cv2.IMREAD_UNCHANGED and img.mode == "RGBA":
+                return cv2.cvtColor(np.asarray(img), cv2.COLOR_RGBA2BGRA)
             return cv2.cvtColor(np.asarray(img.convert("RGB")), cv2.COLOR_RGB2BGR)
     except Exception:
         return None

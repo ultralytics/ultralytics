@@ -19,6 +19,7 @@ from ultralytics.utils.checks import (
     parse_requirements,
 )
 from ultralytics.utils.downloads import safe_download
+from ultralytics.utils.export.onnx import add_onnx_metadata
 from ultralytics.utils.tal import make_anchors
 
 
@@ -612,9 +613,8 @@ def keras2pb(model, output_file: Path | str, metadata: dict | None = None, prefi
         name=output_file.name,
         as_text=False,
     )
-    props = [onnx.StringStringEntryProto(key=k, value=str(v)) for k, v in (metadata or {}).items()]
     with open(output_file, "ab") as f:  # protobuf messages concatenate, and GraphDef parsers skip this unknown field
-        f.write(onnx.ModelProto(metadata_props=props).SerializeToString())
+        f.write(add_onnx_metadata(onnx.ModelProto(), metadata).SerializeToString())
     return str(output_file)
 
 

@@ -514,6 +514,17 @@ def test_preprocess_values(model_name, bgr):
     assert torch.equal(out[:, :, 0, 0], expected)
 
 
+@pytest.mark.skipif(not (TORCH_2_0 and torch.backends.mps.is_available()), reason="Requires MPS")
+def test_preprocess_mps_rgb():
+    """Match MPS channel order and division rounding for every uint8 value, including odd image sizes."""
+    model = YOLO(MODEL)
+    im = torch.arange(17 * 19 * 3).byte().reshape(1, 17, 19, 3)
+    model(im[0].numpy(), device="mps", imgsz=32, verbose=False)
+    out = model.predictor._normalize_batch(im)
+    rgb = im.to("mps").permute(0, 3, 1, 2).flip(1)
+    assert out.is_contiguous() and torch.equal(out, torch.div(rgb, 255, out=torch.empty_like(out)))
+
+
 @pytest.mark.parametrize("model_name", ["yolo26n.pt", "yolo11n.pt"])
 @pytest.mark.parametrize("nms", [None, False])
 def test_predict_classes_with_max_det(model_name, nms):

@@ -53,6 +53,7 @@ import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from copy import copy, deepcopy
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable
 
@@ -104,6 +105,23 @@ def _prefetch(iterator):
                 return
             future = executor.submit(next, iterator)
             yield item
+
+
+@lru_cache(maxsize=1)
+def _mps_rgb():
+    """Build the single-image MPS kernel once and use PyTorch's exact uint8 normalization values."""
+    shader = torch.mps.compile_shader("""
+        #include <metal_stdlib>
+        using namespace metal;
+        kernel void rgb(device const uchar *bgr, device const float *values, device float *out,
+                        uint i [[thread_position_in_grid]], uint n [[threads_per_grid]]) {
+            out[i] = values[bgr[3 * i + 2]];
+            out[n + i] = values[bgr[3 * i + 1]];
+            out[2 * n + i] = values[bgr[3 * i]];
+        }
+    """)
+    values = torch.arange(256, device="mps", dtype=torch.uint8)
+    return shader.rgb, torch.div(values, 255, out=torch.empty(256, device="mps", dtype=torch.float32))
 
 
 class BasePredictor:
@@ -213,6 +231,20 @@ class BasePredictor:
         im = im.to(self.device, non_blocking=non_blocking).permute(0, 3, 1, 2)  # transfer uint8, reorder on device
         dtype = torch.half if self.model.fp16 else torch.float
         if self.device.type in {"cuda", "mps"}:  # flip the strided view, then one kernel writes the dense fp16/32 batch
+            if (
+                self.device.type == "mps"
+                and dtype == torch.float
+                and im.dtype == torch.uint8
+                and im.shape[:2] == (1, 3)
+                and im.is_contiguous(memory_format=torch.channels_last)
+                and im.storage_offset() == 0
+                and 0 < im.numel() < 2**32
+                and hasattr(torch.mps, "compile_shader")
+            ):
+                kernel, values = _mps_rgb()
+                out = torch.empty(im.shape, dtype=dtype, device=self.device)
+                kernel(im, values, out, threads=im.numel() // 3)
+                return out
             im = im.flip(1) if im.shape[1] == 3 else im  # BGR to RGB
             return torch.div(im, 255, out=torch.empty(im.shape, dtype=dtype, device=self.device))
         im = im.contiguous()  # dense first for a faster flip on CPU

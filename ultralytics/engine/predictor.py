@@ -210,8 +210,19 @@ class BasePredictor:
 
     def _normalize_batch(self, im: torch.Tensor, non_blocking: bool = False) -> torch.Tensor:
         """Convert a BHWC uint8 batch to the normalized BCHW RGB batch the model expects, on its device."""
-        im = im.to(self.device, non_blocking=non_blocking).permute(0, 3, 1, 2)  # transfer uint8, reorder on device
         dtype = torch.half if self.model.fp16 else torch.float
+        if (
+            self.device.type == im.device.type == "cpu"
+            and im.dtype == torch.uint8
+            and im.shape[0] == 1
+            and im.shape[3] == 3
+            and im.is_contiguous()
+            and im.numel()
+        ):
+            rgb = np.empty((1, 3, *im.shape[1:3]), dtype=np.uint8)
+            cv2.split(im[0].numpy(), list(rgb[0, ::-1]))  # deinterleave BGR directly into RGB planes
+            return torch.from_numpy(rgb).to(dtype).div_(255)
+        im = im.to(self.device, non_blocking=non_blocking).permute(0, 3, 1, 2)  # transfer uint8, reorder on device
         if self.device.type in {"cuda", "mps"}:  # flip the strided view, then one kernel writes the dense fp16/32 batch
             im = im.flip(1) if im.shape[1] == 3 else im  # BGR to RGB
             return torch.div(im, 255, out=torch.empty(im.shape, dtype=dtype, device=self.device))

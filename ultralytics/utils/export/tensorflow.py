@@ -586,17 +586,19 @@ def onnx2saved_model(
     return function
 
 
-def keras2pb(model, output_file: Path | str, prefix: str = "") -> str:
+def keras2pb(model, output_file: Path | str, metadata: dict | None = None, prefix: str = "") -> str:
     """Write a TensorFlow function as a frozen GraphDef (.pb) file.
 
     Args:
         model (tf.types.experimental.ConcreteFunction): Function that `onnx2saved_model` returns.
         output_file (Path | str): Output ``.pb`` file path.
+        metadata (dict | None): Optional metadata embedded in the ``.pb`` as ONNX ``metadata_props``.
         prefix (str, optional): Logging prefix. Defaults to "".
 
     Returns:
         (str): Path to the exported ``.pb`` file.
     """
+    import onnx
     import tensorflow as tf
     from tensorflow.python.framework.convert_to_constants import convert_variables_to_constants_v2
 
@@ -610,6 +612,9 @@ def keras2pb(model, output_file: Path | str, prefix: str = "") -> str:
         name=output_file.name,
         as_text=False,
     )
+    props = [onnx.StringStringEntryProto(key=k, value=str(v)) for k, v in (metadata or {}).items()]
+    with open(output_file, "ab") as f:  # protobuf messages concatenate, and GraphDef parsers skip this unknown field
+        f.write(onnx.ModelProto(metadata_props=props).SerializeToString())
     return str(output_file)
 
 

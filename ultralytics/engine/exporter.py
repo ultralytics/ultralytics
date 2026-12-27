@@ -1681,7 +1681,7 @@ class Exporter:
         """Export YOLO model to TensorFlow GraphDef *.pb format https://github.com/leimao/Frozen-Graph-TensorFlow."""
         from ultralytics.utils.export.tensorflow import keras2pb
 
-        return keras2pb(function, output_file=self.file.with_suffix(".pb"), prefix=prefix)
+        return keras2pb(function, output_file=self.file.with_suffix(".pb"), metadata=self.metadata, prefix=prefix)
 
     @try_export
     def export_axelera(self, prefix=colorstr("Axelera:")):  # noqa: B008

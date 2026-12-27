@@ -155,6 +155,74 @@ Set a minimum acceptable validation score and a maximum latency for your applica
 
 The inference time measures the model step. A live pipeline may also wait for camera frames, decode video, draw annotations, or write results. Time the entire pipeline under the same load before estimating throughput.
 
+### How can I benchmark an external tracking kernel?
+
+For a local research comparison, run a compiled kernel on the same boxes as the NumPy implementation. This example uses Nytro 3.1.0 to build an optional CPU extension outside the Ultralytics package. Its `area` function takes two flat float32 arrays of xyxy coordinates, a writable flat float32 output buffer, and the two box counts. It writes pairwise intersection areas in row-major order.
+
+Save this compiler input as `_nytro_area.py` in an empty working directory. The type names and decorators belong to the compiler's input language.
+
+```text
+@verified
+def area(a: Slice[f32], b: Slice[f32], out: MutSlice[f32], m: i64, n: i64) -> i64:
+    requires(m >= 1)
+    requires(m <= 4096)
+    requires(n >= 1)
+    requires(n <= 4096)
+    requires(len(a) == m * 4)
+    requires(len(b) == n * 4)
+    requires(len(out) == m * n)
+    requires(finite(a))
+    requires(finite(b))
+    ensures(result == m)
+    for i in range(0, m):
+        for j in range(0, n):
+            left: f32 = max(a[i * 4], b[j * 4])
+            top: f32 = max(a[i * 4 + 1], b[j * 4 + 1])
+            right: f32 = min(a[i * 4 + 2], b[j * 4 + 2])
+            bottom: f32 = min(a[i * 4 + 3], b[j * 4 + 3])
+            out[i * n + j] = max(right - left, 0.0) * max(bottom - top, 0.0)
+    return m
+```
+
+With Nytro, a C compiler, Python headers and Z3 installed, build and verify the extension locally.
+
+```bash
+nytro build _nytro_area.py --backend c --out-dir .
+nytro-check _nytro_area.pyrcert --pyvir _nytro_area.pyvir --smt _nytro_area.smt2 --smt-solver z3 --require-external
+```
+
+Run the following Python code in the same directory. Each sample includes output allocation and 100 calls. The equality check compares all 90,000 results before timing the extension.
+
+```python
+from statistics import median
+from timeit import repeat
+
+import numpy as np
+
+from ultralytics.utils.metrics import _box_intersection
+
+rng = np.random.default_rng(42)
+a, b = rng.random((2, 300, 4), dtype=np.float32)
+a[:, 2:] += a[:, :2]
+b[:, 2:] += b[:, :2]
+reference = _box_intersection(a, b)
+print("NumPy (ms)", median(repeat(lambda: _box_intersection(a, b), number=100, repeat=5)) * 1000 / 100)
+
+
+def compiled():
+    from _nytro_area import area
+
+    out = np.empty((len(a), len(b)), dtype=np.float32)
+    area(a.ravel(), b.ravel(), out.ravel(), len(a), len(b))
+    return out
+
+
+np.testing.assert_array_equal(compiled(), reference)
+print("Compiled (ms)", median(repeat(compiled, number=100, repeat=5)) * 1000 / 100)
+```
+
+Run the NumPy portion independently on a standard installation. Keep the extension in a separate research environment and review the compiler's terms before sharing or deploying artifacts. The private helper can change between releases. Record the Ultralytics revision, compiler version and device alongside timings. To measure the effect on tracking, replay identical saved detections through both implementations and compare track IDs and coordinates on each frame.
+
 ### What arguments can I use to fine-tune my YOLO26 benchmarks?
 
 When running benchmarks, several arguments can be customized to suit specific needs:

@@ -1247,7 +1247,7 @@ PATCH /v1/images/bulk
 **Python SDK:** `client.images.update_bulk(image_ids=..., split=...)` (`where=...` and `sample=...` need
 `ultralytics-platform>=0.2.25`)
 
-Moves up to 1,000 images from one dataset into a different split.
+Moves up to 1,000 images from one dataset into a different split, or up to 5,000 with `sample`.
 
 ```json
 {

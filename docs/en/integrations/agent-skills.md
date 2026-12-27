@@ -111,7 +111,7 @@ Use Python 3.11+ in the terminal that launches the agent. Create a [Platform API
 
 !!! tip "`ul` is not recognized"
 
-    This is common on Windows. Replace the word `ul` with `python -m ultralytics_platform.cli` and keep the rest of the command. If that prints `No module named 'ultralytics_platform'`, your `python` is older than 3.11 or doesn't have the package. Run `py -0p` to list your Python versions, then use a newer one for every step:
+    This is common on Windows. Replace the word `ul` with `python -m ultralytics_platform.cli` and keep the rest of the command. If that prints `No module named 'ultralytics_platform'`, your `python` is older than 3.11 or doesn't have the package. On Windows, run `py -0p` to list your Python versions, then use one that is 3.11 or newer in place of `3.12` in every step:
 
     ```powershell
     py -3.12 -m pip install -U ultralytics

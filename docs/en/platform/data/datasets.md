@@ -1114,7 +1114,9 @@ Yes. Drag files onto the dataset gallery or click the upload icon in the page he
 
 ### How do I find and remove duplicate images?
 
-Uploads already skip exact duplicates: an image is not added when its content is in the dataset, whatever its filename. The same image can still be in two splits, for example when one upload holds it in both `train/` and `val/`, which makes validation scores look better than they are. To find those copies and near-duplicates such as resized images or consecutive video frames, open [Clustering](#clustering), where similar images sit close together, lasso a group, and delete the copies from the gallery.
+Open [Clustering](#clustering), where similar images sit close together, lasso a tight group, and delete the copies from the gallery. This finds copies and near-duplicates such as resized images or consecutive video frames, but you choose what to delete: Platform has no automatic duplicate removal.
+
+By default, uploads already skip an image whose content is in the dataset, whatever its filename. The same image can still be in two splits, for example when one upload holds it in both `train/` and `val/`, which makes validation scores look better than they are.
 
 ### Can I copy or move images to another dataset?
 

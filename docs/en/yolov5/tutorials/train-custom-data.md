@@ -185,7 +185,7 @@ Open the tutorial above and choose a logger in the training section. In the orig
 
 For [remote training](../../platform/train/cloud-training.md#remote-training), use Python 3.11 or later, set [`ULTRALYTICS_API_KEY`](../../platform/account/api-keys.md#environment-variable), and add `--platform-project yolov5-demo` to the training command. Open the model link in the terminal to follow metrics and logs and download the final checkpoint.
 
-See the same detection metrics in this [public YOLO26n training run](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n?tab=train).
+See detection metrics for a [public YOLO26n training run](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n?tab=train).
 
 [![Precision, recall, and mAP charts of a detection training run on Ultralytics Platform](https://cdn.ul.run/i/platform-training-progress-with-charts.avif)](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n?tab=train)
 

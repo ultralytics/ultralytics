@@ -569,8 +569,6 @@ Define annotation classes for your dataset in the `Classes` tab:
 3. Click `Add` or press `Enter`
 4. A color is assigned automatically from the Ultralytics palette
 
-![Ultralytics Platform Annotate Classes Tab Add New Class](https://cdn.ul.run/i/platform-annotate-classes-tab-add-new-class.avif)
-
 ### Add New Class During Annotation
 
 You can create new classes directly while annotating without leaving the editor:
@@ -579,6 +577,8 @@ You can create new classes directly while annotating without leaving the editor:
 2. In the class sidebar, click `Add class` (or type a new name in the sidebar search box)
 3. Enter the class name
 4. Press Enter to create and assign
+
+![Ultralytics Platform Annotate Classes Tab Add New Class](https://cdn.ul.run/i/platform-annotate-classes-tab-add-new-class.avif)
 
 This lets you define classes as you encounter new object types in your data.
 

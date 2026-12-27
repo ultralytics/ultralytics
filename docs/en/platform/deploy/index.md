@@ -106,7 +106,7 @@ page, with a `+` button to create one and a link to the full tab. The tab shows:
   its own page with `Overview`, `Monitoring`, `Predict`, and `Logs` tabs
 - **New Deployment** button to create endpoints from any completed model
 
-![Ultralytics Platform Deployments Tab Overview Cards And Deployments List](https://cdn.ul.run/i/platform-deployments-tab-overview-cards-and-deployments-list.avif)
+![Ultralytics Platform Deployments Tab Four Overview Cards](https://cdn.ul.run/i/platform-deployments-tab-four-overview-cards.avif)
 
 !!! info "Automatic Polling"
 

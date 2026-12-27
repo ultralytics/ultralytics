@@ -119,6 +119,10 @@ class STrack(BaseTrack):
         self.mean, self.covariance = self.kalman_filter.update(
             self.mean, self.covariance, self.convert_coords(new_track.tlwh), confidence=confidence
         )
+        self._set_detection(new_track, frame_id)
+
+    def _set_detection(self, new_track: STrack, frame_id: int) -> None:
+        """Store detection metadata after a scalar or batched correction."""
         self.frame_id = frame_id
         self.score = new_track.score
         self.cls = new_track.cls
@@ -420,6 +424,24 @@ class BYTETracker:
         refind: list[STrack],
     ) -> None:
         """Apply a list of matched (track, detection) pairs from an association stage."""
+        if type(self) is BYTETracker and type(self.kalman_filter) is KalmanFilterXYAH and len(matches) >= 8:
+            pairs = [(pool[i], detections[j]) for i, j in matches]
+            if all(
+                type(t) is STrack and t.state == TrackState.Tracked and t.kalman_filter is self.kalman_filter
+                for t, _ in pairs
+            ):
+                means, covs = self.kalman_filter._multi_update(
+                    np.asarray([t.mean for t, _ in pairs]),
+                    np.asarray([t.covariance for t, _ in pairs]),
+                    np.asarray([t.convert_coords(d.tlwh) for t, d in pairs]),
+                )
+                for (track, det), mean, cov in zip(pairs, means, covs):
+                    track.mean, track.covariance = mean, cov
+                    track.tracklet_len += 1
+                    track._set_detection(det, self.frame_id)
+                    track.is_activated = True
+                    activated.append(track)
+                return
         for itracked, idet in matches:
             self._apply_match(pool[itracked], detections[idet], activated, refind)
 

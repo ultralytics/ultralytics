@@ -780,6 +780,18 @@ def test_tracktrack_new_lifecycle():
     assert tracker.tracked_stracks[0].state == TrackState.Tracked
 
 
+def test_kalman_batch_matches_scalar():
+    """Check that batch correction preserves cross-axis covariance and agrees with individual updates."""
+    from ultralytics.trackers.utils.kalman_filter import KalmanFilterXYAH
+
+    kf, rng = KalmanFilterXYAH(), np.random.default_rng(42)
+    means, covs, boxes = rng.normal(size=(8, 8)), rng.normal(size=(8, 8, 8)), rng.normal(size=(8, 4))
+    covs = covs @ covs.swapaxes(1, 2) + np.eye(8)
+    expected = [kf.update(m, c, b) for m, c, b in zip(means, covs, boxes)]
+    for actual, reference in zip(kf._multi_update(means, covs, boxes), zip(*expected)):
+        np.testing.assert_allclose(actual, reference, rtol=1e-10, atol=1e-12)
+
+
 def test_kalman_update_keeps_covariance_symmetric():
     """The Kalman update returns an exactly symmetric covariance, even if rounding made the input slightly asymmetric."""
     from ultralytics.trackers.utils.kalman_filter import KalmanFilterXYWH

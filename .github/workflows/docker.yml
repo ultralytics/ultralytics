@@ -294,7 +294,7 @@ jobs:
             if [[ "$image" == "latest-python" ]]; then
               package="-e '.[export-base,export-openvino]'"
             fi
-            docker run --rm -v "$PWD/weights:/ultralytics/weights" -v "$PWD/datasets:/datasets" "ultralytics/ultralytics:$image" /bin/bash -c "uv pip install --system --break-system-packages $package $pytest_package 'git+https://github.com/ultralytics/CLIP.git' && YOLO_AUTOINSTALL=false pytest $tests --export-env base"
+            docker run --rm -e GITHUB_ACTIONS -v "$PWD/weights:/ultralytics/weights" -v "$PWD/datasets:/datasets" "ultralytics/ultralytics:$image" /bin/bash -c "uv pip install --system --break-system-packages $package $pytest_package 'git+https://github.com/ultralytics/CLIP.git' && YOLO_AUTOINSTALL=false pytest $tests --export-env base"
           done
 
       - name: Run Benchmarks

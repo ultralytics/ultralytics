@@ -8,7 +8,7 @@ model_name: yolo26n-cls
 
 # Image Classification with Ultralytics YOLO {#image-classification}
 
-<img width="1024" src="https://cdn.ul.run/i/1ff17b7d9d07996856499011f44e8a54.avif" alt="Ultralytics YOLO image classification of leaves as healthy, rust, or powdery mildew">
+<img width="1024" src="https://cdn.ul.run/i/f61d24ccd6fd778924222927dacaf105.avif" alt="Ultralytics YOLO image classification labeling a photo of a surveyor with person, tripod, and safety vest">
 
 An [image classifier](https://academy.ultralytics.com/courses/beyond-detection/train-an-image-classifier) assigns probabilities to the whole image. Use it for a single leaf or a cropped product. To label several objects in one photo, [detect](detect.md) and crop them first, or train a [multi-label classifier](#multi-label-classification) if you only need to know what is present.
 

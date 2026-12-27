@@ -36,7 +36,7 @@ Use a detection, instance segmentation, pose, or OBB checkpoint from the [YOLO26
 
 For long videos or live cameras, [iterate over results](#switching-trackers) with `stream=True` to avoid holding every frame in memory. For oriented boxes, read `result.obb.id`. To compare [association algorithms](#supported-trackers), keep the same video and weights and [switch trackers](#switching-trackers) with `tracker=bytetrack.yaml`.
 
-<img width="1024" src="https://cdn.ul.run/i/f30f62b4f5592a70ec688ae46cce61b1.avif" alt="YOLO multi-object tracking with trajectory paths">
+<img width="1024" src="https://cdn.ul.run/i/6e908e05328f03661dc48ce86a4db3fc.avif" alt="YOLO multi-object tracking with trajectory paths">
 
 !!! tip "Trackers: OC-SORT, Deep OC-SORT, FastTracker, TrackTrack"
 

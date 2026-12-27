@@ -496,11 +496,10 @@ class Annotator:
         elif len(masks):
             tensor_image = isinstance(self.im, torch.Tensor)
             device = self.im.device if tensor_image else (torch.as_tensor(masks[0][1]) if local else masks).device
-            colors = torch.tensor(colors, device=device, dtype=torch.float32) / 255.0  # shape(n,3)
-            colors = colors * alpha  # premultiply each color by alpha
+            colors = torch.tensor(colors, device=device, dtype=torch.float32) / 255.0 * alpha  # shape(n,3)
+            mcs = torch.zeros((*self.im.shape[:2], 3), device=device, dtype=torch.float32)  # shape(h,w,3)
             inv_alpha_masks = torch.ones((*self.im.shape[:2], 1), device=device, dtype=torch.float32)  # shape(h,w,1)
             if local:  # blend each mask inside its box, costing the boxes' pixels rather than n * h * w
-                mcs = colors.new_zeros((*self.im.shape[:2], 3))  # shape(h,w,3)
                 for ((x1, y1, x2, y2), m), color in zip(masks, colors):
                     m = torch.as_tensor(m, device=device)[..., None]
                     mcs[y1:y2, x1:x2] = torch.maximum(mcs[y1:y2, x1:x2], m * color)
@@ -508,17 +507,16 @@ class Annotator:
             else:
                 # Use scale_masks to properly remove padding and upsample, convert bool to float first
                 masks = ops.scale_masks(masks[None].to(device).float(), self.im.shape[:2])[0] > 0.5
-                # Broadcast colors over contiguous mask planes and reduce into the same layout.
-                colors = colors[:, :, None, None]  # (n,3,1,1)
-                mcs = colors.new_empty((3, *self.im.shape[:2]))
-                # Reduce in row bands so the (n,3,h,w) intermediates never span the full height
+                # Put channel before width on CPU for contiguous row SIMD while keeping GPU reductions HWC
+                cpu = device.type == "cpu"
+                colors = colors[:, None, :, None] if cpu else colors[:, None, None]
+                mcs = mcs.view(mcs.shape[0], 3, mcs.shape[1]) if cpu else mcs
+                # Reduce in row bands so the (n,h,*,*) intermediates never span the full height
                 bands = max(1, masks.numel() * 12 // 2**23)  # 12 bytes per mask element downstream, 8 MB per band
-                for m, mcs_band, inv_band in zip(
-                    masks.chunk(bands, 1), mcs.chunk(bands, 1), inv_alpha_masks.chunk(bands)
-                ):
-                    torch.amax(m[:, None] * colors, 0, out=mcs_band)
+                for m, mcs_band, inv_band in zip(masks.chunk(bands, 1), mcs.chunk(bands), inv_alpha_masks.chunk(bands)):
+                    torch.amax(m.unsqueeze(2 if cpu else 3) * colors, 0, out=mcs_band)
                     torch.prod(1 - m * alpha, 0, out=inv_band[..., 0])
-                mcs = mcs.permute(1, 2, 0)
+                mcs = mcs.transpose(1, 2) if cpu else mcs
             im = self.im if tensor_image else torch.from_numpy(self.im)  # blend in one float buffer, cast on device
             im.copy_(im.to(device).float().div_(255.0).mul_(inv_alpha_masks).add_(mcs).mul_(255).byte().to(im.device))
 

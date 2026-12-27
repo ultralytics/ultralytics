@@ -96,10 +96,19 @@ def _polygon_intersection(p1: np.ndarray, p2: np.ndarray) -> np.ndarray:
 def _match_iou(iou: np.ndarray, thresholds: np.ndarray, ignore=None, crowd=None) -> np.ndarray:
     """Greedily match ranked detections at each threshold, preferring ordinary targets and allowing crowd reuse."""
     result = np.zeros((iou.shape[1], len(thresholds)), dtype=bool if ignore is None else np.int8)
+    candidates = np.flatnonzero((iou >= thresholds.min()).any(0))
+    if not candidates.size:
+        return result
+    if ignore is None and candidates.size <= iou.shape[0]:
+        # Distinct best targets cannot displace each other at any threshold.
+        best = iou[:, candidates].argmax(0)
+        if len(set(best)) == len(best):
+            result[candidates] = iou[best, candidates, None] >= thresholds
+            return result
     matched = np.zeros((iou.shape[0], len(thresholds)), dtype=bool)
     has_ignored = ignore is not None and ignore.any()
     cols = np.arange(len(thresholds))
-    for j in np.flatnonzero((iou >= thresholds.min()).any(0)):
+    for j in candidates:
         available = np.where(matched, 0, iou[:, j, None])
         if has_ignored:
             available[ignore] *= ~(available[~ignore] >= thresholds).any(0)

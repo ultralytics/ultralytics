@@ -948,7 +948,10 @@ def test_coco_average_precision():
     from ultralytics.utils.metrics import _match_iou, ap_per_class
 
     # At the first IoU both objects are found before the FP. At the second, only the second box matches.
-    tp = np.array([[1, 0], [1, 1], [0, 0]], dtype=bool)
+    overlap = np.array([[0.5, 0.2, 0.1], [0.2, 0.8, 0.3]])
+    tp = _match_iou(overlap, np.array([0.5, 0.75]))
+    np.testing.assert_array_equal(tp, [[1, 0], [1, 1], [0, 0]])
+    assert not _match_iou(overlap, np.array([0.9])).any()
     results = ap_per_class(tp, np.ones(3), np.zeros(3), np.array([0, 0, 1]))
     np.testing.assert_allclose(results[5], [[1.0, 0.5 * 51 / 101], [0.0, 0.0]])
     np.testing.assert_array_equal(results[-1][0], 1.0)

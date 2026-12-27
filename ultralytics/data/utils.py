@@ -840,6 +840,9 @@ def check_det_dataset(dataset: str | Path, autodownload: bool = True, split: str
                 safe_download(url=s, dir=datasets_dir, delete=True)
             else:  # python script
                 exec(s, {"yaml": data})  # noqa: S102
+            missing = next((x for x in val if not x.exists()), None)
+            if missing:
+                raise FileNotFoundError(f"Dataset '{name}' images not found after download, missing path '{missing}'")
             LOGGER.info(
                 f"Dataset download success ✅ ({time.time() - t:.1f}s), saved to {colorstr('bold', datasets_dir)}\n"
             )

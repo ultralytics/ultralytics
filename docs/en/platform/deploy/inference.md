@@ -101,6 +101,8 @@ Inference results display the output appropriate to the model task: boxes, masks
 classification scores, keypoints, or oriented boxes. Object results use the dataset class colors when available.
 The panel also shows preprocess, inference, postprocess, and network timing.
 
+![Ultralytics Platform Predict Tab Segmentation Masks](https://cdn.ul.run/i/platform-predict-tab-segmentation-masks.avif)
+
 The results panel shows:
 
 | Field               | Description                                                                     |

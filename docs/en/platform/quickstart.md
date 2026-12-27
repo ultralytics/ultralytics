@@ -183,7 +183,7 @@ To replay any tour:
 
 Open `Annotate` in the sidebar and click the `+` to create a new dataset. You can also drag and drop files directly onto the Datasets card on the Home dashboard.
 
-![Ultralytics Platform Quickstart Upload Dialog](https://cdn.ul.run/i/platform-datasets-upload-dialog-task-selector.avif)
+![Ultralytics Platform Datasets Upload Dialog File Formats](https://cdn.ul.run/i/platform-datasets-upload-dialog-file-formats.avif)
 
 The **New Dataset** dialog offers four sources. This quickstart uses **Upload**; the others are covered in
 [Datasets](data/datasets.md) and [Integrations](integrations/index.md):
@@ -286,7 +286,7 @@ Once training starts, open the model's `Train` tab to monitor progress in real t
 | **Console**    | Live training log output                                |
 | **System**     | GPU utilization, memory usage, hardware metrics         |
 
-![Ultralytics Platform Training Charts Loss And Metrics](https://cdn.ul.run/i/platform-training-progress-with-charts.avif)
+![Ultralytics Platform Train tab with metric cards and precision, recall, and mAP curves for each epoch](https://cdn.ul.run/i/platform-training-progress-with-charts.avif)
 
 Metrics stream in real time via Server-Sent Events (SSE). The **Validation** subtab appears when validation results are available, including the [confusion matrix](https://www.ultralytics.com/glossary/confusion-matrix), PR curves, and F1 curves produced by the run.
 

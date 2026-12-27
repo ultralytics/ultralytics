@@ -212,6 +212,8 @@ JavaScript, and cURL filled in with the endpoint URL and, for workspace owners, 
 [Monitoring](monitoring.md#code-examples)). The **Information** dialog lists the deployment's properties and lets you
 edit custom metadata.
 
+![Ultralytics Platform Deployment Predict Tab Code View](https://cdn.ul.run/i/platform-deployment-predict-tab-code-view.avif)
+
 ### Update CPU and Memory
 
 1. Open the deployment page of a **Ready** endpoint.

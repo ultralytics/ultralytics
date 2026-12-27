@@ -79,7 +79,8 @@ def non_max_suppression(
         mask = prediction[..., 4] > conf_thres
         if classes is not None:
             mask &= (prediction[..., 5:6] == classes).any(-1)
-        mask &= mask.cumsum(1) <= max_det  # limit before gathering, so results retain only the rows they return
+        if max_det < mask.shape[1]:
+            mask &= mask.cumsum(1) <= max_det  # limit before gathering
         b, idx = mask.nonzero(as_tuple=True)  # one device sync for the whole batch
         counts = [len(b)] if len(mask) == 1 else mask.sum(1).tolist()
         # half backend outputs: match the float32 rows the NMS branch returns

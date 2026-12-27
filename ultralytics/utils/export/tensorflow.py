@@ -599,7 +599,6 @@ def keras2pb(model, output_file: Path | str, metadata: dict | None = None, prefi
     Returns:
         (str): Path to the exported ``.pb`` file.
     """
-    import onnx
     import tensorflow as tf
     from tensorflow.python.framework.convert_to_constants import convert_variables_to_constants_v2
 
@@ -613,8 +612,11 @@ def keras2pb(model, output_file: Path | str, metadata: dict | None = None, prefi
         name=output_file.name,
         as_text=False,
     )
-    with open(output_file, "ab") as f:  # protobuf messages concatenate, and GraphDef parsers skip this unknown field
-        f.write(add_onnx_metadata(onnx.ModelProto(), metadata).SerializeToString())
+    if metadata:
+        import onnx
+
+        with open(output_file, "ab") as f:  # protobuf messages concatenate, and GraphDef parsers skip unknown fields
+            f.write(add_onnx_metadata(onnx.ModelProto(), metadata).SerializeToString())
     return str(output_file)
 
 

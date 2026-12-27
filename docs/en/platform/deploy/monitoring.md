@@ -241,7 +241,11 @@ returns a `nextPageToken` for paging further back.
 
 The **Code** view in each deployment's `Predict` tab shows ready-to-use API code with the endpoint URL and, for
 workspace owners, the deployment's bound API key filled in, ready to copy and run. Non-owners see a `YOUR_API_KEY`
-placeholder:
+placeholder, as in this screenshot:
+
+![Ultralytics Platform Deployment Predict Tab Code View](https://cdn.ul.run/i/platform-deployment-predict-tab-code-view.avif)
+
+Each example sends one image to the endpoint:
 
 === "Python"
 

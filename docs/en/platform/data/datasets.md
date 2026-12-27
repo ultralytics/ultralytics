@@ -1112,6 +1112,12 @@ Ultralytics Platform manages storage efficiently:
 
 Yes. Drag files onto the dataset gallery or click the upload icon in the page header, which opens your browser's native file picker directly. New statistics are computed automatically after processing.
 
+### How do I find and remove duplicate images?
+
+Open [Clustering](#clustering), where similar images sit close together, lasso a tight group, and delete the copies from the gallery. This finds copies and near-duplicates such as resized images or consecutive video frames, but you choose what to delete: Platform has no automatic duplicate removal.
+
+By default, uploads already skip an image whose content is in the dataset, whatever its filename. The same image can still be in two splits, for example when one upload holds it in both `train/` and `val/`, which makes validation scores look better than they are.
+
 ### Can I copy or move images to another dataset?
 
 Yes. Copy or cut images in one dataset and paste them into another dataset you can edit; they keep their labels and splits, and **Cut** removes them from the source. Classes are matched by name, and the **Map classes** dialog handles any the destination does not have. See [Copy and Move Images](#copy-and-move-images).

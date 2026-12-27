@@ -36,6 +36,7 @@ from ultralytics.utils import (
     LINUX,
     ONLINE,
     ROOT,
+    SETTINGS,
     WEIGHTS_DIR,
     WINDOWS,
     YAML,
@@ -1372,6 +1373,26 @@ def test_data_utils(tmp_path):
         overlap, order = polygons2masks_overlap(shape, [segments[0], segments[-1]], downsample_ratio=4)
         ref = np.where(polygon2mask(shape, [segments[-1]], 1, 4), 2, polygon2mask(shape, [segments[0]], 1, 4))
         assert order.tolist() == [0, 1] and np.array_equal(overlap, ref)
+
+
+@pytest.mark.skipif(not ONLINE, reason="environment is offline")
+def test_check_det_dataset_repairs_partial_zip(tmp_path, monkeypatch):
+    """Retry coco8 extraction when an interrupted unzip left the destination nonempty."""
+    archive = safe_download(f"{ASSETS_URL}/coco8.zip", dir=tmp_path, unzip=False, progress=False)
+    with zipfile.ZipFile(archive) as zf:
+        train_member = next(
+            name for name in zf.namelist() if name.startswith("coco8/images/train/") and name.endswith(".jpg")
+        )
+        expected = zf.read(train_member)
+    partial = tmp_path / train_member
+    partial.parent.mkdir(parents=True)
+    partial.write_bytes(expected[: len(expected) // 2])
+    assert not (tmp_path / "coco8/images/val").exists()
+
+    monkeypatch.setitem(SETTINGS, "datasets_dir", str(tmp_path))
+    data = check_det_dataset("coco8.yaml")
+    assert partial.read_bytes() == expected
+    assert any(Path(data["val"]).glob("*.jpg"))
 
 
 def test_safe_download_unzips_local_path_archive(tmp_path):

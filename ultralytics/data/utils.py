@@ -594,6 +594,12 @@ def polygons2masks(
         (np.ndarray): Masks of shape (N, H // downsample_ratio, W // downsample_ratio), one per polygon, filled with
             `color`.
     """
+    if downsample_ratio == 1 and type(polygons) in (list, tuple, np.ndarray) and len(polygons):
+        masks = np.zeros((len(polygons), *imgsz), dtype=np.uint8)
+        for mask, polygon in zip(masks, polygons):
+            if len(points := polygon.reshape(-1)):
+                cv2.fillPoly(mask, [np.asarray(points, dtype=np.int32).reshape(-1, 2)], color=color)
+        return masks
     return np.array([polygon2mask(imgsz, [x.reshape(-1)], color, downsample_ratio) for x in polygons])
 
 

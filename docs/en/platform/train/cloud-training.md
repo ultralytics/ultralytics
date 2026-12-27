@@ -37,7 +37,7 @@ Choose an official Ultralytics model or one of your own completed models:
 | **Official**  | [YOLO26](https://platform.ultralytics.com/ultralytics/yolo26) (recommended), YOLO11, YOLOv8, and YOLOv5 project models |
 | **My Models** | Your completed or uploaded models, grouped by project, for fine-tuning                                                 |
 
-Within each tab, models are grouped by task in canonical order and sorted by size. Both tabs list only models whose task can train the selected dataset. YOLO26 includes [Detect](../../tasks/detect.md), [Segment](../../tasks/segment.md), [Semantic](../../tasks/semantic.md), [Depth](../../tasks/depth.md), [Classify](../../tasks/classify.md), [Pose](../../tasks/pose.md), and [OBB](../../tasks/obb.md) variants in sizes from nano to xlarge.
+The [API](../api/index.md#start-training), SDK, and CLI also train other official weights by file name, such as `rtdetr-x.pt`. Within each tab, models are grouped by task in canonical order and sorted by size. Both tabs list only models whose task can train the selected dataset. YOLO26 includes [Detect](../../tasks/detect.md), [Segment](../../tasks/segment.md), [Semantic](../../tasks/semantic.md), [Depth](../../tasks/depth.md), [Classify](../../tasks/classify.md), [Pose](../../tasks/pose.md), and [OBB](../../tasks/obb.md) variants in sizes from nano to xlarge.
 
 !!! note "Depth Training"
 

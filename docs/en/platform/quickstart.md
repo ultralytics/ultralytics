@@ -41,7 +41,7 @@ sent to that address. A Google or GitHub sign-up needs an email address the prov
 reports yours as unverified, Platform creates no account and asks you to verify the email with that provider, for
 example in your GitHub email settings, then try again.
 
-![Ultralytics Platform Signup](https://cdn.ul.run/i/777b3000bab69758994006965efd0377.avif)<!-- screenshot -->
+![Ultralytics Platform Signup](https://cdn.ul.run/i/platform-signup.avif)
 
 ### Region Selection
 
@@ -49,7 +49,7 @@ During onboarding, you select your data region. The Platform measures latency to
 it live next to each option, and preselects the closest one. This choice determines where your datasets, models, and
 managed training data are stored. Dedicated endpoint regions are selected separately when you deploy a model.
 
-![Ultralytics Platform onboarding screen with the Data region menu open on Americas, Europe, Middle East & Africa, and Asia Pacific, each with its measured latency and the closest marked Recommended](https://cdn.ul.run/i/787b7cc1531124400e6057fc08399890.avif)<!-- screenshot -->
+![Ultralytics Platform onboarding screen with the Data region menu open on Americas, Europe, Middle East & Africa, and Asia Pacific, each with its measured latency and the closest marked Recommended](https://cdn.ul.run/i/platform-onboarding-data-region-menu.avif)
 
 {% include "macros/platform-data-regions.md" %}
 
@@ -81,7 +81,7 @@ Onboarding is a single screen. Use the language menu above the form, or in the h
 
 Select **Get started** to finish signup and claim your welcome credits.
 
-![Ultralytics Platform onboarding screen filled in with display name, username, data region, company, and primary use case above the Get started button](https://cdn.ul.run/i/f4b51471a2b7516149e344037b2b641c.avif)<!-- screenshot -->
+![Ultralytics Platform onboarding screen filled in with display name, username, data region, company, and primary use case above the Get started button](https://cdn.ul.run/i/platform-onboarding-form.avif)
 
 ??? tip "Update Later"
 
@@ -91,7 +91,7 @@ Select **Get started** to finish signup and claim your welcome credits.
 
 After signing in, you will be directed to the Home page of Ultralytics Platform, which provides a welcome card with workspace stats, an overview video, quick access to datasets, projects, and storage, and a recent activity feed. Once you finish the Nav Tour, in a workspace where you can create content, a strip above the welcome card announces what's new, currently [Ultralytics VLM1](data/annotation.md#ultralytics-vlm1), and stays hidden in that browser once you close it.
 
-![Ultralytics Platform Home Dashboard Welcome Card](https://cdn.ul.run/i/ea64f36455f25027bfa0d67b56b69513.avif)<!-- screenshot -->
+![Ultralytics Platform Home Dashboard Welcome Card](https://cdn.ul.run/i/platform-home-dashboard-welcome-card.avif)
 
 ### Sidebar Navigation
 
@@ -183,7 +183,7 @@ To replay any tour:
 
 Open `Annotate` in the sidebar and click the `+` to create a new dataset. You can also drag and drop files directly onto the Datasets card on the Home dashboard.
 
-![Ultralytics Platform Quickstart Upload Dialog](https://cdn.ul.run/i/829a866ee0425dca19d878a8e0cb9156.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Upload Dialog File Formats](https://cdn.ul.run/i/platform-datasets-upload-dialog-file-formats.avif)
 
 The **New Dataset** dialog offers four sources. This quickstart uses **Upload**; the others are covered in
 [Datasets](data/datasets.md) and [Integrations](integrations/index.md):
@@ -246,7 +246,7 @@ After upload, the platform automatically processes your data:
 
 Projects help you organize related models and experiments. Open `Train` in the sidebar and click the `+` to create a project. You can also drop `.pt` weights onto the Projects card on the Home dashboard to create a project and import them in one step.
 
-![Ultralytics Platform Projects Create](https://cdn.ul.run/i/a976e5512033a2c33eb701337fea1724.avif)<!-- screenshot -->
+![Ultralytics Platform Projects Create](https://cdn.ul.run/i/platform-projects-create.avif)
 
 Enter a name and optional description. Projects organize model runs and imported or cloned model weights, with charts for comparing completed training results.
 
@@ -256,7 +256,7 @@ Read more about [projects](train/projects.md).
 
 Sign in and click `New Model` in a project you can edit to open the **Train New Model** dialog. If you start from a dataset you can edit, the dataset is locked in and you choose the destination project. For another workspace's public dataset, check the **Official** tab in your project's dataset picker. You can select listed datasets such as COCO8 directly. For other Platform-hosted public datasets, [clone the dataset](data/datasets.md#clone-dataset) into a workspace where you can train and open the copy.
 
-![Ultralytics Platform Quickstart Training Dialog Cloud Tab](https://cdn.ul.run/i/07fc29bc577897fc405d0dcd1974f9c8.avif)<!-- screenshot -->
+![Ultralytics Platform Quickstart Training Dialog Cloud Tab](https://cdn.ul.run/i/platform-quickstart-training-dialog-cloud-tab.avif)
 
 ### Training Configuration
 
@@ -286,7 +286,7 @@ Once training starts, open the model's `Train` tab to monitor progress in real t
 | **Console**    | Live training log output                                |
 | **System**     | GPU utilization, memory usage, hardware metrics         |
 
-![Ultralytics Platform Training Charts Loss And Metrics](https://cdn.ul.run/i/eb0c46fab0c62361eb3c3e25eb5a2829.avif)<!-- screenshot -->
+![Ultralytics Platform Train tab with metric cards and precision, recall, and mAP curves for each epoch](https://cdn.ul.run/i/platform-training-progress-with-charts.avif)
 
 Metrics stream in real time via Server-Sent Events (SSE). The **Validation** subtab appears when validation results are available, including the [confusion matrix](https://www.ultralytics.com/glossary/confusion-matrix), PR curves, and F1 curves produced by the run.
 
@@ -304,7 +304,7 @@ After training completes, test your model directly in the browser:
 2. Upload an image, drag and drop, capture one from your webcam, or click an example image (auto-inference on drop)
 3. View task-appropriate prediction overlays, per-stage timings (preprocess, inference, postprocess, network), and the raw JSON response
 
-![Ultralytics Platform Model Predict Tab With Detections Overlay](https://cdn.ul.run/i/f23a7d7816ed5d941f9124a93177e4b8.avif)<!-- screenshot -->
+![Ultralytics Platform Model Predict Tab With Detections Overlay](https://cdn.ul.run/i/platform-model-predict-tab-with-detections-overlay.avif)
 
 Click the settings button at the top of the panel, which shows values such as `0.25 · 0.50 · 640`, to adjust inference parameters:
 
@@ -362,7 +362,7 @@ Deploy your model to a dedicated endpoint for production use:
 3. In the **Region Latency** table below the map — sorted by latency from your location — find the region you want. Use `Rescan` to re-measure at any time.
 4. Click `Deploy` on that row to create your endpoint
 
-![Ultralytics Platform Deploy Tab Region Map With Latency](https://cdn.ul.run/i/10b367836b087d68241e529da20a1257.avif)<!-- screenshot -->
+![Ultralytics Platform Deploy Tab Region Map With Latency](https://cdn.ul.run/i/platform-deploy-tab-region-map-with-latency.avif)
 
 ```mermaid
 stateDiagram-v2

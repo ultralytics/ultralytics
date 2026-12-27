@@ -24,7 +24,7 @@ flowchart TD
 
 Click **New Model** from a project or dataset you can edit. To start from another workspace's public dataset page, [clone the dataset](../data/datasets.md#clone-dataset) and open the copy. The training dialog has two tabs: **Cloud Training** and **Local Training**. When the selected dataset lives on an [On Premise](../integrations/on-premise.md) host, the first tab becomes **On Premise** and the Local Training tab is hidden — that dataset can only be trained on its own host, which requires an Enterprise plan and a connected, online worker.
 
-![Ultralytics Platform Training Dialog Cloud Tab](https://cdn.ul.run/i/07fc29bc577897fc405d0dcd1974f9c8.avif)<!-- screenshot -->
+![Ultralytics Platform Training Dialog Cloud Tab](https://cdn.ul.run/i/platform-quickstart-training-dialog-cloud-tab.avif)
 
 The dialog remembers the base model and any non-default parameters it held when you last closed it, per dataset task and workspace in the current browser, and restores them the next time you open it for that task. The GPU selection is not remembered, and **Retry Training** on a failed run restores that run's own arguments instead.
 
@@ -36,6 +36,8 @@ Choose an official Ultralytics model or one of your own completed models:
 | ------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | **Official**  | [YOLO26](https://platform.ultralytics.com/ultralytics/yolo26) (recommended), YOLO11, YOLOv8, and YOLOv5 project models |
 | **My Models** | Your completed or uploaded models, grouped by project, for fine-tuning                                                 |
+
+![Ultralytics Platform Training Dialog Base Model Picker](https://cdn.ul.run/i/platform-training-dialog-base-model-picker.avif)
 
 Within each tab, models are grouped by task in canonical order and sorted by size. Both tabs list only models whose task can train the selected dataset. YOLO26 includes [Detect](../../tasks/detect.md), [Segment](../../tasks/segment.md), [Semantic](../../tasks/semantic.md), [Depth](../../tasks/depth.md), [Classify](../../tasks/classify.md), [Pose](../../tasks/pose.md), and [OBB](../../tasks/obb.md) variants in sizes from nano to xlarge. The [API](../api/index.md#start-training), SDK, and CLI also train other official YOLO and RT-DETR weights by file name, such as `rtdetr-x.pt`.
 
@@ -133,7 +135,7 @@ This preserves the data used for the run even if you later add or remove images,
 
 [Choose your GPU](https://www.ultralytics.com/blog/how-to-pick-a-cloud-gpu-for-vision-ai-training-on-ultralytics-platform) from Ultralytics Cloud:
 
-![Ultralytics Platform Training Dialog Gpu Selector And Cost](https://cdn.ul.run/i/27a0f658d6498820e39ad71600dc7b10.avif)<!-- screenshot -->
+![Ultralytics Platform Training Dialog Gpu Selector And Cost](https://cdn.ul.run/i/platform-training-dialog-gpu-selector-and-cost.avif)
 
 {% include "macros/platform-gpu-table.md" %}
 
@@ -198,15 +200,13 @@ To receive the completed and failed results without keeping this page open, conn
 
     New accounts receive signup credits — $5 for personal emails and $25 for company emails. [Check your balance](../account/billing.md) in Settings > Billing.
 
-![Ultralytics Platform Training Progress With Charts](https://cdn.ul.run/i/eb0c46fab0c62361eb3c3e25eb5a2829.avif)<!-- screenshot -->
-
 ## Monitor Training
 
 View real-time training progress on the model page's **Train** tab:
 
 ### Metrics Subtab
 
-![Ultralytics Platform Model Training Live Charts](https://cdn.ul.run/i/3d712c5c0b2a99a86a906bf3aebefced.avif)<!-- screenshot -->
+![Ultralytics Platform Train tab with metric cards and precision, recall, and mAP curves for each epoch](https://cdn.ul.run/i/platform-training-progress-with-charts.avif)
 
 Charts are grouped by metric family, and the groups that appear depend on what the run reports:
 
@@ -304,7 +304,7 @@ Platform project is named after its last folder (`runs`, `detect`) instead of th
 
 The **Local Training** tab in the training dialog shows a pre-configured command with your API key, selected parameters, and advanced arguments included.
 
-![Ultralytics Platform Training Dialog Local Training Tab](https://cdn.ul.run/i/dfa9ce49f890cc9797a19170ec6ff4bc.avif)<!-- screenshot -->
+![Ultralytics Platform Training Dialog Local Training Tab](https://cdn.ul.run/i/platform-training-dialog-local-training-tab.avif)
 
 ### Resume Remote Training
 
@@ -619,7 +619,7 @@ The YAML editor also supports **importing configurations from previous training 
 - **Paste YAML or JSON**: Paste any valid YAML or JSON training configuration into the editor. Parameters are validated automatically, with out-of-range values clamped and warnings displayed.
 - **Drag and drop files**: Drag a `.yaml` or `.json` file directly into the editor to import its parameters.
 
-![Ultralytics Platform Training Dialog Copy Training Config JSON](https://cdn.ul.run/i/5fdc00bf2960600f89fbd53bfae1d1ea.avif)<!-- screenshot -->
+![Ultralytics Platform Training Dialog Copy Training Config JSON](https://cdn.ul.run/i/platform-training-dialog-copy-training-config-json.avif)
 
 This makes it easy to reproduce or iterate on previous training configurations without manually re-entering each parameter.
 

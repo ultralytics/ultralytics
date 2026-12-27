@@ -21,7 +21,7 @@ Agents is available in personal and team workspaces.
 
 The same workflow can check a construction photo for people. Select the Gate to inspect or change the condition.
 
-![Ultralytics Platform Agents Person detection workflow with True and False Gate branches](https://cdn.ul.run/i/b5bbad1b567d3103d20f7ef1174d1522.avif)<!-- screenshot -->
+![Ultralytics Platform Agents Person detection workflow with True and False Gate branches](https://cdn.ul.run/i/platform-agents-person-detection-gate-workflow.avif)
 
 You can run a draft before saving it. Click **Save** to name the workflow, or choose **⋯ > Python** to view the generated code.
 
@@ -37,7 +37,7 @@ Click **Add block > Templates**, choose a workflow, then click **Load Template**
 | **Find Missing Annotations**     | Checks unannotated training images for people and collects matches for review. |
 | **Capture and Alert**            | Saves a matching image to a dataset and sends a Slack message.                 |
 
-![Ultralytics Platform Agents template picker with five workflows including Find Missing Annotations](https://cdn.ul.run/i/a167b2942a01f3c19a81ecdd57a6ed1e.avif)<!-- screenshot -->
+![Ultralytics Platform Agents template picker with five workflows including Find Missing Annotations](https://cdn.ul.run/i/platform-agents-template-picker.avif)
 
 For **YOLO → LLM Monitor**, open **Describe the scene** to change the model or prompt. The workspace owner must [add the provider key](account/api-keys.md#provider-keys-for-agents-and-annotation) for the selected model. The monitor analyzes the input each time you click **Run**.
 
@@ -111,7 +111,7 @@ To find images that might need a person annotation, load **Find Missing Annotati
 3. Select **Review dataset** and choose a different dataset you can edit. [Create a dataset](data/datasets.md) first if needed. Leave **Copy** set to **Images only**.
 4. Click **Run**, then open the destination in the [annotation editor](data/annotation.md) to review and label the matches. YOLO predictions help select images but do not become annotations.
 
-![Ultralytics Platform Agents Dataset block filtering Construction PPE images by annotation](https://cdn.ul.run/i/ce27fbacb3c5450a3070db78b408611d.avif)<!-- screenshot -->
+![Ultralytics Platform Agents Dataset block filtering Construction PPE images by annotation](https://cdn.ul.run/i/platform-agents-dataset-annotation-filter.avif)
 
 **Include images** filters the source split before **Maximum images** applies. Set the limit to `0` to process all matches within the execution limits. Choose all images, annotated or unannotated images, or a specific class. Depth datasets use **Paired** and **Unpaired**. A class filter checks existing annotations, while a Gate checks model predictions.
 

@@ -10,7 +10,7 @@ keywords: Ultralytics Platform, annotation, labeling, image annotation tool, YOL
 
 [Ultralytics Platform](https://platform.ultralytics.com) includes an annotation editor for [labeling images](https://www.ultralytics.com/glossary/data-labeling) with bounding boxes, polygons, classifications, keypoints, and oriented boxes. The editor supports manual drawing, [SAM-powered smart annotation](https://www.ultralytics.com/annotate), and predictions from compatible YOLO models or, on datasets with 1–200 classes, [class-prompted models](https://platform.ultralytics.com/models): Ultralytics VLM1 on detect, segment, and OBB datasets, and other hosted models or provider models on detection datasets.
 
-![Ultralytics Platform Annotate Editor Toolbar With Canvas](https://cdn.ul.run/i/4723218e25791c7b4fe708c5a5a52760.avif)<!-- screenshot -->
+![Ultralytics Platform Annotate Editor Toolbar With Canvas](https://cdn.ul.run/i/platform-annotate-editor-toolbar-with-canvas.avif)
 
 ```mermaid
 flowchart TD
@@ -155,7 +155,7 @@ Draw rectangular boxes around objects:
 2. Press `V` for `Draw` mode, then click and drag to draw a rectangle
 3. Release to complete the box
 
-![Ultralytics Platform Annotate Detect Bounding Box Drawing](https://cdn.ul.run/i/29e929eaa1d44285f9ff299f4cd245b4.avif)<!-- screenshot -->
+![Ultralytics Platform Annotate Detect Bounding Box Drawing](https://cdn.ul.run/i/platform-annotate-detect-bounding-box-drawing.avif)
 
 !!! tip "Resize and Move"
 
@@ -173,7 +173,7 @@ Draw precise [polygon masks](https://www.ultralytics.com/blog/a-guide-to-polygon
 
 While drawing, press `Z` to remove the last vertex, or `Delete` to discard the polygon. Moving to another image or closing the editor also closes and saves a polygon with at least 3 vertices; one with fewer is discarded.
 
-![Ultralytics Platform Annotate Segment Polygon Vertices](https://cdn.ul.run/i/577b3a9f21b8949343e7dfe8fe0ae5c4.avif)<!-- screenshot -->
+![Ultralytics Platform Annotate Segment Polygon Vertices](https://cdn.ul.run/i/platform-annotate-segment-polygon-vertices.avif)
 
 !!! tip "Edit Vertices"
 
@@ -189,7 +189,7 @@ Assign image-level class labels:
 1. Click an image to open the fullscreen editor
 2. Select a class in the class sidebar, or press a number key from `1-9`
 
-![Ultralytics Platform Annotate Classify Side Panel](https://cdn.ul.run/i/d408f0440a059a9e2139d8aa41f85e45.avif)<!-- screenshot -->
+![Ultralytics Platform Annotate Classify Side Panel](https://cdn.ul.run/i/platform-annotate-classify-side-panel.avif)
 
 ### Keypoint (Pose)
 
@@ -202,7 +202,7 @@ Annotate poses using skeleton templates. Select a template from the toolbar, cli
 
 To move several keypoints of one pose together, such as a whole arm, select the pose, then `Shift+Click` each keypoint you want; `Shift+Click` a selected keypoint again to drop it. Dragging any selected keypoint moves them all by the same offset, while dragging an unselected keypoint moves only that keypoint and clears the keypoint selection. Keypoints can be selected in one pose at a time, and the selection clears when the pose selection changes.
 
-![Ultralytics Platform Annotate Pose Template Dropdown](https://cdn.ul.run/i/5251858d58bab8d5073c46ec98fe1e65.avif)<!-- screenshot -->
+![Ultralytics Platform Annotate Pose Template Dropdown](https://cdn.ul.run/i/platform-annotate-pose-template-dropdown.avif)
 
 #### Built-in Skeleton Templates
 
@@ -216,7 +216,7 @@ The editor includes 5 built-in templates:
 | **Face**   | 68        | iBUG 300W facial landmarks — jaw, eyebrows, nose, eyes, mouth                                                          |
 | **Box**    | 4         | Corner keypoints — top-left, top-right, bottom-right, bottom-left                                                      |
 
-![Ultralytics Platform Annotate Pose Keypoints Skeleton](https://cdn.ul.run/i/39c7d759e6aa99eb6d5dc606f77527b7.avif)<!-- screenshot -->
+![Ultralytics Platform Annotate Pose Keypoints Skeleton](https://cdn.ul.run/i/platform-annotate-pose-keypoints-skeleton.avif)
 
 #### Custom Skeleton Templates
 
@@ -229,7 +229,7 @@ Create custom templates for any pose structure:
 5. Connect keypoints by selecting two points (connections are drawn automatically as you place sequential keypoints)
 6. Save the template for reuse across your dataset
 
-![Ultralytics Platform Annotate Pose Custom Template](https://cdn.ul.run/i/8c8dc5aa884bed7a349c68d8bce025e9.avif)<!-- screenshot -->
+![Ultralytics Platform Annotate Pose Custom Template](https://cdn.ul.run/i/platform-annotate-pose-custom-template.avif)
 
 Custom templates are saved to the dataset's workspace and available in all of its pose datasets. Edit or delete them from the template picker.
 
@@ -293,7 +293,7 @@ Draw rotated boxes for angled objects:
 3. Use the rotation handle to adjust angle
 4. Drag corner handles to resize
 
-![Ultralytics Platform Annotate Obb Rotated Box](https://cdn.ul.run/i/e6873fbf7a2504d748062cf4192cc4ae.avif)<!-- screenshot -->
+![Ultralytics Platform Annotate Obb Rotated Box](https://cdn.ul.run/i/platform-annotate-obb-rotated-box.avif)
 
 ## Smart Annotation
 
@@ -348,7 +348,7 @@ With a SAM model selected:
 3. Refine the mask with additional clicks: click **outside** the current mask to add coverage, or click **inside** the current mask to subtract regions
 4. Press `Enter` or `Escape` to save the annotation, or enable **auto-apply** for one-click workflows
 
-![Ultralytics Platform Annotate Sam Positive Negative Points Mask](https://cdn.ul.run/i/f7687031600b3e8369f249e53568a4dd.avif)<!-- screenshot -->
+![Ultralytics Platform Annotate Sam Positive Negative Points Mask](https://cdn.ul.run/i/platform-annotate-sam-positive-negative-points-mask.avif)
 
 ```mermaid
 flowchart TD
@@ -391,7 +391,7 @@ Auto-apply mode speeds up Smart annotation by automatically saving the SAM mask 
 | **Auto-apply ON + `Shift`**  | Place multiple points first, mask applies on release |
 | **Auto-apply OFF** (default) | Place points freely, press `Enter` to apply          |
 
-![Ultralytics Platform Annotate Sam Auto Apply Toggle](https://cdn.ul.run/i/4d794c1ede1012d4d2399fc1dae1a495.avif)<!-- screenshot -->
+![Ultralytics Platform Annotate Sam Auto Apply Toggle](https://cdn.ul.run/i/platform-annotate-sam-auto-apply-toggle.avif)
 
 !!! tip "When to Use Auto-Apply"
 
@@ -410,7 +410,7 @@ When Smart mode is active, a model picker appears in the toolbar. Six SAM models
 | **SAM 3**         | 0.86B      | Slowest  |                            |
 | **SAM 3.1**       | 0.87B      | Slowest  | Default, latest generation |
 
-![Ultralytics Platform annotation editor in Smart mode with the model picker open on the Meta project, listing SAM 2.1 Tiny, Small, Base and Large, SAM 3 and SAM 3.1 with their sizes](https://cdn.ul.run/i/d7fc2016b897850ddcf3bd96aef1aaaf.avif)<!-- screenshot -->
+![Ultralytics Platform annotation editor in Smart mode with the model picker open on the Meta project, listing SAM 2.1 Tiny, Small, Base and Large, SAM 3 and SAM 3.1 with their sizes](https://cdn.ul.run/i/platform-annotate-smart-mode-model-picker.avif)
 
 Switching models while Smart mode is active re-initializes the predictor for the current image automatically.
 
@@ -423,7 +423,7 @@ With a YOLO model selected, Smart annotation can add predictions from [pretraine
 3. Click `Predict`
 4. Review the added annotations and make any needed corrections
 
-![Ultralytics Platform Annotate Smart Annotation Yolo Model](https://cdn.ul.run/i/9f69f3b2bafe56ae76e131b328692cab.avif)<!-- screenshot -->
+![Ultralytics Platform Annotate Smart Annotation Yolo Model](https://cdn.ul.run/i/platform-annotate-smart-annotation-yolo-model.avif)
 
 !!! tip "YOLO Model Notes"
 
@@ -487,7 +487,7 @@ Batch Annotation runs one model — a YOLO model, on datasets with 1–200 class
 3. Turn on **Include annotated images** to also run over images that already have labels; the run keeps the labels they have and adds only what an image does not already have. Samples of annotated images preview their labels plus what the run adds
 4. Review the **Estimated Cost**, which reads **Free for a limited time** with Ultralytics VLM1 2B or Ultralytics VLM1 4B, and click **Start**
 
-![Ultralytics Platform Batch Annotation dialog with Ultralytics VLM1 2B selected, Save version before annotating and Include annotated images switches, sample predictions on six site photos, and an estimated cost that reads Free](https://cdn.ul.run/i/243e03c6c516e9508b81f22a8e6d1fe4.avif)<!-- screenshot -->
+![Ultralytics Platform Batch Annotation dialog with Ultralytics VLM1 2B selected, Save version before annotating and Include annotated images switches, sample predictions on six site photos, and an estimated cost that reads Free](https://cdn.ul.run/i/platform-datasets-batch-annotation-dialog.avif)
 
 By default only unlabeled images are annotated, and existing labels are never changed. A run needs dataset classes. For a YOLO model, if the model's classes differ from the dataset's, a **Map classes** step maps each model class to a dataset class or skips it, and on a dataset without classes it creates them — the run starts only after the classes exist. On a Platform-hosted dataset, turn on **Save version before annotating** to keep a restorable [dataset version](datasets.md#versions-tab). The switch is off by default.
 
@@ -569,8 +569,6 @@ Define annotation classes for your dataset in the `Classes` tab:
 3. Click `Add` or press `Enter`
 4. A color is assigned automatically from the Ultralytics palette
 
-![Ultralytics Platform Annotate Classes Tab Add New Class](https://cdn.ul.run/i/d0d213595ef0871c12dd35514ea2893f.avif)<!-- screenshot -->
-
 ### Add New Class During Annotation
 
 You can create new classes directly while annotating without leaving the editor:
@@ -579,6 +577,8 @@ You can create new classes directly while annotating without leaving the editor:
 2. In the class sidebar, click `Add class` (or type a new name in the sidebar search box)
 3. Enter the class name
 4. Press Enter to create and assign
+
+![Ultralytics Platform Annotate Classes Tab Add New Class](https://cdn.ul.run/i/platform-annotate-classes-tab-add-new-class.avif)
 
 This lets you define classes as you encounter new object types in your data.
 
@@ -660,7 +660,7 @@ Speed up annotation with keyboard shortcuts:
     | `Cmd/Ctrl+Shift+]` | Bring to front |
     | `Cmd/Ctrl+Shift+[` | Send to back   |
 
-![Ultralytics Platform Annotate Keyboard Shortcuts Dialog](https://cdn.ul.run/i/90be2fbc7f1697eac01adc63727b5f74.avif)<!-- screenshot -->
+![Ultralytics Platform Annotate Keyboard Shortcuts Dialog](https://cdn.ul.run/i/platform-annotate-keyboard-shortcuts-dialog.avif)
 
 ??? tip "View All Shortcuts"
 

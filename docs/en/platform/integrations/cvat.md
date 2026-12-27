@@ -23,7 +23,7 @@ The CVAT integration imports the projects and standalone tasks you select from [
 
 The preview stays open after an import. Started and already-imported rows remain visible but cannot be selected, while rows that could not be started stay selected for a retry. Click **Connect** again to refresh the preview.
 
-![Ultralytics Platform CVAT Dataset Import](https://cdn.ul.run/i/6aa53a53e77bba301ee7486e1c0a2540.avif)<!-- screenshot -->
+![Ultralytics Platform CVAT Dataset Import](https://cdn.ul.run/i/platform-cvat-dataset-import.avif)
 
 A task that belongs to a project imports with that project, so only projects and tasks outside any project are listed. Each one becomes a dataset named after it, which takes the workspace's [default dataset visibility](../account/settings.md#default-visibility) and appears in your [Datasets](../data/datasets.md) list immediately with a `processing` status. Platform asks CVAT for a fresh **CVAT for images 1.1** export, downloads the images, and marks the dataset ready once its images and annotations finish importing.
 

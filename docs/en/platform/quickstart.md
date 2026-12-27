@@ -72,7 +72,7 @@ Every new account receives free credits for cloud GPU training:
 
 ### Complete Your Profile
 
-Onboarding is a single screen, available in the same languages as the Platform (use the language menu above the form):
+Onboarding is a single screen. Use the language menu above the form, or in the header once you are signed in, to show Platform in English, Chinese, Spanish, Korean, Japanese, Russian, German, French, Portuguese, Italian, Turkish, Vietnamese, or Arabic:
 
 - **Display name** and **username** - Both arrive filled in from your account. The username is your profile URL and is permanent
 - **Data region** - US, EU, or AP, with the closest one preselected and a live latency reading for each

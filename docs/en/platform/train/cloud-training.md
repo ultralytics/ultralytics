@@ -37,7 +37,7 @@ Choose an official Ultralytics model or one of your own completed models:
 | **Official**  | [YOLO26](https://platform.ultralytics.com/ultralytics/yolo26) (recommended), YOLO11, YOLOv8, and YOLOv5 project models |
 | **My Models** | Your completed or uploaded models, grouped by project, for fine-tuning                                                 |
 
-Within each tab, models are grouped by task in canonical order and sorted by size. Both tabs list only models whose task can train the selected dataset. YOLO26 includes [Detect](../../tasks/detect.md), [Segment](../../tasks/segment.md), [Semantic](../../tasks/semantic.md), [Depth](../../tasks/depth.md), [Classify](../../tasks/classify.md), [Pose](../../tasks/pose.md), and [OBB](../../tasks/obb.md) variants in sizes from nano to xlarge.
+Within each tab, models are grouped by task in canonical order and sorted by size. Both tabs list only models whose task can train the selected dataset. YOLO26 includes [Detect](../../tasks/detect.md), [Segment](../../tasks/segment.md), [Semantic](../../tasks/semantic.md), [Depth](../../tasks/depth.md), [Classify](../../tasks/classify.md), [Pose](../../tasks/pose.md), and [OBB](../../tasks/obb.md) variants in sizes from nano to xlarge. The [API](../api/index.md#start-training), SDK, and CLI also train other official YOLO and RT-DETR weights by file name, such as `rtdetr-x.pt`.
 
 !!! note "Depth Training"
 
@@ -99,6 +99,8 @@ Expand **Advanced Settings** to access the YAML-based parameter editor with 50+ 
 | **Training Control**        | epochs, batch, imgsz, pretrained, patience, seed, deterministic, amp, cos_lr, compile, close_mosaic, save_period, nbs, cls_remap, channels_last, profile, overlap_mask, mask_ratio |
 | **Dataset**                 | fraction, freeze, single_cls, rect, multi_scale, resume                                                                                                                            |
 | **Validation**              | max_det                                                                                                                                                                            |
+
+To train from scratch with random weights instead of fine-tuning, set `pretrained: false`. The selected model then supplies only the architecture.
 
 Parameters are task-aware (e.g., `copy_paste` only shows for segment, semantic, and OBB tasks, `pose`/`kobj` only for pose tasks, `auto_augment`/`erasing` only for classify). The editor omits `device`, `cache`, `workers`, `iou`, `dropout`, `val`, and `time`, and ignores them in pasted or dropped configurations; set them in your own `yolo train` command when training locally. A **Modified** badge appears when values differ from defaults, and you can reset all to defaults with the reset button. Only non-default advanced values are sent to the training job (the basic epochs, batch, and image size parameters are always included), so the resulting command stays readable.
 

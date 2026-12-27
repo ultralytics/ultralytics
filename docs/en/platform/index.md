@@ -467,7 +467,7 @@ See [Annotation](data/annotation.md) for the complete guide.
 
 ### What export formats are supported?
 
-The Platform supports all 26 deployment formats in Ultralytics Export mode. PyTorch is the source format; each row with a `format` argument is an export target.
+The Platform supports 26 of the deployment formats in Ultralytics Export mode, all except PyTorch ExportedProgram (`pt2`). PyTorch is the source format; every row except PyTorch and `pt2` is an export target.
 
 {% include "macros/export-table.md" %}
 

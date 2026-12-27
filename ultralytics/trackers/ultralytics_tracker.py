@@ -748,8 +748,11 @@ class UltralyticsTracker:
             d["evidence"][k] = np.exp((max(0.0, dt - 0.16) - gap) / 0.5) * d["evidence"][k] + evidence[obs] * reliable
             # Take the class of the most confident detection, or the current one after 2 s detected as another class.
             # Time without any detection does not count toward the 2 s.
-            d["trusted"][k] += (gap - dt) * (label[obs] != d["label"][k])
+            changed = label[obs] != d["label"][k]
+            d["trusted"][k] += (gap - dt) * changed
             stale = self.time - d["trusted"][k] > 2
+            if classes is not None and changed.any():  # A persisted label may be outside the current class filter.
+                stale |= ~np.isin(d["label"][k], classes)
             d["label"][k] = np.where(stale | (conf[obs] > d["peak"][k]), label[obs], d["label"][k])
             d["trusted"][k[reliable & (label[obs] == d["label"][k])]] = self.time
             self._update_matches(obs, k, reliable, geometry, conf, visibility, dt, pred, features, quadrants, color)

@@ -634,9 +634,10 @@ class v8SegmentationLoss(v8DetectionLoss):
                 n += counts[j]
                 j += 1
             if n:
-                # Only the prototype product is per image: (1, n_i, 32) @ (1, 32, h*w) -> (1, n_i, h*w)
-                pred_mask = [torch.bmm(c[None], p[None]) for c, p in zip(coefs[i:j], protos[i:j])]
-                pred_mask = (torch.cat(pred_mask, 1) if j - i > 1 else pred_mask[0]).view(n, mask_h, mask_w)
+                # Only the prototype product is per image: (n_i, 32) @ (32, h*w) -> (n_i, h*w), 2D as torch.bmm gradients
+                # are wrong on M1/M2 MPS above 32766 mask pixels https://github.com/pytorch/pytorch/issues/195163
+                pred_mask = [c @ p for c, p in zip(coefs[i:j], protos[i:j])]
+                pred_mask = (torch.cat(pred_mask) if j - i > 1 else pred_mask[0]).view(n, mask_h, mask_w)
                 if self.overlap:
                     gt_mask = [m == g for m, g in zip(masks[i:j], ids[i:j])]
                     gt_mask = (torch.cat(gt_mask) if j - i > 1 else gt_mask[0]).float()

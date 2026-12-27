@@ -10,7 +10,7 @@ keywords: Ultralytics Platform, explore, public datasets, public models, pretrai
 
 The [Ultralytics Platform](https://platform.ultralytics.com) Explore page lists public content from the community. Find [datasets](data/datasets.md) to train on, trained [models](train/models.md) by what they detect, and [projects](train/projects.md) for inspiration and learning. The Explore page is accessible to everyone — even without signing in.
 
-![Ultralytics Platform Explore Datasets Tab Cards View](https://cdn.ul.run/i/aa41f16b33033de1894721eacbbdadd5.avif)<!-- screenshot -->
+![Ultralytics Platform Explore Datasets Tab Cards View](https://cdn.ul.run/i/platform-explore-datasets-tab-cards-view.avif)
 
 ```mermaid
 flowchart TD
@@ -55,7 +55,7 @@ The Explore page uses a tabbed interface with `Datasets`, `Images`, `Projects`, 
 Each tab has its own search bar. Results update as you type and the query is kept in the URL as `?q=`, so a search is
 easy to bookmark or share.
 
-![Ultralytics Platform Explore Datasets Tab With Search](https://cdn.ul.run/i/b79de29248713ab8ab899a8bfe98952c.avif)<!-- screenshot -->
+![Ultralytics Platform Explore Datasets Tab With Search](https://cdn.ul.run/i/platform-explore-datasets-tab-with-search.avif)
 
 | Tab          | Matched Fields                                                                                           |
 | ------------ | -------------------------------------------------------------------------------------------------------- |
@@ -84,10 +84,10 @@ Projects tab.
 
 ### Find Models by What They Detect
 
-On the Models tab, describe what you need to detect, such as `hard hat` or `aerial drones`, to find public trained
+On the Models tab, describe what you need to detect, such as `safety vest` or `aerial drones`, to find public trained
 models even when no model or project name contains your words.
 
-![Ultralytics Platform Explore Models Tab Search Results](https://cdn.ul.run/i/f148f38b26d70c38e32a94288661468b.avif)<!-- screenshot -->
+![Ultralytics Platform Explore Models Tab Search Results](https://cdn.ul.run/i/platform-explore-models-tab-search-results.avif)
 
 Results are ranked in three tiers:
 
@@ -155,7 +155,7 @@ and keeps the filters in the dropdown.
 
 Each item displays:
 
-![Ultralytics Platform Explore Projects Tab With Project Cards](https://cdn.ul.run/i/800937ab5fd6ef8d07f5e33a9ace6a73.avif)<!-- screenshot -->
+![Ultralytics Platform Explore Projects Tab With Project Cards](https://cdn.ul.run/i/platform-explore-projects-tab-with-project-cards.avif)
 
 === "Project Cards"
 
@@ -225,7 +225,7 @@ Use a public dataset for your training:
 4. Click **Clone Dataset** to confirm
 5. Open the copy and [train on it](data/datasets.md#train-on-dataset)
 
-![Ultralytics Platform Explore Clone Dataset](https://cdn.ul.run/i/03405ce4487d418bf0cebec54b15f2f6.avif)<!-- screenshot -->
+![Ultralytics Platform Explore Clone Dataset](https://cdn.ul.run/i/platform-explore-clone-dataset.avif)
 
 !!! note "Cloned Dataset Properties"
 
@@ -267,7 +267,7 @@ Clone a public model to one of your projects:
 4. Optionally, rename the model
 5. Review the source model summary, then click `Clone Model` to confirm
 
-![Ultralytics Platform Explore Clone Model Dialog](https://cdn.ul.run/i/34d7c9b867f7845dea9c630f1fefd82f.avif)<!-- screenshot -->
+![Ultralytics Platform Explore Clone Model Dialog](https://cdn.ul.run/i/platform-explore-clone-model-dialog.avif)
 
 !!! note "Clone vs Download"
 
@@ -281,7 +281,7 @@ Copy a public project to your workspace:
 2. Click `Clone Project`
 3. Review the destination, name, visibility, and license, then click `Clone Project`
 
-![Ultralytics Platform Explore Clone Project](https://cdn.ul.run/i/984a79e9693705e0b8cf0b41aeb4d1a2.avif)<!-- screenshot -->
+![Ultralytics Platform Explore Clone Project](https://cdn.ul.run/i/platform-explore-clone-project.avif)
 
 The cloned project includes completed models that have model files. Deployments and exports are not copied. The models count toward your workspace's [model limit](train/projects.md#how-many-models-can-a-project-contain). Its default visibility follows the same workspace rules as dataset cloning.
 
@@ -305,7 +305,7 @@ Official datasets include benchmark datasets like [coco8](https://platform.ultra
 
 Click on a creator's username to view their public profile at `platform.ultralytics.com/{username}`. Public profiles show:
 
-![Ultralytics Platform User Profile Public Content](https://cdn.ul.run/i/686011a1be59d86ec9ab1ac10305ea84.avif)<!-- screenshot -->
+![Ultralytics Platform User Profile Public Content](https://cdn.ul.run/i/platform-user-profile-public-content.avif)
 
 | Section       | Content                                           |
 | ------------- | ------------------------------------------------- |

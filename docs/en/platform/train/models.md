@@ -10,7 +10,7 @@ keywords: Ultralytics Platform, models, model management, export, ONNX, TensorRT
 
 [Ultralytics Platform](https://platform.ultralytics.com) provides model management for training, analyzing, and deploying YOLO models. Upload pretrained models or train new ones directly on the platform.
 
-![Ultralytics Platform Model Page Overview Tab](https://cdn.ul.run/i/24e2c4e9a3262000b0eda96918d83d9c.avif)<!-- screenshot -->
+![Ultralytics Platform Model Page Overview Tab](https://cdn.ul.run/i/platform-model-page-overview-tab.avif)
 
 ## Upload Model
 
@@ -24,7 +24,7 @@ Multiple files can be uploaded simultaneously (up to 3 concurrent).
 
 To import existing W&B checkpoints without downloading them manually, use the [Weights & Biases integration](../integrations/weights-biases.md). Imported models use the same upload flow and model pages.
 
-![Ultralytics Platform Model Drag Drop Upload](https://cdn.ul.run/i/abdfc6f752765b2bc24b19f055ab39a9.avif)<!-- screenshot -->
+![Ultralytics Platform Model Drag Drop Upload](https://cdn.ul.run/i/platform-model-drag-drop-upload.avif)
 
 Supported model formats:
 
@@ -102,7 +102,7 @@ While a run is active the card shows live progress — epoch counter, progress b
 
 Below it, **Training Configuration** lists every hyperparameter used and **Performance Metrics** lists the final evaluation results. Both tables are searchable and have an **Export data** menu (Copy JSON, Download CSV, Download JSON).
 
-![Ultralytics Platform Model Overview Metrics And Args](https://cdn.ul.run/i/b985d31f788ea397bf3e1fabead00c37.avif)<!-- screenshot -->
+![Ultralytics Platform Model Overview Metrics And Args](https://cdn.ul.run/i/platform-model-overview-metrics-and-args.avif)
 
 ### Train Tab
 
@@ -122,7 +122,7 @@ Each group collapses, its menu hides or shows individual charts (and, for losses
 
 Above the charts, a **Visuals** group shows the run's first three training batches as images with their labels and [augmentations](../../guides/yolo-data-augmentation.md#preview-augmentations-on-your-own-images) applied, when the run uploaded them. They are AVIF copies of the `train_batch0.jpg` to `train_batch2.jpg` files a local run saves. Click one to open it full size and check that boxes line up with objects and that augmented images still look like your deployment scene.
 
-![Ultralytics Platform Model Train Metrics Subtab](https://cdn.ul.run/i/eb0c46fab0c62361eb3c3e25eb5a2829.avif)<!-- screenshot -->
+![Ultralytics Platform Model Train Metrics Subtab](https://cdn.ul.run/i/platform-training-progress-with-charts.avif)
 
 #### Console Subtab
 
@@ -133,7 +133,7 @@ Live console output from the training process:
 - Fatal-error detection that ends the run and surfaces the message in a banner
 - ANSI color support, an optional timestamp column, and one-click copy as plain text
 
-![Ultralytics Platform Model Train Console Subtab](https://cdn.ul.run/i/5ac5e8dccc91202cdfde11f106f2ee19.avif)<!-- screenshot -->
+![Ultralytics Platform Model Train Console Subtab](https://cdn.ul.run/i/platform-model-train-console-subtab.avif)
 
 #### System Subtab
 
@@ -149,7 +149,7 @@ A host card summarizing the training instance (hostname, CPU, GPU, RAM and disk 
 
 GPU, network, and disk charts appear only when the run reported those counters.
 
-![Ultralytics Platform Model Train System Subtab](https://cdn.ul.run/i/829264dda9e58523f9d02e99e57d7c9b.avif)<!-- screenshot -->
+![Ultralytics Platform Model Train System Subtab](https://cdn.ul.run/i/platform-model-train-system-subtab.avif)
 
 ### Predict Tab
 
@@ -185,13 +185,13 @@ For models with more than 30 classes, the default view shows up to 30 classes wi
 
 Open **Fullscreen** to fit more class names and values. The **More options** menu shows the data as a table and downloads the chart as a PNG image, or its values as CSV or JSON.
 
-![Ultralytics Platform Model Confusion Matrix](https://cdn.ul.run/i/578132787afd9108482b18aed26cbbd2.avif)<!-- screenshot -->
+![Ultralytics Platform Model Confusion Matrix](https://cdn.ul.run/i/platform-model-confusion-matrix.avif)
 
 ### PR/F1 Curves
 
 When the training run provides them, the **Validation** view also displays performance curves at different confidence thresholds. Available validation plots depend on the artifacts produced by the run. Hover over a curve and open its **More options** menu to download it as a PNG image, or its values as CSV or JSON.
 
-![Ultralytics Platform Model Pr F1 Curves](https://cdn.ul.run/i/539dc0773fa062f9e3d8094e5c885e27.avif)<!-- screenshot -->
+![Ultralytics Platform Model Pr F1 Curves](https://cdn.ul.run/i/platform-model-pr-f1-curves.avif)
 
 | Curve                    | Description                              |
 | ------------------------ | ---------------------------------------- |
@@ -245,7 +245,7 @@ While the model's source dataset exists, each export carries the dataset's curre
 
 Connect [Slack alerts](../integrations/slack.md) to receive a message when an export is ready or fails.
 
-![Ultralytics Platform Model Export Tab Format List](https://cdn.ul.run/i/645bc9efd7aaf3fc223ae9d9942a2e38.avif)<!-- screenshot -->
+![Ultralytics Platform Model Export Tab Format List](https://cdn.ul.run/i/platform-model-export-tab-format-list.avif)
 
 ### Supported Formats
 
@@ -340,9 +340,9 @@ Run CoreML, Core AI, and LiteRT exports on your phone in the free Ultralytics YO
 4. In the Ultralytics YOLO app, tap the QR button in the bottom bar and point the camera at the code.
 5. Confirm the model name, task, and download size. The app installs the model in the **Custom** section of its model picker, and it works offline.
 
-![Ultralytics Platform CoreML Export Dialog iPhone App Box](https://cdn.ul.run/i/95937ef054e9870cdf715f0a015019d1.avif)<!-- screenshot -->
+![Ultralytics Platform CoreML Export Dialog iPhone App Box](https://cdn.ul.run/i/platform-coreml-export-dialog-iphone-app-box.avif)
 
-![Ultralytics Platform Open on iPhone QR Code Dialog](https://cdn.ul.run/i/1041b78be50f4e6cd78effc71e4b6ffe.avif)<!-- screenshot -->
+![Ultralytics Platform Open on iPhone QR Code Dialog](https://cdn.ul.run/i/platform-open-on-iphone-qr-code-dialog.avif)
 
 QR codes expire after 24 hours; click **Refresh code** to create a new one. Anyone with the code can download the export until it expires. Without the app, scanning the code with the phone's camera opens a page with App Store and Google Play links.
 
@@ -381,7 +381,7 @@ Move models you can edit into another project of the same workspace without copy
 2. Right-click and choose **Cut** (`Cmd/Ctrl+X`)
 3. Open the destination project, right-click the model list, and choose **Paste** (`Cmd/Ctrl+V`), or drag the selected models onto the destination project in the sidebar
 
-![Ultralytics Platform Project Models Cut Context Menu](https://cdn.ul.run/i/ed57e07a107814e144aab5b3e999f7c4.avif)<!-- screenshot -->
+![Ultralytics Platform Project Models Cut Context Menu](https://cdn.ul.run/i/platform-project-models-cut-context-menu.avif)
 
 Moved models keep their weights, metrics, exports, and deployments and take the destination project's URL. A model whose URL name is already used in the destination is renamed on arrival, models that are still training cannot be moved, and `Esc` cancels a pending cut. To copy a model you do not own into one of your projects, use **Clone Model**.
 

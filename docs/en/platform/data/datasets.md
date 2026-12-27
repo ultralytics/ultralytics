@@ -269,7 +269,7 @@ To create a dataset:
 5. Select the task type (see [supported tasks](index.md#supported-tasks)), an optional license (see [available licenses](#available-licenses)), and visibility (public or private). A new public dataset starts with **CC BY 4.0** selected; pick another license or **None** to change it
 6. Click `Create & Upload` for local files, `Create & Import` for a URL or connected source, or `Create Dataset` to start empty
 
-![Ultralytics Platform Datasets Upload Dialog Task Selector](https://cdn.ul.run/i/829a866ee0425dca19d878a8e0cb9156.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Upload Dialog Task Selector](https://cdn.ul.run/i/platform-datasets-upload-dialog-task-selector.avif)
 
 To add files to an existing dataset, open its dataset page and either drag the files onto the gallery or click the upload icon in the page header. The upload icon opens your browser's native file picker directly because the dataset task is already defined.
 
@@ -319,7 +319,7 @@ File uploads and URL imports skip conflicts without prompting: an image is not a
 
     TIFF originals are stored byte-for-byte, except floating-point TIFFs, grayscale or multi-band, in datasets of up to 3 channels, which training cannot read: they keep at most their first three bands, are scaled to 8-bit, and are re-encoded. AVIF and WebP originals are stored byte-for-byte when no resize or color change is needed. Everything else is re-encoded — WebP sources stay WebP, and all other sources (JPEG, PNG, BMP, HEIC, JP2, DNG, MPO, converted TIFF, and resized or color-changed AVIF) become JPEG at quality 92. Your original filename and source extension are retained as metadata.
 
-![Ultralytics Platform Datasets Upload Progress Bar](https://cdn.ul.run/i/17de3eb93ee619a53dbaad3c3a73f6f4.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Upload Progress Bar](https://cdn.ul.run/i/platform-datasets-upload-progress-bar.avif)
 
 ??? tip "Validate Before Upload"
 
@@ -347,7 +347,7 @@ Open the [Clustering](#clustering) panel from the gallery toolbar to explore you
 | **Compact** | Smaller thumbnails for quick scanning                                             |
 | **Table**   | List with thumbnail, filename, dimensions, size, split, classes, and label counts |
 
-![Ultralytics Platform Datasets Gallery Grid View With Annotations](https://cdn.ul.run/i/a212f8f75fd943ab9cbfccfdfee0b33d.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Gallery Grid View With Annotations](https://cdn.ul.run/i/platform-datasets-gallery-grid-view-with-annotations.avif)
 
 ### Sorting and Filtering
 
@@ -416,7 +416,7 @@ Click any image to open the fullscreen viewer with:
 - **Pixel view**: Toggle pixelated rendering for close inspection
 - **Depth curtain**: On depth datasets, a draggable divider wipes between the RGB image and its colorized depth map
 
-![Ultralytics Platform Datasets Fullscreen Viewer With Metadata Panel](https://cdn.ul.run/i/6968dd5bef1881e578411ff5e16180e6.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Fullscreen Viewer With Metadata Panel](https://cdn.ul.run/i/platform-datasets-fullscreen-viewer-with-metadata-panel.avif)
 
 ### Filter by Split
 
@@ -432,7 +432,7 @@ Filter images by their dataset split:
 
 The `Clustering` panel projects your dataset into an interactive 2D scatter plot where visually similar images sit close together. Use it to surface clusters, spot duplicates and outliers, and inspect how splits or classes are distributed across your data — without leaving the gallery. Open it from the scatter-chart icon in the gallery toolbar on any dataset page. The panel is desktop-only, and viewers without edit access see the icon once the dataset has been analyzed. To make a similar map of a local dataset in Python, see [t-SNE Visualization of Image Embeddings](../../guides/tsne-embedding-visualization.md).
 
-![Ultralytics Platform Datasets Clustering Empty State](https://cdn.ul.run/i/9fa778552a0c0c3e6b4b7047841f658e.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Clustering Empty State](https://cdn.ul.run/i/platform-datasets-clustering-empty-state.avif)
 
 ### Running Analysis
 
@@ -452,7 +452,7 @@ Analysis runs in the background in two stages, `Computing embeddings` and `Clust
 
 Once analysis completes, the panel shows a 2D scatter of all analyzed images with a legend and a point counter. Gallery filters (split, class, labeled/unlabeled) dim out-of-filter points so you can focus on the subset you care about — the counter then reads `visible / total points`.
 
-![Ultralytics Platform Datasets Clustering Scatter Plot](https://cdn.ul.run/i/753f9d5bb96bd4eb0e5a4a05895aed61.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Clustering Scatter Plot](https://cdn.ul.run/i/platform-datasets-clustering-scatter-plot.avif)
 
 #### Color By
 
@@ -468,7 +468,7 @@ Change how data points are shaded with the `Color by` dropdown in the panel tool
 | **Size**        | File size                                                                                                                                                 |
 | **Annotations** | Number of annotations per image                                                                                                                           |
 
-![Ultralytics Platform Datasets Clustering Color Modes](https://cdn.ul.run/i/2b569b2849ebbcabf3aa9cb27c890cbd.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Clustering Color Modes](https://cdn.ul.run/i/platform-datasets-clustering-color-modes.avif)
 
 #### Lasso and Click Selection
 
@@ -509,7 +509,7 @@ The same embeddings power similarity search across public datasets and your own 
 
 All three start on, and one license group always stays on. The license groups apply to your own and team datasets too, and the info icon beside each lists its licenses. Turn on **Show licenses** above the results to badge each image with its license. Click an image to preview it full size and see its source dataset, license, and similarity score. Select images with their checkboxes (or select all), then click **Add N to dataset**: they are added to the `train` split as unlabeled images, counted against your storage, and ready for [annotation](annotation.md).
 
-![Ultralytics Platform Datasets Find Similar Images Dialog](https://cdn.ul.run/i/b278f503014f8cecace1174d0ad28fcd.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Find Similar Images Dialog](https://cdn.ul.run/i/platform-datasets-find-similar-images-dialog.avif)
 
 An image without an embedding — in a dataset not yet analyzed, or added since the last analysis — is embedded when you open the dialog, so you do not need to run a [Clustering](#clustering) analysis first. On cloud storage datasets it needs [AI features](../integrations/index.md#ai-features) on and opens for browsing only, because images cannot be added to a connected dataset; it is unavailable on On Premise datasets. A model's [per-image validation diagnostics](../train/models.md#per-image-diagnostics) run the same search, with the same switches, from its worst-performing images.
 
@@ -535,7 +535,7 @@ On phone-sized screens this tab is view-only, but [Ask AI](../train/autotrain.md
 - **Merge classes**: Select two or more rows and click `Merge into one`
 - **Delete classes**: Select one or more rows and click `Delete`
 
-![Ultralytics Platform Datasets Classes Tab Histogram And Table](https://cdn.ul.run/i/446eadf4e1a469301338b72fae5c70fc.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Classes Tab Histogram And Table](https://cdn.ul.run/i/platform-datasets-classes-tab-histogram-and-table.avif)
 
 !!! note "Log Scale for Imbalanced Datasets"
 
@@ -589,7 +589,7 @@ Charts appear in this order, and each one is omitted when the dataset has no dat
 | **Objects per Image**       | Histogram of annotation count per image                                          |
 | **Points per Instance**     | Polygon vertex or keypoint count per annotation (segment/pose)                   |
 
-![Ultralytics Platform Datasets Charts Tab Statistics Grid](https://cdn.ul.run/i/064f4d079024c8a60b57bbfee8d3fcb0.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Charts Tab Statistics Grid](https://cdn.ul.run/i/platform-datasets-charts-tab-statistics-grid.avif)
 
 !!! tip "Statistics Caching"
 
@@ -613,7 +613,7 @@ View all models trained on this dataset in a searchable table:
 | Metrics | Two headline metrics for each task in the table, such as mAP<sub>50</sub> and mAP<sub>50-95</sub> for detection or Top-1 and Top-5 Accuracy |
 | Created | Creation date                                                                                                                               |
 
-![Ultralytics Platform Datasets Models Tab Trained Models Table](https://cdn.ul.run/i/a21f8c53f40c454a89877a9a861a4c40.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Models Tab Trained Models Table](https://cdn.ul.run/i/platform-datasets-models-tab-trained-models-table.avif)
 
 ### Comments Tab
 
@@ -629,7 +629,7 @@ Images that failed processing are listed here with:
 - **Error table**: Filename, user-friendly error description, fix hints, and preview thumbnail
 - Common errors include corrupted files and unsupported formats
 
-![Ultralytics Platform Datasets Errors Tab Processing Failures](https://cdn.ul.run/i/7d3959d9f884e2d14d53ee75e884a74e.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Errors Tab Processing Failures](https://cdn.ul.run/i/platform-datasets-errors-tab-processing-failures.avif)
 
 ??? info "Common Processing Errors"
 
@@ -705,7 +705,7 @@ To export:
 2. Download the current NDJSON snapshot directly
 3. Use the **Versions** tab when you want an immutable numbered snapshot you can re-download later
 
-![Ultralytics Platform Datasets Export Ndjson Download](https://cdn.ul.run/i/38ad903553d254b5d6a3444e009c796a.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Export Ndjson Download](https://cdn.ul.run/i/platform-datasets-export-ndjson-download.avif)
 
 The NDJSON format stores one JSON object per line. The first line contains dataset metadata, followed by one line per image:
 
@@ -798,7 +798,7 @@ Right-click an image in **Grid** or **Compact** view, or a single selected row i
 | **Download**                | Download the full-size image file, turned as displayed if you rotated it                                             |
 | **Delete**                  | Permanently delete the image after you confirm; images don't go to [Trash](../account/trash.md)                      |
 
-![Ultralytics Platform Datasets Image Card Context Menu](https://cdn.ul.run/i/cfd31e07fad45487f91d1ba876f5fca3.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Image Card Context Menu](https://cdn.ul.run/i/platform-datasets-image-card-context-menu.avif)
 
 !!! tip "Single vs Bulk"
 
@@ -828,7 +828,7 @@ Redistribute images across train, validation, and test splits using custom ratio
 3. Review the live image count preview to confirm the distribution
 4. Click **Apply** to randomly reassign images according to your percentages
 
-![Ultralytics Platform Datasets Split Redistribution Dialog](https://cdn.ul.run/i/b2946e53712efd8c4a02e3967e76cb60.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Split Redistribution Dialog](https://cdn.ul.run/i/platform-datasets-split-redistribution-dialog.avif)
 
 The dialog provides three ways to set your target split ratios:
 
@@ -898,7 +898,7 @@ Create new [synthetic training images](https://www.ultralytics.com/glossary/synt
 | **Image Size**       | Target longest edge from `256` to `2048` px in steps of `64` (default `1024`)                                      |
 | **Instructions**     | Optional description of what to vary or keep, such as lighting, viewpoint, background, or objects                  |
 
-![Ultralytics Platform Datasets Generate Similar Images Dialog](https://cdn.ul.run/i/18e20e79a9c9a69e538f85e719b122be.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Generate Similar Images Dialog](https://cdn.ul.run/i/platform-datasets-generate-similar-images-dialog.avif)
 
 **Ultralytics Image 9B** and **Krea 2 Turbo** are also listed, but you can select them only after you turn on [Early access](../account/settings.md#early-access). Krea 2 Turbo is the slowest option. Source proportions are preserved where supported. Very narrow images may need a larger longest edge, and output dimensions are rounded and limited to the generator's supported sizes.
 
@@ -906,13 +906,13 @@ Click **Generate**, or press ⌘/Ctrl+Enter in **Instructions**. Images appear a
 
 #### Paid Image Generation Models
 
-![Ultralytics Platform Datasets Generate Similar Images Model Picker](https://cdn.ul.run/i/6862b3bdf706aeb9ed1a03099e1f5bbe.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Generate Similar Images Model Picker](https://cdn.ul.run/i/platform-datasets-generate-similar-images-model-picker.avif)
 
 The model picker also lists paid models from each provider. OpenAI models generate at low quality.
 
 <platform-image-models></platform-image-models>
 
-A paid model generates with the provider key saved in the dataset workspace's [**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation), and the provider bills that key for each image, as with [paid annotation models](annotation.md#class-prompted-smart-annotation). Without a saved key, the batch fails before any image is generated, with an **Add API key** link; if the provider rejects the key, the error links to **Check API key**. In a team workspace, ask the workspace owner to add the key. Each batch lists its model, size, and cost: **Free** for a hosted model; for a paid model, what the provider charged, otherwise **Billed by** and the provider name. Above the results, **Total** shows the running cost of the paid batches as images arrive.
+A paid model generates with the provider key saved in the dataset workspace's [**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation), and the provider bills that key for each image, as with [paid annotation models](annotation.md#class-prompted-smart-annotation). If the workspace has no key for that provider, selecting the model asks the workspace owner to enter one and click **Save Key**; other members can ask the owner to add it. If the provider rejects the key, the error links to **Check API key**. Each batch lists its model, size, and cost: **Free** for a hosted model; for a paid model, what the provider charged, otherwise **Billed by** and the provider name. Above the results, **Total** shows the running cost of the paid batches as images arrive.
 
 ### Blur Faces
 
@@ -923,7 +923,7 @@ In a dataset you can edit, blur the faces in its images, for example to protect 
 
 The dialog first previews the detected faces on up to six images (or on the one image) without changing them. Adjust **Confidence** (default `0.25`) and **Box scale** (`0.5`–`1.5`, default `1`, which scales each face box around its center) to re-run the preview, then click **Apply** to replace the original pixels of every image in which faces are found. Images without detected faces are left unchanged, labels and splits are kept, and some faces may be missed, so review the result. Blurring does not automatically create a [version snapshot](#versions-tab). Blurring a whole dataset costs $1.00 per 1,000 processed images, with a minimum of $0.01 per run (billed as **Auto-Annotation**), and the dialog shows the estimate before you apply; previews and single-image blurring are free.
 
-![Ultralytics Platform Datasets Blur Faces Dialog Preview](https://cdn.ul.run/i/8b7fe3d3fc18df1dc127c8388d3092d4.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Blur Faces Dialog Preview](https://cdn.ul.run/i/platform-datasets-blur-faces-dialog-preview.avif)
 
 To blur faces in images as they are uploaded, turn on **Blur faces** when you create a dataset from **Upload** or **URL**, or **Blur future uploads** in the whole-dataset **Blur faces** dialog. The **Blur future uploads** switch saves immediately, even if you close the dialog without clicking **Apply**. Images uploaded to the dataset afterward are blurred during processing, at no charge; changing this setting does not blur images already in the dataset.
 

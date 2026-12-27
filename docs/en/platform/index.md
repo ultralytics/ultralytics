@@ -30,7 +30,7 @@ Follow the [Platform quickstart](quickstart.md) for your first project, or open 
 
 </div>
 
-![Ultralytics Platform Dataset Screenshot](https://cdn.ul.run/i/e1ee0ccc1b65ad62c48fb3f871880a34.avif)<!-- screenshot -->
+![Ultralytics Platform Dataset Screenshot](https://cdn.ul.run/i/platform-dataset-screenshot.avif)
 
 ## What is Ultralytics Platform?
 
@@ -130,7 +130,7 @@ flowchart TD
 - **Project Organization**: Group related models, compare experiments, track activity
 - **26 Export Formats**: ONNX, TensorRT, CoreML, LiteRT, Hailo, Ascend, and more (see [supported formats](train/models.md#supported-formats))
 
-![Ultralytics Platform Project Page Sidebar And Charts](https://cdn.ul.run/i/c766bbdfc9653da2d74a4fb1a6639cfc.avif)<!-- screenshot -->
+![Ultralytics Platform Project Page Sidebar And Charts](https://cdn.ul.run/i/platform-project-page-sidebar-and-charts.avif)
 
 You can train models either through the web UI (cloud training) or from your own machine (remote training):
 

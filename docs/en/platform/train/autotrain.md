@@ -13,7 +13,7 @@ Sign in to [Ultralytics Platform](https://platform.ultralytics.com), open your d
 
 Ask AI acts with your signed-in account, so Platform actions need no API key. Include the project or dataset link when working with a team workspace.
 
-![Ultralytics Platform PPE detection dataset with Ask AI reviewing classes, annotations, and training readiness](https://cdn.ul.run/i/94b13a80c2fb15e32ca6044d0ebe1d37.avif)
+![Ultralytics Platform Construction PPE dataset with Ask AI reviewing classes, annotations, and training readiness](https://cdn.ul.run/i/platform-ask-ai-dataset-review.avif)
 
 ## Prompts to Try
 
@@ -33,7 +33,7 @@ Open the relevant dataset or project and ask:
 | Review classification | Which model has the best classification accuracy? Which breeds remain confusing, and what should we try next?                      |
 | Export a model        | Export this model to ONNX and give me the download link when it's ready.                                                           |
 
-![Ultralytics Platform logistics project with Ask AI comparing completed detection models and explaining validation differences](https://cdn.ul.run/i/33d99ff9fa815aa7ac82af74cdef637f.avif)
+![Ultralytics Platform Construction PPE project with Ask AI comparing completed detection models in a table and recommending one](https://cdn.ul.run/i/platform-ask-ai-model-comparison.avif)
 
 ## Connect an Assistant with MCP
 

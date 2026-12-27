@@ -160,7 +160,7 @@ Each tool is marked for the app as read-only or not, and tools that change, repl
 
 The consent screen lists the permissions the app asks for, up to four. **View** is required; uncheck any other to withhold it. A connected app only sees the tools its permissions allow.
 
-![Ultralytics Platform MCP Consent Screen Permissions](https://cdn.ul.run/i/7b20204139342433d986ad74167509a4.avif)<!-- screenshot -->
+![Ultralytics Platform MCP Consent Screen Permissions](https://cdn.ul.run/i/platform-mcp-consent-screen-permissions.avif)
 
 | Permission           | Allows                                                                                                                                                                                                                                                            |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -177,7 +177,7 @@ The app acts as your account with those permissions: it reaches your own workspa
 
 To change an app's permissions, disconnect it and connect again. [Settings > Integrations > AI assistants](https://platform.ultralytics.com/settings?tab=integrations&integration=ai-assistants) lists each connected app with the permissions it holds. Click **Disconnect** there and the app's next call is refused.
 
-![Ultralytics Platform Settings Integrations AI Assistants Connected Apps](https://cdn.ul.run/i/bc81d6c6b6240f08b5d0cc871c0354b9.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Integrations AI Assistants Connected Apps](https://cdn.ul.run/i/platform-settings-integrations-ai-assistants-connected-apps.avif)
 
 ## Privacy
 

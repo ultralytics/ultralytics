@@ -9,7 +9,7 @@ keywords: Ultralytics Platform, deployment, endpoints, YOLO, production, scaling
 
 [Ultralytics Platform](https://platform.ultralytics.com) deploys YOLO models to [dedicated endpoints](https://www.ultralytics.com/blog/dedicated-inference-endpoints-vs-shared-inference-for-deployment) in 42 global regions. Each endpoint is a single-tenant service with a unique endpoint URL and independent monitoring. The default resource size scales to zero when idle; custom sizes keep a warm instance and are billed for uptime.
 
-![Ultralytics Platform Model Deploy Tab With Region Map And Table](https://cdn.ul.run/i/10b367836b087d68241e529da20a1257.avif)<!-- screenshot -->
+![Ultralytics Platform Model Deploy Tab With Region Map And Table](https://cdn.ul.run/i/platform-deploy-tab-region-map-with-latency.avif)
 
 ## Create Endpoint
 
@@ -35,7 +35,7 @@ Create a deployment from the **Deployments** tab on your profile or from the sid
 4. Choose CPU and memory, review the pricing, and edit the suggested deployment name if needed
 5. Click **Create Deployment**
 
-![Ultralytics Platform New Deployment Dialog With Model Selector And Region Map](https://cdn.ul.run/i/23e5ff097f801f0312437d3be3c6499e.avif)<!-- screenshot -->
+![Ultralytics Platform New Deployment Dialog With Model Selector And Region Map](https://cdn.ul.run/i/platform-new-deployment-dialog.avif)
 
 ### Deployment Lifecycle
 
@@ -65,7 +65,7 @@ Choose from 42 regions worldwide. The interactive region map and table show:
 - **Deploying regions**: Animated pulse indicator on the pin and the table row
 - **Bidirectional highlighting**: Hover on the map highlights the table row, and vice versa
 
-![Ultralytics Platform Deploy Tab Region Latency Table Sorted By Latency](https://cdn.ul.run/i/d7ec7f213efe99c8ea46653de6d3619b.avif)<!-- screenshot -->
+![Ultralytics Platform Deploy Tab Region Latency Table Sorted By Latency](https://cdn.ul.run/i/platform-deploy-tab-region-latency-table-sorted-by-latency.avif)
 
 The region table on the model `Deploy` tab includes:
 
@@ -164,11 +164,9 @@ The `New Deployment` dialog lets you select a model, region, resources, and depl
 | **CPU and Memory**  | Select the resource size and review its displayed pricing         |
 | **Deployment Name** | Auto-generated once model and region are set, and editable        |
 
-![Ultralytics Platform New Deployment Dialog Fixed Resource Defaults](https://cdn.ul.run/i/d54c42dd60d8d6b725a3b4368a489c44.avif)<!-- screenshot -->
-
 Dedicated hosted endpoints run on CPU only (GPU inference is not selectable on hosted endpoints). Choose the CPU and memory size in the resources controls and review the displayed pricing before creating the deployment. CPU options are 1, 2, 4, 6, or 8 vCPU and memory options are 2 to 32 GiB; larger memory sizes need more vCPU (for example, 16 GiB requires at least 4 vCPU), and the dialog explains any invalid combination. The default size (1 vCPU, 2 GiB) is free and scales to zero when idle. Custom sizes keep one warm instance and are charged at the displayed regional hourly rate from readiness until you stop the endpoint, including idle time. Creating, starting, or resizing to a custom size requires available credits, and custom-size endpoints are stopped automatically when the workspace runs out of credits. [Agents](../agents.md#choose-where-to-run) reuses this dialog when you select **New deployment…**.
 
-![Ultralytics Platform New Deployment Dialog Custom CPU Memory Pricing](https://cdn.ul.run/i/94fc9e76f51eb307d2ba62037131919b.avif)<!-- screenshot -->
+![Ultralytics Platform New Deployment Dialog Custom CPU Memory Pricing](https://cdn.ul.run/i/platform-new-deployment-dialog-custom-cpu-memory-pricing.avif)
 
 !!! note "Auto-Generated Names"
 
@@ -190,7 +188,7 @@ The deployments list supports three view modes:
 | **Compact** | Grid of smaller cards with key metrics                        |
 | **Table**   | DataTable with sortable columns                               |
 
-![Ultralytics Platform Deploy Tab Active Deployments Cards View](https://cdn.ul.run/i/5b23370f41305cd58052cb00f1841c40.avif)<!-- screenshot -->
+![Ultralytics Platform Deploy Tab Active Deployments Cards View](https://cdn.ul.run/i/platform-deploy-tab-active-deployments-cards-view.avif)
 
 !!! note "Compact and Table Views"
 
@@ -221,7 +219,7 @@ edit custom metadata.
 3. Choose **CPU** and **Memory**, and review the displayed hourly cost.
 4. Click **Update Configuration**. The current configuration keeps serving until the new one is ready.
 
-![Ultralytics Platform Deployment Update CPU Memory Configuration](https://cdn.ul.run/i/ae535e3dae4adb3d69c5750272926a40.avif)<!-- screenshot -->
+![Ultralytics Platform Deployment Update CPU Memory Configuration](https://cdn.ul.run/i/platform-deployment-update-cpu-memory-configuration.avif)
 
 Custom resources use uptime billing and keep an instance warm, which can also keep an IP camera running at no extra charge (see [Background Camera](inference.md#background-camera)). Returning to default resources restores scale-to-zero behavior and removes the background camera.
 
@@ -272,7 +270,7 @@ Each endpoint has a unique URL, for example:
 https://predict-<deployment-id>-<hash>-<region>.a.run.app
 ```
 
-![Ultralytics Platform Deployment Card Endpoint Url With Copy Button](https://cdn.ul.run/i/53f8cdbd30769b524ba234a1c7efd1f4.avif)<!-- screenshot -->
+![Ultralytics Platform Deployment Card Endpoint Url With Copy Button](https://cdn.ul.run/i/platform-deployment-card-endpoint-url-with-copy-button.avif)
 
 Click the copy button to copy the URL. Click **API documentation** to open the endpoint's own API reference. The endpoint
 serves these paths:

@@ -281,7 +281,7 @@ class UltralyticsTracker:
                 iou[ri, rj] = np.maximum(iou[ri, rj], ca / np.maximum(1.0, area_t[ri] + c_sz[:, 0] * c_sz[:, 1] - ca))
                 dist[ri, rj] = np.minimum(dist[ri, rj], res[:, 0] ** 2 / vx[ri, rj] + res[:, 1] ** 2 / vy[ri, rj])
         # Another class must strongly overlap: a flickering label stays on the same box without merging distinct objects.
-        # Widen the motion gate in sparse or low-fps scenes for abrupt maneuvers and occlusions while keeping dense crowds tight.
+        # Widen motion gate in sparse or low-fps scenes for abrupt maneuvers and occlusions while keeping crowds tight.
         thresh = np.float32(56 - 31 * self.density)
         gate = (((dist < thresh) | (iou > 0.1)) & same_label) | (iou > 0.5)
         gi, gj = gate.nonzero()
@@ -538,13 +538,7 @@ class UltralyticsTracker:
         ratio = span / np.maximum(0.001, typical[label])
         dispersion = np.bincount(label, weights=weight * (ratio - 1.0) ** 2) / total
         clutter = (weak_mass + 0.3) / (len(conf) + 1.0)
-        cw = float(conf @ weight)
-        clut2 = min(1.0, weak_mass / min(50.0, 20.0 + 10.0 * cw)) ** 2
-        cluttered = clut2 * clut2
-        # Suppress crowd-rescue boosts when high-confidence foreground targets sit over a separate weak clutter tail.
-        keep = 1.0 - clut2 * (
-            max(0.0, min(1.0, (cw / mass - float(conf.mean()) - 0.33) / 0.08)) if len(conf) >= 6 else 0.0
-        )
+        cluttered = min(1.0, weak_mass / min(50.0, 20.0 + 10.0 * (conf @ weight))) ** 4
         # Compare each detection to its own class, including when classes were filtered for tracking.
         conf, label, size = conf[selection], label[selection], size[selection]
         area, ratio = area[selection], ratio[selection]
@@ -562,10 +556,10 @@ class UltralyticsTracker:
         scale = np.exp(-((dispersion[label] / 0.16) ** 2))
         shared = peers * relative * np.minimum(1.0, mass - strength)
         # Many weak boxes or similarly sized peers can signal an occluded crowd.
-        crowded = cluttered * np.maximum(scale**2, np.minimum(1.0, strength / 35.0)) * keep
+        crowded = cluttered * np.maximum(scale**2, np.minimum(1.0, strength / 35.0))
         pressure = np.maximum(shared * scale * (1.0 - slow), crowded) * aspect**2
         pressure = np.maximum(pressure, elapsed * min(1.0, weak_mass / 35.0) * aspect**2)
-        pressure = np.maximum(pressure, 0.3 * peers * relative * (1.0 - scale) * (1.0 - self.density)) * keep
+        pressure = np.maximum(pressure, 0.3 * peers * relative * (1.0 - scale) * (1.0 - self.density))
         # Reliable motion makes a small object less likely to be part of the background.
         follow = np.zeros_like(conf)
         if len(obs):
@@ -575,10 +569,10 @@ class UltralyticsTracker:
             follow[obs] = np.minimum(1.0, 2.5 * np.sqrt(power / (power + noise)))
         lag = min(1.0, max(0.0, dt / _INNOVATION_TIME - 1.0) * 2.0)
         view = np.maximum(view * (1.0 - 0.5 * slow), slow * (1.0 - 0.7 * relative * aspect))
-        relief = np.maximum(np.maximum(pressure, view), 0.5 * dense) * keep
+        relief = np.maximum(np.maximum(pressure, view), 0.5 * dense)
         small = np.maximum(0.0, 1.0 - ratio**2)
         focus = 0.22 * (1.0 + small - follow) * population * min(1.0, clutter / 0.41) ** 4
-        gain = cluttered * max(0.0, 3.5 * clutter - 1.0) * keep
+        gain = cluttered * max(0.0, 3.5 * clutter - 1.0)
         calibrated_conf = conf * (1.0 + gain)
         # At low frame rates, a large, wide box needs more support when its class is rare in the scene.
         cost = (

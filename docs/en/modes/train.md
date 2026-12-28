@@ -291,7 +291,7 @@ yolo train model=yolo26n.pt data=coco8.yaml epochs=1 project=yolo26-demo name=co
 
 Open the model link printed in the terminal to follow metrics and logs. Platform uploads `best.pt` when training finishes.
 
-[![Precision, recall, and mAP during a YOLO26n detection run on Ultralytics Platform](https://cdn.ul.run/i/c8bbe65b61658bfefd4deb55ac11d49e.avif)](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n?tab=train)
+[![Precision, recall, and mAP charts of a detection training run on Ultralytics Platform](https://cdn.ul.run/i/platform-training-progress-with-charts.avif)](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n?tab=train)
 
 ### Weights & Biases (W&B)
 

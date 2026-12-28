@@ -52,8 +52,7 @@ class RTDETRPredictor(BasePredictor):
         if isinstance(preds, (list, tuple)):
             preds = preds[0]
         bboxes, scores, labels = preds.split((4, 1, 1), dim=-1)
-        if not isinstance(orig_imgs, list):  # input images are a torch.Tensor, not a list
-            orig_imgs = ops.convert_torch2numpy_batch(orig_imgs)[..., ::-1]
+        orig_imgs = self._orig_images(orig_imgs)
 
         results = []
         for bbox, score, label, orig_img, img_path in zip(bboxes, scores, labels, orig_imgs, self.batch[0]):

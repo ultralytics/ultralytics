@@ -13,7 +13,7 @@ For programmatic access to [Ultralytics Platform](https://platform.ultralytics.c
 
 For terminal commands, use the [Platform CLI](../../integrations/agent-skills.md#connect-the-platform-cli). For an AI assistant, [connect the MCP server](../mcp.md#connect) with OAuth.
 
-![Ultralytics Platform Interactive API Documentation](https://cdn.ul.run/i/cfe5824143e3cb6a71b4dad22e070682.avif)<!-- screenshot -->
+![Ultralytics Platform Interactive API Documentation](https://cdn.ul.run/i/platform-interactive-api-documentation.avif)
 
 !!! tip "Quick Start"
 
@@ -1244,9 +1244,10 @@ While a preview is pending, pass its ID as `previewJobId` to `DELETE` to discard
 PATCH /v1/images/bulk
 ```
 
-**Python SDK:** `client.images.update_bulk(image_ids=..., split=...)`
+**Python SDK:** `client.images.update_bulk(image_ids=..., split=...)` (`where=...` and `sample=...` need
+`ultralytics-platform>=0.2.25`)
 
-Moves up to 1,000 images from one dataset into a different split.
+Moves up to 1,000 images from one dataset into a different split, or up to 5,000 with `sample`.
 
 ```json
 {
@@ -1256,8 +1257,20 @@ Moves up to 1,000 images from one dataset into a different split.
 }
 ```
 
+To move by filter or at random instead, send `where`, alone or with `sample`, as for
+[Bulk Delete Images](#bulk-delete-images). This moves 200 random images of the 1,000 in `train` to `val`:
+
+```json
+{
+    "where": { "owner": "acme-vision", "dataset": "warehouse", "labels": "all", "split": "train" },
+    "sample": { "size": 200, "total": 1000 },
+    "split": "val"
+}
+```
+
 Filename or content conflicts return `409` until you choose a basket-wide `conflictPolicy` of `skip`, `keep_both`, or
-`replace`. The response reports `modifiedCount`, `skippedCount`, and `targetSplit`.
+`replace`. The response reports `modifiedCount`, `skippedCount`, `targetSplit`, and, while more matches remain,
+`nextCursor`.
 
 ### Bulk Delete Images
 
@@ -1495,7 +1508,7 @@ Creates an untrained model record you can attach weights to or train.
 | `epochs`      | number | No       | Epoch count for an already-trained model                                      |
 | `version`     | string | No       | Version label (max 50 chars)                                                  |
 
-**Response (`201`):** `id`, `owner`, `project`, `model`, `name`, `region`. The response includes the model slug and display name selected after resolving naming conflicts.
+**Response (`201`):** `id`, `owner`, `project`, `model`, `name`, `region`. If the project already has that `model` slug, including on a model in Trash, the new model gets a numeric suffix such as `-2`. The response returns the slug and display name used.
 
 !!! note "Model File Upload"
 
@@ -1816,12 +1829,12 @@ POST /v1/training/start
 
 **Python SDK:** `client.training.start(model_id=..., train_args=...)`
 
-| Field                   | Type    | Required | Description                                                                                                                                                                                              |
-| ----------------------- | ------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `modelId`               | string  | Yes      | ID of the model to train                                                                                                                                                                                 |
-| `trainArgs`             | object  | Yes      | YOLO training arguments; `model`, `data`, and `epochs` are required. `data` is a `ul://username/datasets/slug` dataset URI or a built-in dataset YAML such as `coco8.yaml`. An unknown key returns `400` |
-| `gpuType`               | string  | No       | Cloud GPU to use (default: `rtx-4090`)                                                                                                                                                                   |
-| `captureDatasetVersion` | boolean | No       | Save an immutable dataset version for this run (default: `false`)                                                                                                                                        |
+| Field                   | Type    | Required | Description                                                                                                                                                                                                                                                                                                                 |
+| ----------------------- | ------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `modelId`               | string  | Yes      | ID of the model to train                                                                                                                                                                                                                                                                                                    |
+| `trainArgs`             | object  | Yes      | YOLO training arguments; `model`, `data`, and `epochs` are required. `model` is an official weights file such as `yolo26n.pt` or `rtdetr-x.pt`, or a `ul://username/project/model` URI. `data` is a `ul://username/datasets/slug` dataset URI or a built-in dataset YAML such as `coco8.yaml`. An unknown key returns `400` |
+| `gpuType`               | string  | No       | Cloud GPU to use (default: `rtx-4090`)                                                                                                                                                                                                                                                                                      |
+| `captureDatasetVersion` | boolean | No       | Save an immutable dataset version for this run (default: `false`)                                                                                                                                                                                                                                                           |
 
 === "cURL"
 
@@ -1989,8 +2002,8 @@ this `429` with fewer exports running. Jetson targets don't count toward these l
 
 **Supported Formats:**
 
-Use the `format` argument from any row of the shared export table below. PyTorch is the source format
-and is not an API export target.
+Use the `format` argument from any row of the shared export table below except PyTorch, which is the source
+format, and PyTorch ExportedProgram (`pt2`), which is not available through the API.
 
 {% include "macros/export-table.md" %}
 

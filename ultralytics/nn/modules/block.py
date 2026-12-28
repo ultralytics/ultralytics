@@ -1318,8 +1318,9 @@ class Attention(nn.Module):
             x = x.transpose(-2, -1).reshape(B, C, H, W) + self.pe(v.reshape(B, C, H, W))
         else:
             attn = ((q * self.scale).transpose(-2, -1) @ k).softmax(dim=-1)
-            x = (v @ attn.transpose(-2, -1)).flatten(1).view(B, C, H, W)  # flatten keeps the gradient contiguous
-            x = x + self.pe(v.reshape(B, C, H, W))
+            x = v @ attn.transpose(-2, -1)
+            x = x.flatten(1) if self.training else x  # keeps the gradient of the product contiguous
+            x = x.view(B, C, H, W) + self.pe(v.reshape(B, C, H, W))
         x = self.proj(x)
         return x
 
@@ -1712,8 +1713,10 @@ class AAttn(nn.Module):
         attn = (q * (self.head_dim**-0.5)).transpose(-2, -1) @ k
         attn = attn.softmax(dim=-1)
         # softmax(QK^T)V order, which TensorRT fuses into one attention kernel, unlike the transposed V(QK^T)^T
-        x = (attn @ v.transpose(-2, -1)).flatten(1)  # flatten keeps the gradient contiguous, see Attention
-        x = x.view(B, self.num_heads, N, self.head_dim).transpose(1, 2)
+        x = attn @ v.transpose(-2, -1)
+        if self.training:
+            x = x.flatten(1).view_as(x)  # keeps the gradient of the product contiguous
+        x = x.transpose(1, 2)
         v = v.permute(0, 3, 1, 2)
 
         if self.area > 1:

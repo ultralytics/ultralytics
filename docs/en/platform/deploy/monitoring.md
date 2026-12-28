@@ -10,7 +10,7 @@ keywords: Ultralytics Platform, monitoring, metrics, logs, deployment, performan
 
 [Ultralytics Platform](https://platform.ultralytics.com) provides [monitoring for deployed endpoints](../../guides/model-monitoring-and-maintenance.md). Track endpoint requests, latency, errors, and logs. Ready dedicated endpoints on a current runtime also provide live prediction statistics and temporary examples that you can inspect and save to datasets.
 
-![Ultralytics Platform Deployments Tab World Map With Overview Cards](https://cdn.ul.run/i/61603cb9902cf112660c2a5d2fb5bc44.avif)<!-- screenshot -->
+![Ultralytics Platform Deployments Tab World Map With Overview Cards](https://cdn.ul.run/i/platform-deployments-tab-world-map-with-overview-cards.avif)
 
 ## Deployments Tab
 
@@ -37,7 +37,7 @@ flowchart TD
 
 Four summary cards at the top of the page show:
 
-![Ultralytics Platform Deployments Tab Four Overview Cards](https://cdn.ul.run/i/f999401a804be9a8051aaf324a0ccdac.avif)<!-- screenshot -->
+![Ultralytics Platform Deployments Tab Four Overview Cards](https://cdn.ul.run/i/platform-deployments-tab-four-overview-cards.avif)
 
 | Metric                     | Description                                                                           |
 | -------------------------- | ------------------------------------------------------------------------------------- |
@@ -67,7 +67,7 @@ The interactive world map shows:
 
 Click any region to open the `New Deployment` dialog. The map is hidden on small screens.
 
-![Ultralytics Platform Deployments Tab World Map With Deployed Regions](https://cdn.ul.run/i/0e9a45316feeddf2f7a6097cdcd3bd1d.avif)<!-- screenshot -->
+![Ultralytics Platform Deployments Tab World Map With Deployed Regions](https://cdn.ul.run/i/platform-deployments-tab-world-map-with-deployed-regions.avif)
 
 ### Deployments List
 
@@ -113,7 +113,7 @@ Health checks auto-retry while unhealthy and stop once the endpoint responds. Op
 health check, and the re-ping button triggers another one, which doubles as a way to warm a scaled-to-zero endpoint before
 sending traffic.
 
-![Ultralytics Platform Deployment Card Health Check Healthy With Latency](https://cdn.ul.run/i/ef3a490679273ff494de3b05c897e81e.avif)<!-- screenshot -->
+![Ultralytics Platform Endpoint card with a healthy check, its latency, and the endpoint URL](https://cdn.ul.run/i/platform-deployment-card-endpoint-url-with-copy-button.avif)
 
 !!! info "Cold Start Tolerance"
 
@@ -127,7 +127,7 @@ Open the deployment page of a **Ready** dedicated endpoint and select the **Moni
 
     Monitoring is available on every **Ready** dedicated endpoint, including default-size endpoints on the Free plan. Existing endpoints are not automatically updated with every runtime release, so an older endpoint may show **Monitoring unavailable** until its runtime is updated.
 
-![Ultralytics Platform Deployment Monitoring Temporary Examples And Statistics](https://cdn.ul.run/i/b0d35e30ba6add4ad53218a36c7529e9.avif)<!-- screenshot -->
+![Ultralytics Platform Deployment Monitoring Temporary Examples And Statistics](https://cdn.ul.run/i/platform-deployment-monitoring-temporary-examples-and-statistics.avif)
 
 !!! warning "Temporary Data"
 
@@ -142,7 +142,7 @@ The gallery contains recent processed images with prediction overlays. Open an i
 - **Replacement:** Older examples are replaced when either limit is reached. An example may become unavailable while you are viewing it.
 - **Storage:** Temporary examples remain in endpoint memory. Saving them to a dataset uses normal workspace storage and processing limits.
 
-![Ultralytics Platform Deployment Monitoring Prediction Viewer](https://cdn.ul.run/i/765a0405e10e171b6560874bfdb15cd5.avif)<!-- screenshot -->
+![Ultralytics Platform Deployment Monitoring Prediction Viewer](https://cdn.ul.run/i/platform-deployment-monitoring-prediction-viewer.avif)
 
 ### Save Examples to a Dataset
 
@@ -155,7 +155,7 @@ Workspace members with content editing permission can save examples to a dataset
 
 Selected images and predictions are copied through the standard dataset upload and ingestion workflow. Normal quota, class mapping, and duplicate handling apply. Saving leaves the temporary examples in the gallery; successfully ingested dataset images survive endpoint restarts and deletion. Review predicted labels before using them for training. Each saved image records `deploymentId`, `deploymentName`, `deploymentRegion`, `deploymentRegionName`, and `capturedAt` (when the endpoint captured the example) in its [custom metadata](../data/datasets.md#fullscreen-viewer), which dataset search matches; names are recorded as they were at save time, and an image skipped as a duplicate keeps its existing metadata. Endpoints on a current runtime also record `modelId`, the ID of the model that made the prediction, so saved images still show which model labeled them after you replace the endpoint's model.
 
-![Ultralytics Platform Deployment Monitoring Save Examples To Dataset](https://cdn.ul.run/i/6206b03431d60b029528150ddbdaba58.avif)<!-- screenshot -->
+![Ultralytics Platform Deployment Monitoring Save Examples To Dataset](https://cdn.ul.run/i/platform-deployment-monitoring-save-examples-to-dataset.avif)
 
 To remove temporary examples, use an image's hover trash control or select examples and click the bulk trash button, then confirm **Delete**. Deleting examples leaves aggregate prediction statistics and images already saved to datasets unchanged.
 
@@ -180,9 +180,9 @@ Available charts depend on the task and collected predictions:
 | **Prediction Dimensions** | Prediction width and height relative to the input image, when box dimensions are available                      |
 | **Prediction Locations**  | Spatial heatmap of predictions, when location data is available                                                 |
 
-![Ultralytics Platform Deployment Monitoring Prediction Statistics](https://cdn.ul.run/i/eaeeb78b84796810565f58105ea06fe6.avif)<!-- screenshot -->
+![Ultralytics Platform Deployment Monitoring Prediction Statistics](https://cdn.ul.run/i/platform-deployment-monitoring-prediction-statistics.avif)
 
-![Ultralytics Platform Deployment Monitoring Confidence And Spatial Statistics](https://cdn.ul.run/i/7e334ac35cfc12dd48cafc7f7c5aa6d1.avif)<!-- screenshot -->
+![Ultralytics Platform Deployment Monitoring Confidence And Spatial Statistics](https://cdn.ul.run/i/platform-deployment-monitoring-confidence-and-spatial-statistics.avif)
 
 !!! tip "Interpreting Statistics"
 
@@ -194,7 +194,7 @@ Monitoring refreshes automatically while its panel is open and visible, and paus
 
 Each deployment page includes a `Logs` tab for viewing recent log entries:
 
-![Ultralytics Platform Deployment Card Logs Tab With Severity Filter](https://cdn.ul.run/i/87037aefcf97a0fcde61bdb431b411cc.avif)<!-- screenshot -->
+![Ultralytics Platform Deployment Card Logs Tab With Severity Filter](https://cdn.ul.run/i/platform-deployment-card-logs-tab-with-severity-filter.avif)
 
 ### Log Entries
 
@@ -241,7 +241,11 @@ returns a `nextPageToken` for paging further back.
 
 The **Code** view in each deployment's `Predict` tab shows ready-to-use API code with the endpoint URL and, for
 workspace owners, the deployment's bound API key filled in, ready to copy and run. Non-owners see a `YOUR_API_KEY`
-placeholder:
+placeholder, as in this screenshot:
+
+![Ultralytics Platform Deployment Predict Tab Code View](https://cdn.ul.run/i/platform-deployment-predict-tab-code-view.avif)
+
+Each example sends one image to the endpoint:
 
 === "Python"
 

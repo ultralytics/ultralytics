@@ -44,7 +44,7 @@ Read access covers everything except [image generation](#image-generation), whic
    an HMAC key you entered can read each bucket's first object, and asks Google Cloud whether the service account can also create
    objects. Nothing is written.
 
-![Ultralytics Platform Google Cloud Storage Integration Settings](https://cdn.ul.run/i/8a4cc954896cd5c24f2061d196cd87d7.avif)<!-- screenshot -->
+![Ultralytics Platform Google Cloud Storage Integration Settings](https://cdn.ul.run/i/platform-google-cloud-storage-integration-settings.avif)
 
 Each connected credential has an [AI features](#ai-features) switch. After you change its roles, connect the same service account again to recheck write access.
 

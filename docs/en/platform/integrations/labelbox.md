@@ -96,7 +96,7 @@ Everything else in the export — `embeddings`, `metadata_fields`, `attachments`
 
 !!! warning "In a mixed export, boxes become 4-corner polygons"
 
-    An export containing both bounding boxes and polygons is imported as a segment dataset, and each box becomes a 4-corner polygon that is used for training. A box with no area inside the image is dropped. To keep true boxes for a [detect](../../datasets/detect/index.md) dataset, export boxes and polygons as separate Labelbox projects, or add the mixed export to a detect dataset that already has images, which keeps its boxes. Datasets imported before December 28, 2026 are unchanged. Polygons also need at least three points to be read.
+    An export containing both bounding boxes and polygons is imported as a segment dataset, and each box becomes a 4-corner polygon that is used for training. A box with no area inside the image is dropped. To keep true boxes for a [detect](../../datasets/detect/index.md) dataset, export boxes and polygons as separate Labelbox projects, or add the mixed export to a detect dataset that already has images, which keeps its boxes but doesn't train on the polygons. Boxes imported into a segment dataset before December 28, 2026 stay as they are and are not used for training. Polygons also need at least three points to be read.
 
 ## FAQ
 

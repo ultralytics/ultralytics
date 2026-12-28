@@ -580,7 +580,18 @@ class ConfusionMatrix(DataExportMixin):
             for k in mbatch:
                 labels[k] += mbatch[k]
 
-        labels = {k: torch.stack(v, 0) if len(v) else torch.empty(0) for k, v in labels.items()}
+        for k, v in labels.items():
+            if k == "masks" and len({m.shape for m in v}) > 1:
+                size = min((m.shape[-2:] for m in v), key=math.prod)
+                v = [
+                    m
+                    if m.shape[-2:] == size
+                    else torch.nn.functional.interpolate(m[None, None].float(), size=size, mode="nearest")[0, 0].to(
+                        m.dtype
+                    )
+                    for m in v
+                ]
+            labels[k] = torch.stack(v, 0) if len(v) else torch.empty(0)
         if self.task != "obb" and labels["bboxes"].shape[0]:
             labels["bboxes"] = xyxy2xywh(labels["bboxes"])
         (save_dir / "visualizations" / im_file).parent.mkdir(parents=True, exist_ok=True)

@@ -33,7 +33,7 @@ The Account section helps you:
 - **Recover** deleted items from Trash within 30 days
 - **Export** your data for [GDPR compliance](settings.md#gdpr-compliance)
 
-![Ultralytics Platform Settings Page Profile Tab With Social Links](https://cdn.ul.run/i/a6b36b141a5e7cb7c5748843b61c2a73.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Profile Tab Display Name Bio Company Fields](https://cdn.ul.run/i/platform-settings-profile-tab-display-name-bio-company-fields.avif)
 
 ## Account Features
 

@@ -39,7 +39,7 @@ keys**. SAS-token connection strings, which contain `SharedAccessSignature` inst
    keys can always create blobs, so containers connected or reconnected since image generation launched can be written
    to.
 
-![Ultralytics Platform Azure Blob Storage Integration Settings](https://cdn.ul.run/i/4579a8d20d71e15611a37ef433d1c12c.avif)<!-- screenshot -->
+![Ultralytics Platform Azure Blob Storage Integration Settings](https://cdn.ul.run/i/platform-azure-blob-storage-integration-settings.avif)
 
 Each connected credential has an [AI features](#ai-features) switch.
 

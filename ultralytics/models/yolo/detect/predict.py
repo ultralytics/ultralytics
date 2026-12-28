@@ -13,7 +13,9 @@ from ultralytics.utils import nms, ops
 
 
 @lru_cache(maxsize=32)
-def _spatial_grid_parameters(device: torch.device, shape: torch.Size, orig_shape: tuple[int, int]) -> tuple:
+def _spatial_grid_parameters(
+    device: torch.device, shape: torch.Size, orig_shape: tuple[int, int], fh: int, fw: int
+) -> tuple:
     """Cache per-shape grid constants for native appearance sampling during inference."""
     h, w = shape
     oh, ow = orig_shape
@@ -26,11 +28,13 @@ def _spatial_grid_parameters(device: torch.device, shape: torch.Size, orig_shape
             (0.75, 0.75),
             (2 * width / (w * ow), 2 * height / (h * oh)),
             (2 * left / w - 1, 2 * top / h - 1),
+            (1 / fw - 1, 1 / fh - 1),
+            (1 - 1 / fw, 1 - 1 / fh),
         ),
         dtype=torch.float32,
         device=device,
     )
-    return parameters[:4], parameters[4], parameters[5]
+    return parameters[:4], parameters[4], parameters[5], parameters[6], parameters[7]
 
 
 class DetectionPredictor(BasePredictor):
@@ -111,8 +115,7 @@ class DetectionPredictor(BasePredictor):
                 m = (p[:, 5:6] == p.new_tensor(self.args.classes)).any(1)
                 preds[i] = p[~m | (m.cumsum(0) <= self.args.max_det)]
 
-        if not isinstance(orig_imgs, list):  # input images are a torch.Tensor, not a list
-            orig_imgs = ops.convert_torch2numpy_batch(orig_imgs)[..., ::-1]
+        orig_imgs = self._orig_images(orig_imgs)
 
         if save_feats:
             obj_feats = self.get_obj_feats(self._feats, preds[1])
@@ -141,10 +144,10 @@ class DetectionPredictor(BasePredictor):
     @staticmethod
     def _spatial_features(fmap: torch.Tensor, boxes: Boxes | OBB, shape: torch.Size) -> torch.Tensor:
         """Sample four quadrant centers on the finest detection map and pool each point's normalized channels."""
+        c, fh, fw = fmap.shape
         if not len(boxes):
-            channels = 4 * fmap.shape[0]
-            return fmap.new_empty((0, 256 if channels % 256 == 0 else channels), dtype=torch.float32)
-        quarters, scale, offset = _spatial_grid_parameters(fmap.device, shape, boxes.orig_shape)
+            return fmap.new_empty((0, 64 if c % 16 == 0 else 4 * c), dtype=torch.float32)
+        quarters, scale, offset, lo, hi = _spatial_grid_parameters(fmap.device, shape, boxes.orig_shape, fh, fw)
         if isinstance(boxes, OBB):
             corners = boxes.xyxyxyxy.float()
             xy = (
@@ -155,18 +158,19 @@ class DetectionPredictor(BasePredictor):
         else:
             xyxy = boxes.xyxy.float()
             xy = torch.lerp(xyxy[:, None, :2], xyxy[:, None, 2:], quarters)
-        grid = xy * scale
-        grid += offset
         # Clamp to feature-cell centers for border sampling on all devices, including MPS.
-        fh, fw = fmap.shape[-2:]
-        grid[..., 0] = grid[..., 0].clamp(1 / fw - 1, 1 - 1 / fw)  # no clamp_ on a view: wrong on MPS with torch<2.5
-        grid[..., 1] = grid[..., 1].clamp(1 / fh - 1, 1 - 1 / fh)
+        grid = torch.minimum(torch.maximum(xy * scale + offset, lo), hi)
         if fmap.device.type == "cpu":  # CPU grid_sample requires float32 on older PyTorch versions.
             fmap = fmap.float()
-        samples = F.grid_sample(fmap[None], grid[None].to(fmap.dtype), align_corners=False)
-        points = F.normalize(samples[0].permute(1, 2, 0).float(), dim=-1)
-        features = points.flatten(1) * 0.5  # Four unit vectors have a combined norm of two.
-        return features.reshape(len(boxes), 256, -1).mean(2) if features.shape[1] % 256 == 0 else features
+        # Split wide CUDA feature maps across the batch axis so grid_sample parallelizes across SMs.
+        g = c // 4 if fmap.device.type == "cuda" and c >= 64 and c % 4 == 0 else 1
+        samples = F.grid_sample(
+            fmap.reshape(g, c // g, fh, fw), grid[None].to(fmap.dtype).expand(g, -1, -1, -1), align_corners=False
+        )
+        pts = F.normalize(samples.reshape(c, len(boxes), 4).float(), dim=0)
+        if c % 16 == 0:
+            return pts.reshape(16, c // 16, len(boxes), 4).mean(1).permute(1, 2, 0).reshape(len(boxes), 64)
+        return pts.permute(1, 2, 0).flatten(1)
 
     @staticmethod
     def get_obj_feats(feat_maps, idxs):
@@ -213,5 +217,5 @@ class DetectionPredictor(BasePredictor):
         Returns:
             (Results): Results object containing the original image, image path, class names, and scaled bounding boxes.
         """
-        pred[:, :4] = ops.scale_boxes(img.shape[2:], pred[:, :4], orig_img.shape)
+        ops.scale_boxes(img.shape[2:], pred[:, :4], orig_img.shape)
         return Results(orig_img, path=img_path, names=self.model.names, boxes=pred[:, :6])

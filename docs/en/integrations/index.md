@@ -116,6 +116,8 @@ Explore the links to learn more about each integration and how to get the most o
 
 - [NXP i.MX95](nxp.md): Compile calibrated INT8 YOLO models for the i.MX95 Neutron NPU with Neutron SDK 3.3.0.
 
+- [PostMo M50](postmo.md) supports W8A8 SEFP export and inference with fixed-size RGB inputs for all seven YOLO26 tasks.
+
 - [Qualcomm QNN](qnn.md): Compile Ultralytics YOLO models locally into the QNN (AI Engine Direct) context-binary format with the [ONNX Runtime](https://onnxruntime.ai/) QNN Execution Provider for inference on the Hexagon NPU of Snapdragon and Dragonwing devices.
 
 - [Raspberry Pi](../guides/raspberry-pi.md): Run YOLO26 models on Raspberry Pi 4 and 5, with ExecuTorch and NCNN export and Raspberry Pi 5 benchmarks across eight formats.

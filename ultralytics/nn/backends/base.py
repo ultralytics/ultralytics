@@ -153,13 +153,13 @@ class BaseBackend(ABC):
 
     @staticmethod
     def read_metadata(file: str | Path) -> dict:
-        """Read Ultralytics metadata from an export without loading it or importing its framework.
+        """Read Ultralytics metadata from an export without starting an inference session.
 
         Single-file formats embed metadata in a length-prefixed JSON header (``.engine``), a zip entry
         (``.torchscript``, ``.pt2``, ``.tflite``) or protobuf string map entries (``.onnx``, ``.pb``, ``.mlpackage``), and
         every other format writes a ``metadata.yaml`` sidecar beside or inside the export. Core AI has its own
         ``metadata.json`` inside the ``.aimodel`` asset and MNN its flatbuffer ``bizCode`` string. Triton serves it over
-        HTTP, so it is not read here.
+        HTTP, so it is not read here. PostMo Runtime reads the custom message embedded in a ``.pmm`` file.
 
         Args:
             file (str | Path): Path to an exported model file or directory.
@@ -172,6 +172,10 @@ class BaseBackend(ABC):
         p = Path(file)
         suffix = p.suffix.lower()
         try:
+            if suffix == ".pmm":
+                from tcim_lite import runtime
+
+                return json.loads(json.loads(runtime.load_model_info(str(p)))["info"]["custom_msg"])
             if suffix == ".engine":  # 4-byte little-endian length then that many bytes of JSON
                 return BaseBackend.engine_header(p)[1]
             if suffix in {".tflite", ".torchscript", ".pt2"}:  # metadata appended to or saved inside the model zip

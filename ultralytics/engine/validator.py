@@ -33,6 +33,7 @@ Usage - formats:
                      yolo26n_xilinx_model       # AMD Xilinx
                      yolo26n_stedgeai.onnx      # ST Edge AI
                      yolo26n_axera_model        # AXERA
+                     yolo26n.pmm                # PostMo M50
 """
 
 from __future__ import annotations

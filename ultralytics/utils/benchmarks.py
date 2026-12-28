@@ -37,6 +37,7 @@ Huawei Ascend           | `ascend`                  | yolo26n_ascend_model/
 AMD Xilinx              | `xilinx`                  | yolo26n_xilinx_model/
 ST Edge AI              | `stedgeai`                | yolo26n_stedgeai.onnx
 AXERA                   | `axera`                   | yolo26n_axera_model/
+PostMo M50              | `postmo`                  | yolo26n.pmm
 """
 
 from __future__ import annotations
@@ -96,7 +97,7 @@ def benchmark(
             PyTorch row is not exported and only 16 affects it, selecting FP16 inference off CPU. Each format then runs
             inference at its own runtime precision.
         device (str): Device to run the benchmark on, e.g. 'cpu', 'cuda:0' or 'mps', or 'xpu' and 'npu' for the Intel
-            GPU and NPU with format='openvino' or 'litert'.
+            GPU and NPU with format='openvino' or 'litert'. Use 'm50:0' with format='postmo'.
         verbose (bool | float): If True or a float, raise on non-assertion benchmark failures; a float also asserts that
             every successful format's metric exceeds this floor value.
         eps (float): Epsilon value for divide by zero prevention.
@@ -120,8 +121,8 @@ def benchmark(
     assert imgsz[0] == imgsz[1] if isinstance(imgsz, list) else True, "benchmark() only supports square imgsz."
 
     format_arg = format.lower()
-    intel = format_arg in AutoBackend.INTEL_FORMATS  # these runtimes map 'xpu' and 'npu' onto Intel devices
-    if not intel:
+    runtime_device = format_arg in AutoBackend.RUNTIME_DEVICE_FORMATS
+    if not runtime_device:
         device = select_device(device, verbose=False)
     if isinstance(model, (str, Path)):
         model = YOLO(model)
@@ -210,7 +211,7 @@ def benchmark(
                     format=export_format,
                     quantize=quantize,
                     data=export_data,
-                    device=device,
+                    device="cpu" if export_format == "postmo" else device,
                     verbose=False,
                     **kwargs,
                 )
@@ -256,7 +257,7 @@ def benchmark(
             y.append([name, emoji, round(file_size(filename), 1), None, None, None])  # mAP, t_inference
 
     # Print results
-    check_yolo(device="cpu" if intel else device)  # print system info
+    check_yolo(device="cpu" if runtime_device else device)  # print system info
     columns = (" ", "Format", "Status❔", "Size (MB)", key, "Inference time (ms/im)", "FPS")
     table = Polars({k: "-" if v is None else str(v) for k, v in zip(columns, (i, *row))} for i, row in enumerate(y, 1))
 

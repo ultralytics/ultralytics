@@ -21,6 +21,7 @@ from .ncnn import NCNNBackend
 from .onnx import ONNXBackend, ONNXIMXBackend, STEdgeAIBackend
 from .openvino import OpenVINOBackend
 from .paddle import PaddleBackend
+from .postmo import PostMoBackend
 from .pytorch import PyTorchBackend, TorchScriptBackend
 from .qnn import QNNBackend
 from .rknn import RKNNBackend
@@ -45,6 +46,7 @@ __all__ = [
     "ONNXIMXBackend",
     "OpenVINOBackend",
     "PaddleBackend",
+    "PostMoBackend",
     "PyTorchBackend",
     "QNNBackend",
     "RKNNBackend",

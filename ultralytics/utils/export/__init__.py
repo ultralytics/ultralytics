@@ -14,6 +14,7 @@ from .mnn import onnx2mnn
 from .ncnn import torch2ncnn
 from .openvino import torch2openvino
 from .paddle import torch2paddle
+from .postmo import torch2postmo
 from .qnn import onnx2qnn
 from .rdk import onnx2rdk
 from .rknn import onnx2rknn
@@ -45,5 +46,6 @@ __all__ = [
     "torch2onnx",
     "torch2openvino",
     "torch2paddle",
+    "torch2postmo",
     "torch2torchscript",
 ]

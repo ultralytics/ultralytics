@@ -157,6 +157,7 @@ weights/
 *.pb
 *.onnx
 *.engine
+*.pmm
 *.mlmodel
 *.mlpackage
 *.torchscript

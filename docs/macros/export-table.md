@@ -28,6 +28,7 @@
 | [AMD Xilinx]({{ integrations_path or "../integrations" }}/xilinx.md)               | `xilinx`       | `{{ model_name or "yolo26n" }}_xilinx_model/`     | `imgsz`, `name`, `quantize`, `data`, `fraction`, `opset`, `simplify`, `device`                                                      |
 | [ST Edge AI]({{ integrations_path or "../integrations" }}/stedgeai.md)             | `stedgeai`     | `{{ model_name or "yolo26n" }}_stedgeai.onnx`     | `imgsz`, `quantize`, `data`, `fraction`, `opset`, `simplify`, `device`                                                              |
 | [AXERA]({{ integrations_path or "../integrations" }}/axera.md)                     | `axera`        | `{{ model_name or "yolo26n" }}_axera_model/`      | `imgsz`, `name`, `quantize`, `opset`, `simplify`, `data`, `fraction`, `device`                                                      |
+| [PostMo M50]({{ integrations_path or "../integrations" }}/postmo.md)               | `postmo`       | `{{ model_name or "yolo26n" }}.pmm`               | `imgsz`, `quantize`, `data`, `opset`, `fraction`, `device`                                                                          |
 
 `nms=None` exports raw outputs for external NMS by default. YOLO26 keeps its NMS-free head on [Axelera]({{ integrations_path or "../integrations" }}/axelera.md#supported-tasks). Use `nms=False` to select an available NMS-free head. Unsupported formats fall back to their native output path.
 

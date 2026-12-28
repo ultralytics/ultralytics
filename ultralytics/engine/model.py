@@ -720,7 +720,7 @@ class Model(torch.nn.Module):
                 - quantize (int | str): Requested precision: 16 (FP16), 8 (INT8), or 32/None (FP32) where
                   supported; only 16 changes the native PyTorch row, and only off CPU.
                 - device (str): Device to run the benchmark on (e.g., 'cpu', 'cuda'), or 'xpu' and 'npu' for
-                  the Intel GPU and NPU with format='openvino' or 'litert'.
+                  the Intel GPU and NPU with format='openvino' or 'litert'. Use 'm50:0' with format='postmo'.
 
         Returns:
             (Polars): A built-in table with file size, metric, and inference time for each format.
@@ -815,7 +815,8 @@ class Model(torch.nn.Module):
             format_name = dict(zip(formats["Argument"], formats["Format"])).get(
                 str(export_format).lower(), export_format
             )
-            LOGGER.info(f"Export to {format_name} in the cloud with Ultralytics Platform: {PLATFORM_URL}")
+            if str(export_format).lower() != "postmo":
+                LOGGER.info(f"Export to {format_name} in the cloud with Ultralytics Platform: {PLATFORM_URL}")
             raise
 
     def train(

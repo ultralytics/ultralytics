@@ -575,6 +575,7 @@ nav:
           - NVIDIA DGX Spark: guides/nvidia-dgx-spark.md
           - NVIDIA Jetson: guides/nvidia-jetson.md
           - NXP i.MX95: integrations/nxp.md
+          - PostMo M50: integrations/postmo.md
           - Qualcomm QNN: integrations/qnn.md
           - Raspberry Pi: guides/raspberry-pi.md
           - Rockchip RKNN: integrations/rockchip-rknn.md
@@ -788,6 +789,7 @@ nav:
               - onnx: reference/nn/backends/onnx.md
               - openvino: reference/nn/backends/openvino.md
               - paddle: reference/nn/backends/paddle.md
+              - postmo: reference/nn/backends/postmo.md
               - pytorch: reference/nn/backends/pytorch.md
               - qnn: reference/nn/backends/qnn.md
               - rknn: reference/nn/backends/rknn.md
@@ -878,6 +880,7 @@ nav:
               - onnx: reference/utils/export/onnx.md
               - openvino: reference/utils/export/openvino.md
               - paddle: reference/utils/export/paddle.md
+              - postmo: reference/utils/export/postmo.md
               - qnn: reference/utils/export/qnn.md
               - rdk: reference/utils/export/rdk.md
               - rknn: reference/utils/export/rknn.md

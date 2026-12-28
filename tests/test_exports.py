@@ -17,7 +17,7 @@ import torch
 from tests import SOURCE
 from tests.conftest import isolated_model_path, skip_rpi_semantic
 from ultralytics import YOLO
-from ultralytics.cfg import TASK2DATA, TASK2MODEL, TASKS, _handle_deprecation, get_cfg
+from ultralytics.cfg import TASK2CALIBRATIONDATA, TASK2DATA, TASK2MODEL, TASKS, _handle_deprecation, get_cfg
 from ultralytics.engine.exporter import EXPORT_ENVS, Exporter, export_formats, validate_args
 from ultralytics.utils import (
     ARM64,
@@ -651,6 +651,46 @@ def test_export_stedgeai(isolated_model):
     """Test YOLO export to whole-graph INT8 ONNX for ST Edge AI Core."""
     file = YOLO(isolated_model).export(format="stedgeai", imgsz=32, quantize=8, data="coco8.yaml", fraction=0.25)
     YOLO(file)(SOURCE, imgsz=32)  # exported model inference
+
+
+def test_export_postmo_args():
+    """Check PMM routing and static INT8 export constraints without the M50 SDK."""
+    from ultralytics.nn.autobackend import AutoBackend
+    from ultralytics.nn.backends import PostMoBackend
+
+    fmt = AutoBackend._model_type("best.pmm")
+    assert fmt == "postmo" and AutoBackend._BACKEND_MAP[fmt] is PostMoBackend
+    formats = export_formats()
+    valid_args = formats["Arguments"][formats["Argument"].index(fmt)]
+    args = {"batch": 1, "quantize": 8}
+    validate_args(fmt, get_cfg(overrides=args), valid_args)
+    for key, value in (("quantize", 16), ("quantize", 32), ("dynamic", True), ("batch", 2), ("simplify", False)):
+        with pytest.raises(AssertionError, match=key):
+            validate_args(fmt, get_cfg(overrides={**args, key: value}), valid_args)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("task", ["detect", "segment", "pose"])
+def test_export_postmo(task, tmp_path):
+    """Run default detection and NMS-free mask and keypoint heads from renamed M50 models."""
+    runtime = pytest.importorskip("tcim_lite.runtime")
+    tcim = pytest.importorskip("tcim")
+    pytest.importorskip("postmo_quant" if hasattr(tcim, "build_from_pmonnx") else "xhquant")
+    if not runtime.get_device_num("Xh2HalBackend"):
+        pytest.skip("PostMo M50 device required")
+    weights = isolated_model_path(tmp_path, WEIGHTS_DIR / TASK2MODEL[task])
+    file = YOLO(weights).export(format="postmo", imgsz=640, nms=None if task == "detect" else False, max_det=300)
+    model = YOLO(Path(file).rename(tmp_path / "best.pmm"))
+    assert model.task == task and model.overrides["imgsz"] == 640
+    result = model(SOURCE, device="m50:0")[0]
+    assert model.predictor.model.end2end == (task != "detect")
+    assert model.predictor.model.metadata["args"]["data"] == TASK2CALIBRATIONDATA[task]
+    if task == "pose":
+        assert result.keypoints.data.shape == (len(result.boxes), 17, 3) and result.keypoints.conf.max() > 0.5
+    else:
+        assert "bus" in [result.names[int(c)] for c in result.boxes.cls]
+        if task == "segment":
+            assert len(result.masks) == len(result.boxes) and result.masks.data.any()
 
 
 @pytest.mark.parametrize("env", [k for k, v in EXPORT_ENVS.items() if k != "base" or v["smoke"]])

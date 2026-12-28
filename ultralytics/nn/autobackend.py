@@ -33,6 +33,7 @@ from .backends import (
     ONNXIMXBackend,
     OpenVINOBackend,
     PaddleBackend,
+    PostMoBackend,
     PyTorchBackend,
     QNNBackend,
     RKNNBackend,
@@ -136,6 +137,7 @@ class AutoBackend(nn.Module):
             | AMD Xilinx            | *_xilinx_model/        |
             | ST Edge AI            | *_stedgeai.onnx        |
             | AXERA                 | *_axera_model/         |
+            | PostMo M50            | *.pmm                  |
 
     Attributes:
         backend (BaseBackend): The loaded inference backend instance.
@@ -192,9 +194,11 @@ class AutoBackend(nn.Module):
         "xilinx": ONNXBackend,
         "stedgeai": STEdgeAIBackend,
         "axera": AxeraBackend,
+        "postmo": PostMoBackend,
     }
-    # Runtimes that map PyTorch device names onto their own hardware, 'xpu' and 'npu' onto the Intel GPU and NPU
+    # These runtimes interpret device names themselves, e.g. 'xpu' and 'npu' on Intel or 'm50:0' on PostMo.
     INTEL_FORMATS = frozenset({"openvino", "litert"})
+    RUNTIME_DEVICE_FORMATS = INTEL_FORMATS | {"postmo"}
 
     @smart_inference_mode(False)
     def __init__(
@@ -214,7 +218,7 @@ class AutoBackend(nn.Module):
         Args:
             model (str | Path | torch.nn.Module): Path to the model weights file or a module instance.
             device (torch.device | str, optional): PyTorch device name, e.g. 'cpu', '0', 'mps', 'xpu' or 'npu'. OpenVINO
-                and LiteRT map 'xpu' and 'npu' onto the Intel GPU and NPU. Defaults to the best available device.
+                and LiteRT map 'xpu' and 'npu' onto the Intel GPU and NPU. PostMo accepts 'm50' or 'm50:<index>'.
             dnn (bool): Use OpenCV DNN module for ONNX inference.
             data (str | Path, optional): Path to the additional data.yaml file containing class names.
             fp16 (bool): Enable half-precision inference. Supported only on specific backends.
@@ -227,7 +231,7 @@ class AutoBackend(nn.Module):
         super().__init__()
         # Determine model format from path/URL
         format = "pt" if isinstance(model, nn.Module) else self._model_type(model, dnn)
-        if format not in self.INTEL_FORMATS:
+        if format not in self.RUNTIME_DEVICE_FORMATS:
             device = select_device(device, verbose=verbose)
         if (
             isinstance(model, nn.Module)

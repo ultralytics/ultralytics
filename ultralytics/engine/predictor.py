@@ -215,7 +215,7 @@ class BasePredictor:
         if self.device.type in {"cuda", "mps"}:  # flip the strided view, then one kernel writes the dense fp16/32 batch
             im = im.flip(1) if im.shape[1] == 3 else im  # BGR to RGB
             return torch.div(im, 255, out=torch.empty(im.shape, dtype=dtype, device=self.device))
-        if im.shape[1] == 3 and im.dtype == torch.uint8:  # split BGR straight into RGB planes, faster than a flip on CPU
+        if im.shape[1] == 3 and im.dtype == torch.uint8:  # BGR to RGB planes in one pass
             bgr, im = im.permute(0, 2, 3, 1).numpy(), torch.empty(im.shape, dtype=im.dtype)
             for x, y in zip(bgr, im.numpy()):
                 cv2.split(x, list(y[::-1]))

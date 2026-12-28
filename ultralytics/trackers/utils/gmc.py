@@ -350,15 +350,19 @@ class GMC:
                 frame, max_error=28, winSize=(11, 11), maxLevel=2, criteria=(3, 12, 0.04)
             )
             if len(previous) >= 6:
-                transform, inliers = cv2.estimateAffinePartial2D(
-                    previous, points, method=cv2.RANSAC, ransacReprojThreshold=1.5, maxIters=100
-                )
-                if transform is not None and inliers.sum() >= max(5, 0.2 * len(previous)):
-                    warp[:] = transform
-                    points = points[inliers.ravel().astype(bool)]
+                for method, share in ((cv2.LMEDS, 0.5), (cv2.RANSAC, 0.2)):  # LMEDS needs a static majority
+                    transform = cv2.estimateAffinePartial2D(
+                        previous, points, method=method, ransacReprojThreshold=1.5, maxIters=100
+                    )[0]
+                    if transform is None:
+                        continue
+                    keep = np.linalg.norm(cv2.transform(previous, transform) - points, axis=2)[:, 0] <= 1.5
+                    if keep.sum() >= max(5, share * len(previous)):
+                        warp[:], points = transform, points[keep]
+                        break
             self.prevKeyPoints = points
         if self.prevKeyPoints is None or len(self.prevKeyPoints) < 24 or self._flow_frames % 5 == 0:
-            self.prevKeyPoints = cv2.goodFeaturesToTrack(frame, 56, 0.015, 5)
+            self.prevKeyPoints = cv2.goodFeaturesToTrack(frame, 56, 0.015, 10)
         self.prevFrame = frame
         self._flow_frames += 1
         warp[:, 2] /= scale

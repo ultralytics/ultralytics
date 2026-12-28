@@ -7,6 +7,23 @@ import numpy as np
 from ultralytics.utils import LOGGER
 
 
+def add_onnx_metadata(model, metadata: dict | None):
+    """Add metadata to an ONNX model as ``metadata_props``, keeping the entries it already holds.
+
+    Args:
+        model (onnx.ModelProto): Model to update in place.
+        metadata (dict | None): Metadata to add, with values stored as strings.
+
+    Returns:
+        (onnx.ModelProto): The updated model.
+    """
+    existing = {p.key for p in model.metadata_props}
+    for k, v in (metadata or {}).items():
+        if k not in existing:
+            model.metadata_props.add(key=k, value=str(v))
+    return model
+
+
 def simplify_onnx(model):
     """Fold constants and shape math, and drop nodes without effect and unused nodes in an ONNX model.
 

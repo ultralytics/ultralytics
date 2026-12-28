@@ -100,17 +100,16 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
                         # Model kernels can continue while the CPU prepares the motion prior.
                         predictor._camera_job = None
                         image, camera, future = job
-                        # Overlap the next estimate with preprocessing only while the GPU waits for the CPU.
-                        predictor._cpu_bound = torch.cuda.current_stream(predictor.device).query()
-                        warp = future.result() if future else camera._apply_retained_sparseoptflow(image)
-                        dt = _frame_dt(predictor.dataset, 0)
-                        motion_prior = predictor.trackers[0]._prepare_motion(warp, dt)
-                        predictor._prepared_tracker_motion = (image, warp, camera, dt, motion_prior)
+                        # Prepare motion prior while the GPU is busy; on CPU-bound models let GMC finish asynchronously.
+                        dt = motion_prior = None
+                        if not torch.cuda.current_stream(predictor.device).query():
+                            dt = _frame_dt(predictor.dataset, 0)
+                            motion_prior = predictor.trackers[0]._prepare_motion(future.result(), dt)
+                        predictor._prepared_tracker_motion = (image, future, camera, dt, motion_prior)
 
             predictor._hook = predictor.model.register_forward_hook(hook)
             if spatial and predictor.device.type == "cuda":
                 predictor._tracker_pool = ThreadPoolExecutor(max_workers=1)
-                predictor._cpu_bound = True
 
     trackers = getattr(predictor, "trackers", []) if persist else []  # persist keeps the state of existing slots
     tracker_cls = TRACKER_MAP[cfg.tracker_type]
@@ -129,7 +128,7 @@ def on_predict_batch_start(predictor: object, persist: bool = False) -> None:
     paths, images, _ = predictor.batch
     if isinstance(images, list) and len(images) == 1 and (persist or predictor.vid_path[0] == paths[0]):
         camera = copy(predictor.trackers[0].camera)
-        future = pool.submit(camera._apply_retained_sparseoptflow, images[0]) if predictor._cpu_bound else None
+        future = pool.submit(camera._apply_retained_sparseoptflow, images[0])
         predictor._camera_job = (images[0], camera, future)
 
 
@@ -210,7 +209,7 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
             if (raw := vars(result).pop("_candidates", None)) is not None:
                 kwargs["candidates"] = (*raw, predictor.args.iou, predictor.args.max_det)
             if prepared_camera is not None and prepared_camera[0] is result.orig_img:
-                kwargs["camera_warp"] = prepared_camera[1]
+                kwargs["camera_warp"] = prepared_camera[1].result()
                 if kwargs["dt"] == prepared_camera[3]:
                     kwargs["motion_prior"] = prepared_camera[4]
         tracks = tracker.update(observations, result.orig_img, **kwargs)

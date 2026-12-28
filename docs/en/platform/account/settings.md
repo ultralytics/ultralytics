@@ -25,7 +25,7 @@ accounts, and account management options.
 
 Update your profile information:
 
-![Ultralytics Platform Settings Profile Tab Display Name Bio Company Fields](https://cdn.ul.run/i/a6b36b141a5e7cb7c5748843b61c2a73.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Profile Tab Display Name Bio Company Fields](https://cdn.ul.run/i/platform-settings-profile-tab-display-name-bio-company-fields.avif)
 
 | Field                      | Description                                              |
 | -------------------------- | -------------------------------------------------------- |
@@ -88,7 +88,7 @@ default is Private and otherwise keep the source's visibility, which you can cha
 
 Connect your professional profiles:
 
-![Ultralytics Platform Settings Profile Tab Social Links Grid](https://cdn.ul.run/i/1dfabd4d695fc3b5448c101d5fbcfe14.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Profile Tab Social Links Grid](https://cdn.ul.run/i/platform-settings-profile-tab-social-links-grid.avif)
 
 | Platform           | Format         |
 | ------------------ | -------------- |
@@ -138,7 +138,7 @@ sign-in. Click **Connect Google** or **Connect GitHub** to link another provider
 
 Monitor your storage consumption on the [`Usage` tab](#usage-tab) and the **Home** page:
 
-![Ultralytics Platform Settings Profile Tab Storage Usage Card](https://cdn.ul.run/i/c8843292144425576446f1da8ea25451.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Profile Tab Storage Usage Card](https://cdn.ul.run/i/platform-settings-profile-tab-storage-usage-card.avif)
 
 The storage card shows:
 
@@ -251,7 +251,7 @@ See [API Keys](api-keys.md) for full documentation.
 
 The `Plans` tab lets you compare available plans and upgrade or downgrade your subscription.
 
-![Ultralytics Platform Settings Plans Tab Free Pro Enterprise Comparison](https://cdn.ul.run/i/48f9dedf6de52877d8fda310a310781d.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Plans Tab Free Pro Enterprise Comparison](https://cdn.ul.run/i/platform-settings-plans-tab-free-pro-enterprise-comparison.avif)
 
 {% include "macros/platform-plan-comparison.md" %}
 
@@ -271,7 +271,7 @@ See [Billing](billing.md) for detailed plan information, pricing, and upgrade in
 The `Billing` tab is where you manage credits, payment methods, and review transaction history. Credits pay for
 metered compute: cloud training, batch annotation, and custom-resource endpoint uptime.
 
-![Ultralytics Platform Settings Billing Tab Credit Balance And Plan Card](https://cdn.ul.run/i/b329827cf381e65fb5fbbc6bd9c3cd44.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Billing Tab Credit Balance And Plan Card](https://cdn.ul.run/i/platform-settings-billing-tab-credit-balance-and-plan-card.avif)
 
 From this tab you can:
 
@@ -300,7 +300,7 @@ See [Billing](billing.md) for full documentation on credits, payment, and plan m
 
 The `Usage` tab shows usage and spend for the active workspace by UTC day, next to its storage.
 
-![Ultralytics Platform Settings Usage Tab Dashboard](https://cdn.ul.run/i/bee0d61c8b2047a36006954c01c535b4.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Usage Tab Dashboard](https://cdn.ul.run/i/platform-settings-usage-tab-dashboard.avif)
 
 - **Stat cards**: **Spend** for the period, with the current balance under it; **Requests**, the [`POST /v1/predict`](../api/index.md#run-an-annotation-model) calls and the images of [Batch Annotation](../data/annotation.md#batch-annotation) and whole-dataset face blurring runs, with the success rate and average API response time when the period has successful API calls; **Tokens**, the input and output tokens of language models; and **Errors**, their share of requests and how many were rate limited (`429`). Click a card to chart that metric. Team workspaces add a **Users** card, the number of distinct accounts with recorded usage; click it to group by user.
 - **Over time chart**: daily or monthly totals of the selected metric, set with **Interval**
@@ -327,7 +327,7 @@ In a team workspace, grouping by API key shows which automation sent requests; g
 The `Referrals` tab holds your personal referral link under the heading **Give $10, get $10**. Click **Copy link** and
 share it anywhere — the code is applied automatically at signup.
 
-![Ultralytics Platform Settings Referrals Tab](https://cdn.ul.run/i/84cbc3b69c3dc394d17a47b0ee6bae4d.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Referrals Tab](https://cdn.ul.run/i/platform-settings-referrals-tab.avif)
 
 - A friend who signs up with your link gets $10 in bonus credits, on top of the usual
   [signup credit](billing.md#free-plan), once their paid top-ups on their personal account reach $20
@@ -346,7 +346,7 @@ The `Team` tab lets you manage workspace members, roles, and invitations. Member
 [Pro and Enterprise plans](billing.md#plans) — on the Free plan, **Invite** opens the
 **Upgrade to Pro** dialog.
 
-![Ultralytics Platform Teams Member List With Roles](https://cdn.ul.run/i/3c19b396b09d123399c7bf7b493e3dd1.avif)<!-- screenshot -->
+![Ultralytics Platform Teams Member List With Roles](https://cdn.ul.run/i/platform-teams-member-list-with-roles.avif)
 
 The member card header shows the workspace name, plan badge, username, and a seat summary such as
 `3 of 5 seats used · 2 available (includes 1 pending invite)`.
@@ -427,7 +427,7 @@ See [Integrations](../integrations/index.md) for the full list of supported serv
 
 The `Trash` tab shows all deleted items and lets you restore or permanently remove them. Deleted items follow a 30-day soft delete policy before automatic permanent deletion.
 
-![Ultralytics Platform Settings Trash Tab With Items And Storage Treemap](https://cdn.ul.run/i/4064971de37d562219756e7b1131945c.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Trash Tab With Items And Storage Treemap](https://cdn.ul.run/i/platform-settings-trash-tab-with-items-and-storage-treemap.avif)
 
 From this tab you can:
 

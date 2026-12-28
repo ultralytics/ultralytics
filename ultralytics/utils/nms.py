@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import time
 
 import numpy as np
@@ -96,24 +97,28 @@ def non_max_suppression(
     multi_label &= nc > 1  # multiple labels per box (adds 0.5ms/img)
 
     # Gather the candidates of every image at once: one device sync per batch instead of one or two per image
-    xc = prediction[:, 4:mi].amax(1) > conf_thres  # candidates
-    prediction = prediction.transpose(-1, -2)  # shape(1,84,6300) to shape(1,6300,84)
-    b, a = xc.nonzero(as_tuple=True)  # image and anchor index of every candidate in the batch
-    # One NMS call for the whole batch, bounded by its suppression-mask memory
-    batched = bs > 1 and not (rotated or multi_label) and xc.is_cuda and TORCH_1_13 and len(b) <= min(max_nms, 8192)
-    box, cls, mask = prediction[b, a].split((4, nc, extra), 1)
-    if multi_label:
-        i, j = torch.where(cls > conf_thres)
-        box, conf, mask, b, a = box[i], cls[i, j], mask[i], b[i], a[i]
-    else:  # best class only
-        # Every row already passed `xc`, the same best-class threshold; older torch cannot reduce an empty tensor
-        conf, j = cls.max(1) if len(cls) else (cls[:, 0], cls[:, 0].long())
-    # Detections matrix nx6 (xyxy, conf, cls) plus extra channels
-    det = torch.cat((box if rotated else xywh2xyxy(box), conf[:, None], j[:, None].float(), mask), 1)
+    is_cuda = prediction.is_cuda
+    if is_cuda and not multi_label:  # single-pass CUDA max avoids transpose and a second reduction
+        scores, cls_idx = prediction[:, 4:mi].max(1)
+        b, a = (scores > conf_thres).nonzero(as_tuple=True)
+        box, conf, j = prediction[b, :4, a], scores[b, a], cls_idx[b, a]
+        mask = prediction[b, mi:, a] if extra else None
+    else:  # vectorized amax on CPU/MPS avoids scanning argmax indices over rejected anchors
+        b, a = (prediction[:, 4:mi].amax(1) > conf_thres).nonzero(as_tuple=True)
+        box, cls, mask = prediction.transpose(-1, -2)[b, a].split((4, nc, extra), 1)
+        if multi_label:
+            i, j = torch.where(cls > conf_thres)
+            box, conf, mask, b, a = box[i], cls[i, j], mask[i], b[i], a[i]
+        else:  # older torch cannot reduce an empty tensor
+            conf, j = cls.max(1) if len(cls) else (cls[:, 0], cls[:, 0].long())
+    boxes_xy = box if rotated else xywh2xyxy(box)
+    det = torch.cat((boxes_xy, conf[:, None], j[:, None].float(), *((mask,) if extra else ())), 1)
     if classes is not None:  # filter by class
         filt = (det[:, 5:6] == classes).any(1)
         det, b, a = det[filt], b[filt], a[filt]
 
+    # One NMS call for the whole batch, bounded by its suppression-mask memory
+    batched = bs > 1 and not (rotated or multi_label) and is_cuda and TORCH_1_13 and len(b) <= min(max_nms, 8192)
     if not batched or candidates is not None:
         counts = [len(b)] if bs == 1 else torch.bincount(b, minlength=bs).tolist()
         detections = det.split(counts)
@@ -133,8 +138,7 @@ def non_max_suppression(
         import torchvision  # noqa: F401, before the time limit starts: large candidate sets use its NMS kernel
 
     t = time.time()
-    output = [torch.zeros((0, 6 + extra), device=prediction.device)] * bs
-    keepi = [torch.empty(0, dtype=torch.long, device=prediction.device)] * bs  # to store the kept idxs
+    output, keepi = [det.new_empty((0, 6 + extra))] * bs, [a.new_empty(0)] * bs
     for xi, (x, xk) in enumerate(zip(detections, a.split(counts))):  # image index, (preds, preds indices)
         # Check shape
         n = x.shape[0]  # number of boxes
@@ -175,7 +179,9 @@ def nms_boxes(
         indices = order[keep]
     elif rotated:
         indices = TorchNMS.fast_nms(boxes, scores, iou, iou_func=batch_probiou)
-    elif len(boxes) > TORCHVISION_NMS_MIN and boxes.device.type != "xpu":  # torchvision has no XPU kernel
+    elif (boxes.is_cuda and "torchvision" in sys.modules) or (
+        len(boxes) > TORCHVISION_NMS_MIN and boxes.device.type != "xpu"
+    ):  # torchvision has no XPU kernel; keep lazy import for small sets
         import torchvision
 
         indices = torchvision.ops.nms(boxes, scores, iou)

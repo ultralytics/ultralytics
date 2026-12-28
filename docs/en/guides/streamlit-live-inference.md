@@ -11,10 +11,7 @@ keywords: YOLO26, live inference, real-time object detection, web app, browser, 
 
 Ultralytics ships a small web page for trying [YOLO26](../models/yolo26.md) models on your webcam, videos, and images. One command starts it, it runs on your own machine, and it needs no packages beyond `ultralytics`. Every task is supported, from [object detection](https://www.ultralytics.com/glossary/object-detection) and segmentation to depth estimation, classification, pose, and oriented bounding boxes.
 
-|                                              Aquaculture                                               |                                             Animal Husbandry                                              |
-| :----------------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------: |
-| ![Fish Detection using Ultralytics YOLO26](https://cdn.ul.run/i/bc7f3d6a3540c0b6e4b7fbd559d4cd54.avif) | ![Animals Detection using Ultralytics YOLO26](https://cdn.ul.run/i/88f6470efef82fd4195c3a0507e2d739.avif) |
-|                                Fish Detection using Ultralytics YOLO26                                 |                                Animals Detection using Ultralytics YOLO26                                 |
+![Ultralytics YOLO26 live inference page in a browser, showing a pasture photo beside its cow detections](https://cdn.ul.run/i/25dfd5b73599f16211463757a093f782.avif)
 
 ## Start the Live Inference App
 

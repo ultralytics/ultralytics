@@ -103,7 +103,8 @@ class SegmentationValidator(DetectionValidator):
         if self.coco_labels is not None and not (self.args.plots and self.args.visualize):
             yield from super()._prepare_batch(batch)  # the scorer reads the original COCO masks
             return
-        native = self.process is ops.process_mask_native and not self.args.tile  # tiled targets stay at mask_ratio
+        # tiled targets stay at mask_ratio, except with official COCO scoring where only the match plots read them
+        native = self.process is ops.process_mask_native and (self.coco_labels is not None or not self.args.tile)
         mask_size = tuple(s if native else s // 4 for s in batch["img"].shape[2:])
         for pbatch in super()._prepare_batch(batch, masks=batch.get("instance_masks", batch["masks"])):
             masks = pbatch["masks"]
@@ -137,7 +138,7 @@ class SegmentationValidator(DetectionValidator):
             masks, (h, w) = preds["masks"], batch["masks"].shape[1:]
             if masks.shape[1:] != (h, w):  # sample source-size tiled masks at the target resolution
                 ry, rx = masks.shape[1] // h, masks.shape[2] // w
-                masks = masks[:, ry // 2 :: ry, rx // 2 :: rx][:, :h, :w]
+                preds["masks"] = masks = masks[:, ry // 2 :: ry, rx // 2 :: rx][:, :h, :w]  # match plots reuse these
             iou = mask_iou(batch["masks"].flatten(1), masks.flatten(1))
             tp_m = self.match_predictions(preds["cls"], gt_cls, iou).cpu().numpy()
         tp.update({"tp_m": tp_m})  # update tp with mask IoU

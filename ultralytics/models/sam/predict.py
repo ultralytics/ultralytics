@@ -545,8 +545,7 @@ class Predictor(BasePredictor):
         pred_bboxes = preds[2] if len(preds) > 2 else None
         names = dict(enumerate(str(i) for i in range(pred_masks.shape[0])))
 
-        if not isinstance(orig_imgs, list):  # input images are a torch.Tensor, not a list
-            orig_imgs = ops.convert_torch2numpy_batch(orig_imgs)[..., ::-1]
+        orig_imgs = self._orig_images(orig_imgs)
 
         results = []
         for masks, orig_img, img_path in zip([pred_masks], orig_imgs, self.batch[0]):
@@ -2408,8 +2407,7 @@ class SAM3SemanticPredictor(SAM3Predictor):
     def postprocess(self, preds, img, orig_imgs):
         """Filter predictions by confidence and NMS, scale masks and boxes to the original image, and build Results."""
         names = getattr(self.model, "names", [str(i) for i in range(preds["pred_logits"].shape[0])])
-        if not isinstance(orig_imgs, list):  # input images are a torch.Tensor, not a list
-            orig_imgs = ops.convert_torch2numpy_batch(orig_imgs)[..., ::-1]
+        orig_imgs = self._orig_images(orig_imgs)
         results = []
         for orig_img, img_path in zip(orig_imgs, self.batch[0]):
             masks, boxes = self._postprocess_preds(preds, orig_img.shape[:2])
@@ -2629,8 +2627,7 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
         curr_obj_ids = [
             obj_id for obj_id in sorted(obj_id_to_mask) if preds["obj_id_to_score"][obj_id] > self.args.conf
         ]
-        if not isinstance(orig_imgs, list):  # input images are a torch.Tensor, not a list
-            orig_imgs = ops.convert_torch2numpy_batch(orig_imgs)[..., ::-1]
+        orig_imgs = self._orig_images(orig_imgs)
 
         names = self.model.names if self.model.names != ["visual"] else {}
         if not curr_obj_ids:

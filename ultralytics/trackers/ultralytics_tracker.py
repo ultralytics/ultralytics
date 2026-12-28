@@ -33,9 +33,9 @@ _POSE, _P3_TIME, _P3_KNOWN, _MOTION_COLUMNS, _RESIDUAL, _P3 = slice(1, 10), 10, 
 def _transition(dt):
     """Integrate exponentially damped velocity and white acceleration over dt seconds."""
     tau = _VELOCITY_TIME
-    decay = np.exp(-dt / tau)
-    step = -tau * np.expm1(-dt / tau)
-    integral = -0.5 * tau * np.expm1(-2 * dt / tau)
+    decay = math.exp(-dt / tau)
+    step = -tau * math.expm1(-dt / tau)
+    integral = -0.5 * tau * math.expm1(-2 * dt / tau)
     return decay, step, integral, tau**2 * (dt - 2 * step + integral)
 
 
@@ -45,9 +45,9 @@ def _innovation_transition(dt):
     decay = _transition(dt)[0]
     rate = 2 / _INNOVATION_TIME
     damping = 1 / _VELOCITY_TIME
-    zero = -np.expm1(-rate * dt) / rate
-    first = -decay * np.expm1(-(rate - damping) * dt) / (rate - damping)
-    second = -(decay**2) * np.expm1(-(rate - 2 * damping) * dt) / (rate - 2 * damping)
+    zero = -math.expm1(-rate * dt) / rate
+    first = -decay * math.expm1(-(rate - damping) * dt) / (rate - damping)
+    second = -(decay**2) * math.expm1(-(rate - 2 * damping) * dt) / (rate - 2 * damping)
     return max(0.0, zero - 2 * first + second) / damping**2, max(0.0, first - second) / damping, second
 
 
@@ -116,7 +116,7 @@ def _advance_motion(state, velocity, variance, cross, velocity_variance, residua
     span2 = extent * extent
     scale = min(1.0, dt / 0.1)
     energy = velocity[..., :2] * velocity[..., :2] + (0.5 * scale) ** 2 * span2
-    process = 0.63**2 * scale * span2 + np.minimum(0.85**2 * scale * span2, 0.54**2 * energy)
+    process = 0.63**2 * scale * span2 + 0.5**2 * energy
     noise = np.concatenate((process, np.full_like(extent, 0.315**2)), axis=-1)
     excess = span2 * residual_noise
     qxx, qxv, qvv = _innovation_transition(dt)
@@ -263,7 +263,7 @@ class UltralyticsTracker:
             else bbox_ioa(pred, boxes, iou=True)
         )
         dx, dy = state[:, 0] - st_t[:, 0:1], state[:, 1] - st_t[:, 1:2]
-        vx, vy = var_t[:, 0:1] + (0.13 * size[:, 0]) ** 2, var_t[:, 1:2] + (0.13 * size[:, 1]) ** 2
+        vx, vy = var_t[:, 0:1] + (0.13 * size[:, 0]) ** 2 + 1.0, var_t[:, 1:2] + (0.13 * size[:, 1]) ** 2 + 1.0
         dist = dx * dx / vx + dy * dy / vy
         same_label = label == d["label"][:, None]
         # Reconstruct only detector edges that could be hidden from view.
@@ -280,8 +280,8 @@ class UltralyticsTracker:
                 iou[ri, rj] = np.maximum(iou[ri, rj], ca / np.maximum(1.0, area_t[ri] + c_sz[:, 0] * c_sz[:, 1] - ca))
                 dist[ri, rj] = np.minimum(dist[ri, rj], res[:, 0] ** 2 / vx[ri, rj] + res[:, 1] ** 2 / vy[ri, rj])
         # Another class must strongly overlap: a flickering label stays on the same box without merging distinct objects.
-        # Widen the missed-track motion gate at >=3.3 fps in sparse scenes for fast occlusions without crossing crowds.
-        thresh = np.where(missed[:, None] & (dt <= 0.3), 49 - 24 * self.density, 25)
+        # Widen motion gate in sparse or low-fps scenes for abrupt maneuvers and occlusions; keep high-fps crowds tight.
+        thresh = 56 - 31 * self.density
         gate = (((dist < thresh) | (iou > 0.1)) & same_label) | (iou > 0.5)
         gi, gj = gate.nonzero()
         if not len(gi):
@@ -424,7 +424,8 @@ class UltralyticsTracker:
         tl, th = visibility[0][obs], visibility[1][obs]
         # Treat a detector edge hidden by the image boundary or another object as a censored measurement.
         delta, cidx = np.concatenate(((boxes[obs, :2] + boxes[obs, 2:]) * 0.5, obs_state[:, 2:]), 1) - st_k, None
-        if len(vm := ((tl < 1.0) | (th < 1.0)).any(1).nonzero()[0]):
+        hidden = ((tl < 1.0) | (th < 1.0)).any(1)
+        if len(vm := hidden.nonzero()[0]):
             kv, ov = k[vm], obs[vm]
             lo_v, hi_v = boxes[ov, :2], boxes[ov, 2:]
             sp_v = hi_v - lo_v
@@ -436,6 +437,15 @@ class UltralyticsTracker:
                 delta[cidx, :2] = (lo_c + hi_c) * 0.5 - st_k[cidx, :2]
                 delta[cidx, 2:] = np.log(np.maximum(hi_c - lo_c, 1.0)) - st_k[cidx, 2:]
         total = prior_var + noise
+        if (first := (d["hits"][k] == 1) & reliable & ~hidden).any():
+            # Second-hit MLE velocity update: inflate covariance only when displacement exceeds prior uncertainty.
+            gap_ml = (self.time - d["last"][k]).astype(np.float32)
+            s_ml = np.maximum(0.0, delta[:, :2] ** 2 - 2.0 * total[:, :2]) * (first & (gap_ml > 0))[:, None]
+            r_ml = 1.0 / (_VELOCITY_TIME * np.expm1(np.maximum(1e-4, gap_ml)[:, None] / _VELOCITY_TIME))
+            prior_var[:, :2] += s_ml
+            total[:, :2] += s_ml
+            prior_cross[:, :2] += r_ml * s_ml
+            d["velocity_variance"][k, :2] += r_ml * r_ml * s_ml
         # Large center and size errors in a weak observation are evidence of detector noise.
         pe = delta[:, :2] / np.sqrt(total[:, :2])
         center_error = pe[:, 0] ** 2 + pe[:, 1] ** 2
@@ -679,13 +689,14 @@ class UltralyticsTracker:
                 if color is not None:
                     bg_color = color if trusted.all() else color[trusted]
         if classes is not None:
-            selection = np.isin(label, classes)
-            idx, boxes, conf, label = idx[selection], boxes[selection], conf[selection], label[selection]
-            size, trusted = size[selection], trusted[selection]
-            if features is not None:
-                features = features[selection]
-            if color is not None:
-                color = color[selection]
+            selection = (label[:, None] == np.asarray(classes)).any(1)
+            if not selection.all():
+                idx, boxes, conf, label = idx[selection], boxes[selection], conf[selection], label[selection]
+                size, trusted = size[selection], trusted[selection]
+                if features is not None:
+                    features = features[selection]
+                if color is not None:
+                    color = color[selection]
         obb = source[idx].astype(np.float32, copy=False) if rotated else None
         state = np.concatenate((boxes[:, :2] + size * 0.5, np.log(size)), 1)
         geometry = boxes, state, size
@@ -767,7 +778,7 @@ class UltralyticsTracker:
                 "id": np.arange(self.next_id, self.next_id + n),
                 "state": initial,
                 "velocity": np.zeros_like(initial),
-                "innovation_mean": np.zeros((n, 2)),
+                "innovation_mean": np.zeros((n, 2), np.float32),
                 "variance": np.column_stack((size[birth] * 0.15, np.full_like(size[birth], 0.2))) ** 2,
                 "velocity_variance": np.column_stack((size[birth], np.full_like(size[birth], 0.5))) ** 2,
                 "cross": np.zeros_like(initial),
@@ -867,7 +878,9 @@ class UltralyticsTracker:
                 output = measured + (weight / (1.0 + 0.5 * innovation)) * error
         if not len(k):
             return np.empty((0, source.shape[1] + 4), np.float32)
-        return np.column_stack((output, d["id"][k], scores, d["label"][k], indices)).astype(np.float32)
+        out = np.empty((len(k), output.shape[1] + 4), np.float32)
+        out[:, :-4], out[:, -4], out[:, -3], out[:, -2], out[:, -1] = output, d["id"][k], scores, d["label"][k], indices
+        return out
 
     def _remember(self, indices, dt):
         """Keep two observed endpoints in each identity's row and the most recent gap per surviving identity."""

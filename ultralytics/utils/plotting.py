@@ -803,8 +803,8 @@ def save_one_box(
 
     This function takes a bounding box and an image, and then saves a cropped portion of the image according to the
     bounding box. Optionally, the crop can be squared, and the function allows for gain and padding adjustments to the
-    bounding box. Multispectral JPEGs preview the first three channels; returned crops retain all channels, in their
-    original order with BGR=True or reversed otherwise.
+    bounding box. JPEG previews use the first three channels, padding two-channel images with a zero red channel.
+    Returned crops retain all channels, in their original order with BGR=True or reversed otherwise.
 
     Args:
         xyxy (torch.Tensor | list): A bounding box in xyxy format, or (4, 2) OBB corners for a rotation-aligned crop.
@@ -846,6 +846,8 @@ def save_one_box(
         f = str(increment_path(file.with_suffix(".jpg")))
         # cv2.imwrite(f, crop)  # save BGR, https://github.com/ultralytics/yolov5/issues/7007 chroma subsampling issue
         im_save = crop.reshape(crop.shape[:2]) if grayscale else crop[..., :3][..., ::-1]
+        if im_save.shape[2:] == (2,):  # Match Annotator's [B, G, 0] in RGB order.
+            im_save = np.dstack((np.zeros_like(im_save[..., 0]), im_save))
         Image.fromarray(im_save).save(f, quality=95, subsampling=0)  # save RGB
     return crop if BGR or grayscale else crop[..., ::-1]
 

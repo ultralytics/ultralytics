@@ -8,7 +8,16 @@ keywords: Ultralytics, YOLO, model architecture, YAML configuration, neural netw
 
 The model [YAML](https://www.ultralytics.com/glossary/yaml) configuration file serves as the architectural blueprint for Ultralytics [neural networks](https://www.ultralytics.com/glossary/neural-network-nn). It defines how layers connect, what parameters each module uses, and how the entire network scales across different model sizes.
 
-<img width="1024" src="https://cdn.ul.run/i/a563b72f7404e71fb4c61b7710d28acf.avif" alt="Model YAML configuration workflow.">
+```mermaid
+flowchart LR
+    Y([yolo26.yaml]) --> P["Parameters<br>nc, scales"]
+    Y --> B["Backbone<br>Conv, C3k2, SPPF, C2PSA"]
+    Y --> H["Head<br>Upsample, Concat, C3k2, Detect"]
+    P --> M["parse_model()"]
+    B --> M
+    H --> M
+    M --> O([YOLO26n, s, m, l or x])
+```
 
 ## Configuration Structure
 

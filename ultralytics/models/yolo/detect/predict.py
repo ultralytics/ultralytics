@@ -115,8 +115,7 @@ class DetectionPredictor(BasePredictor):
                 m = (p[:, 5:6] == p.new_tensor(self.args.classes)).any(1)
                 preds[i] = p[~m | (m.cumsum(0) <= self.args.max_det)]
 
-        if not isinstance(orig_imgs, list):  # input images are a torch.Tensor, not a list
-            orig_imgs = ops.convert_torch2numpy_batch(orig_imgs)[..., ::-1]
+        orig_imgs = self._orig_images(orig_imgs)
 
         if save_feats:
             obj_feats = self.get_obj_feats(self._feats, preds[1])

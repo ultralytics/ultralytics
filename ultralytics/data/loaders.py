@@ -427,7 +427,7 @@ class LoadImagesAndVideos:
                 suffix = f.rpartition(".")[-1].lower()
                 if suffix in IMG_FORMATS:
                     images.append(f)
-                elif suffix in VID_FORMATS:
+                elif suffix in VID_FORMATS and os.path.isfile(f):
                     videos.append(f)
                 elif suffix in PDF_FORMATS and a.lower().endswith(".pdf"):
                     pdfs.append(f)

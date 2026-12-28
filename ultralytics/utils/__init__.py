@@ -17,7 +17,7 @@ import tempfile
 import threading
 import time
 import warnings
-from functools import cached_property, lru_cache
+from functools import cached_property, lru_cache, partial
 from math import isfinite
 from pathlib import Path
 from threading import Lock
@@ -1844,6 +1844,7 @@ set_sentry()
 
 # Apply monkey patches
 torch.save = torch_save
+np.issubdtype = partial(np.issubdtype)  # TensorFlow<=2.22.1 sets attributes on it, NumPy 2.6 builtins reject them
 if WINDOWS:
     # Apply cv2 patches for non-ASCII and non-UTF characters in image paths
     cv2.imread, cv2.imwrite, cv2.imshow = imread_unicode, imwrite, imshow

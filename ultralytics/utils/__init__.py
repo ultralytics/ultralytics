@@ -1843,8 +1843,9 @@ set_sentry()
 
 # Apply monkey patches
 torch.save = torch_save
-# TODO: remove once TensorFlow releases https://github.com/tensorflow/tensorflow/pull/131183 (NumPy 2.6 import crash)
-np.issubdtype = wraps(np.issubdtype)(lambda arg1, arg2, func=np.issubdtype: func(arg1, arg2))
+if not hasattr(np.issubdtype, "__dict__"):  # NumPy 2.6 builtin, on which TensorFlow fails to set attributes at import
+    # TODO: remove once TensorFlow releases https://github.com/tensorflow/tensorflow/pull/131183
+    np.issubdtype = wraps(np.issubdtype)(lambda arg1, arg2, *, _func=np.issubdtype: _func(arg1, arg2))
 if WINDOWS:
     # Apply cv2 patches for non-ASCII and non-UTF characters in image paths
     cv2.imread, cv2.imwrite, cv2.imshow = imread_unicode, imwrite, imshow

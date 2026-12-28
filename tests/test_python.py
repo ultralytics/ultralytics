@@ -1231,6 +1231,16 @@ def test_colors_parse():
     assert Colors.parse(["#FF0000", "#00ff00"]) == Colors.parse("['#ff0000', '#00ff00']") == [(255, 0, 0), (0, 255, 0)]
 
 
+def test_results_numpy_tensor_index():
+    """A single detection must be kept or dropped by a torch bool mask, including after numpy()."""
+    from ultralytics.engine.results import Results
+
+    r = Results(np.zeros((8, 8, 3), dtype=np.uint8), "im.jpg", {0: "box"}, boxes=torch.tensor([[1, 1, 5, 5, 0.8, 0]]))
+    result = r.numpy()
+    for keep in (r.boxes.conf > 0.5, r.boxes.conf < 0.5):
+        np.testing.assert_array_equal(result[keep].boxes.data, r.boxes.data[keep].numpy())
+
+
 def test_dense_result_tensor_indexing():
     """Valid indices keep the intact map on SemanticMask/DepthMap; out-of-range raises; empty selections zero len."""
     from ultralytics.engine.results import DepthMap, SemanticMask
@@ -2263,6 +2273,7 @@ def test_process_mask_local():
     assert local.shape == dense.shape and "data" not in vars(local)  # shape must not expand the dense mask stack
     assert (local.data != dense).float().mean() < 1e-4  # float rounding may flip a pixel on the mask edge
     assert (local[keep][::3].data != dense[keep][::3]).float().mean() < 1e-4
+    assert len(local[:1].numpy()[keep[:1]]) == 0
     assert len(local[5].xy) == 1 and local[5].xy[0][:, 0].min() >= bboxes[5, 0] * 2
     native = ops.process_mask_native(protos[:, :96], coeffs, bboxes, (720, 1280))  # letterboxed, 12 rows of padding
     rois, masks, _ = ops.process_mask_local(protos[:, :96], coeffs, bboxes, (720, 1280))

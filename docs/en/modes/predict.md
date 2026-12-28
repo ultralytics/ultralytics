@@ -65,7 +65,7 @@ For [batch inference](https://www.ultralytics.com/blog/using-ultralytics-yolo11-
 
 To test images without writing code, open the [Predict tab in Ultralytics Platform](../platform/deploy/inference.md). Adjust the confidence threshold and compare the boxes with the per-class scores.
 
-[![Ultralytics Platform showing construction PPE detections, per-class confidence and inference time](https://cdn.ul.run/i/platform-model-predict-tab-with-detections-overlay.avif)](https://platform.ultralytics.com)
+[![Ultralytics Platform showing fruit and vegetable detections with the confidence of each one and the inference time](https://cdn.ul.run/i/platform-model-predict-tab-with-detections-overlay.avif)](https://platform.ultralytics.com)
 
 ## Inference Sources
 

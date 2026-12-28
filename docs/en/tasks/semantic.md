@@ -8,7 +8,7 @@ model_name: yolo26n-sem
 
 # Semantic Segmentation with Ultralytics YOLO
 
-<img width="1024" src="https://cdn.ul.run/i/30702b4e25c1ef422e4638fedd8795c0.avif" alt="Semantic segmentation of two city streets, with road, sidewalk, cars, people, vegetation, and traffic signs in separate colors">
+<img width="1024" src="https://cdn.ul.run/i/600e47d05ee9fb678bb0d761f6bbbd48.avif" alt="Semantic segmentation of a city street into road, sidewalk, car, person, bicycle, vegetation, building, and sky classes">
 
 [Semantic segmentation](https://www.ultralytics.com/glossary/semantic-segmentation) assigns a class to each pixel. Use this [dense class map](https://academy.ultralytics.com/courses/beyond-detection/semantic-segmentation) to measure road coverage. For a separate mask for every car, use [instance segmentation](segment.md).
 

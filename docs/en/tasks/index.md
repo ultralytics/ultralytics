@@ -9,11 +9,11 @@ keywords: Ultralytics YOLO26, detection, segmentation, semantic segmentation, de
 
 A [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) task defines what a model predicts. YOLO26 supports seven tasks. Separate [YOLO26-OCR models](../guides/ocr.md) read text. Choose the output your application needs before you start labeling images.
 
-<img width="1024" src="https://cdn.ul.run/i/c99d914c3958d0755b5a3d7204b6f24a.avif" alt="Ultralytics YOLO supported computer vision tasks: detect, pose, segment, classify, OBB, semantic, and depth">
+[![Seven YOLO26 outputs showing a leaf class, boxes around vehicles, individual car masks, a street class map, body keypoints, rotated ship boxes, and a depth map](https://cdn.ul.run/i/98464f843127c4a94cde36f375be35c2.avif)](https://cdn.ul.run/i/98464f843127c4a94cde36f375be35c2.avif)
 
 ## Choose a model
 
-Compare the [seven outputs in Academy](https://academy.ultralytics.com/courses/computer-vision-foundations/vision-tasks). Start with a nano checkpoint and [compare larger sizes](../models/yolo26.md#performance-metrics) on your own data.
+Open the illustration to zoom in or compare the [seven outputs in Academy](https://academy.ultralytics.com/courses/computer-vision-foundations/vision-tasks). Start with a nano checkpoint and [compare larger sizes](../models/yolo26.md#performance-metrics) on your own data.
 
 | Task                    | Weights            | Field on `result` |
 | ----------------------- | ------------------ | ----------------- |

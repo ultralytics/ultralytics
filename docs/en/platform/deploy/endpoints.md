@@ -188,7 +188,7 @@ The deployments list supports three view modes:
 | **Compact** | Grid of smaller cards with key metrics                        |
 | **Table**   | DataTable with sortable columns                               |
 
-![Ultralytics Platform Deploy Tab Active Deployments Cards View](https://cdn.ul.run/i/platform-deploy-tab-active-deployments-cards-view.avif)
+![Ultralytics Platform Deployments Tab Cards View](https://cdn.ul.run/i/platform-deployments-tab-world-map-with-overview-cards.avif)
 
 !!! note "Compact and Table Views"
 

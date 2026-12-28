@@ -34,7 +34,7 @@ Monitoring workouts through [pose estimation](https://www.ultralytics.com/glossa
 
 |                                            Workouts Monitoring                                             |                                            Workouts Monitoring                                             |
 | :--------------------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------------------: |
-| ![YOLO push-ups counting with pose estimation](https://cdn.ul.run/i/23814aa65bc9fb3e54e9b3d3ba5ddf25.avif) | ![YOLO pull-ups counting with pose estimation](https://cdn.ul.run/i/a2cf99202738097f0d6e3b7dc3334683.avif) |
+| ![YOLO push-ups counting with pose estimation](https://cdn.ul.run/i/06540a95f1b69df0a9be6d123120cc36.avif) | ![YOLO pull-ups counting with pose estimation](https://cdn.ul.run/i/a2cf99202738097f0d6e3b7dc3334683.avif) |
 |                                             Push-Ups Counting                                              |                                             Pull-Ups Counting                                              |
 
 ## Monitor Workouts with YOLO26
@@ -99,9 +99,7 @@ The `AIGym` solution runs [pose estimation](../tasks/pose.md) with a model such 
 
 ### Keypoints Map
 
-![YOLO pose estimation keypoints order diagram](https://cdn.ul.run/i/81cf2f22517cde0e0773b02eb3d852ee.avif)
-
-The [keypoint index map](../tasks/pose.md#keypoint-index-map) lists each number's joint name.
+![YOLO pose estimation keypoints order diagram](https://cdn.ul.run/i/498f468d15cb311aab12de0c25f2968d.avif)
 
 ### `AIGym` Arguments
 

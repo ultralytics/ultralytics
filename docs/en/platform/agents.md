@@ -111,7 +111,7 @@ To find images that might need a person annotation, load **Find Missing Annotati
 3. Select **Review dataset** and choose a different dataset you can edit. [Create a dataset](data/datasets.md) first if needed. Leave **Copy** set to **Images only**.
 4. Click **Run**, then open the destination in the [annotation editor](data/annotation.md) to review and label the matches. YOLO predictions help select images but do not become annotations.
 
-![Ultralytics Platform Agents Dataset block filtering Construction PPE images by annotation](https://cdn.ul.run/i/platform-agents-dataset-annotation-filter.avif)
+![Ultralytics Platform Agents Dataset block filtering wildlife images by annotation](https://cdn.ul.run/i/platform-agents-dataset-annotation-filter.avif)
 
 **Include images** filters the source split before **Maximum images** applies. Set the limit to `0` to process all matches within the execution limits. Choose all images, annotated or unannotated images, or a specific class. Depth datasets use **Paired** and **Unpaired**. A class filter checks existing annotations, while a Gate checks model predictions.
 

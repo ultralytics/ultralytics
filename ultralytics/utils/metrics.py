@@ -84,12 +84,60 @@ def _box_intersection(box1: np.ndarray, box2: np.ndarray) -> np.ndarray:
     ).clip(0)
 
 
+def _signed_area(poly: np.ndarray) -> np.ndarray:
+    """Return signed areas of convex polygons with shape (..., K, 2)."""
+    return 0.5 * (
+        poly[..., 0] * np.roll(poly[..., 1], -1, axis=-1)
+        - poly[..., 1] * np.roll(poly[..., 0], -1, axis=-1)
+    ).sum(-1)
+
+
 def _polygon_intersection(p1: np.ndarray, p2: np.ndarray) -> np.ndarray:
-    """Return pairwise intersection areas for two sets of convex float32 polygons of shape (N, K, 2) and (M, K, 2)."""
+    """Return pairwise intersection areas for convex float32 polygons via vectorized Sutherland-Hodgman clipping.
+
+    Replaces ``cv2.intersectConvexConvex``, which miscomputes intersections for some parallel rotated rectangles
+    (https://github.com/opencv/opencv/issues/22812, https://github.com/ultralytics/ultralytics/issues/28018).
+    """
     lo, hi = np.maximum(p1.min(1)[:, None], p2.min(1)), np.minimum(p1.max(1)[:, None], p2.max(1))
     inter = np.zeros((len(p1), len(p2)), dtype=np.float32)
-    for i, j in zip(*(hi > lo).all(-1).nonzero()):  # only pairs whose axis-aligned extents overlap
-        inter[i, j] = cv2.intersectConvexConvex(p1[i], p2[j])[0]
+    ii, jj = np.nonzero((hi > lo).all(-1))  # only pairs whose axis-aligned extents overlap
+    if not len(ii):
+        return inter
+    subj, clip = p1[ii].astype(np.float64), p2[jj].astype(np.float64)
+    subj = np.where((_signed_area(subj) < 0)[:, None, None], subj[:, ::-1, :], subj)
+    clip = np.where((_signed_area(clip) < 0)[:, None, None], clip[:, ::-1, :], clip)
+    P, idx = len(ii), np.arange(len(ii))
+    out = np.zeros((P, 2 * subj.shape[1], 2), dtype=np.float64)
+    out[:, : subj.shape[1], :] = subj
+    cnt = np.full(P, subj.shape[1], dtype=np.int32)
+    for e in range(clip.shape[1]):
+        a = clip[:, e, :]
+        edge = clip[:, (e + 1) % clip.shape[1], :] - a
+        nxt, ncnt = np.zeros_like(out), np.zeros(P, dtype=np.int32)
+        for k in range(out.shape[1]):
+            valid = k < cnt
+            cur = out[:, k, :]
+            prev = np.where(k == 0, out[idx, np.maximum(cnt - 1, 0)], out[:, k - 1, :])
+            cur_s = np.where(valid, edge[:, 0] * (cur[:, 1] - a[:, 1]) - edge[:, 1] * (cur[:, 0] - a[:, 0]), 0.0)
+            prev_s = np.where(valid, edge[:, 0] * (prev[:, 1] - a[:, 1]) - edge[:, 1] * (prev[:, 0] - a[:, 0]), 0.0)
+            cross = valid & ((cur_s >= 0) != (prev_s >= 0))
+            if cross.any():
+                ci = np.flatnonzero(cross)
+                t = prev_s[ci] / (prev_s[ci] - cur_s[ci])
+                nxt[ci, ncnt[ci], :] = prev[ci] + t[:, None] * (cur[ci] - prev[ci])
+                ncnt[ci] += 1
+            inside = valid & (cur_s >= 0)
+            if inside.any():
+                ci = np.flatnonzero(inside)
+                nxt[ci, ncnt[ci], :] = cur[ci]
+                ncnt[ci] += 1
+        out, cnt = nxt, ncnt
+    pad = np.arange(out.shape[1])[None, :] >= cnt[:, None]
+    out = np.where(pad[:, :, None], out[:, :1, :], out)
+    area = 0.5 * np.abs(
+        (out[..., 0] * np.roll(out[..., 1], -1, axis=1) - out[..., 1] * np.roll(out[..., 0], -1, axis=1)).sum(1)
+    )
+    inter[ii, jj] = area.astype(np.float32)
     return inter
 
 

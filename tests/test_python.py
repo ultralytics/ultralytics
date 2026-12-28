@@ -2560,3 +2560,18 @@ def test_ocr(tmp_path):
     assert result.texts is not None and result.obb is not None
     assert result.plot().shape == result.orig_img.shape
     assert result.to_json()
+
+
+def test_obb_box_iou_translation_invariance():
+    """Rotated IoU must be invariant to translating both boxes (issue #28018)."""
+    import math
+
+    from ultralytics.utils.metrics import box_iou
+
+    def box(x, w=80, h=10, angle=math.pi / 4):
+        return torch.tensor([[x, x, w, h, angle]], dtype=torch.float32)
+
+    d = 12 * math.sqrt(2)
+    expected = (80 - d) / (80 + d)
+    for x in (95, 96):
+        assert box_iou(box(x), box(x + 12)).item() == pytest.approx(expected, abs=1e-5)

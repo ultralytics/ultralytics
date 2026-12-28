@@ -169,19 +169,6 @@ class KalmanFilterXYAH:
 
         return mean, covariance
 
-    def _multi_update(self, mean: np.ndarray, covariance: np.ndarray, measurements: np.ndarray):
-        """Correct a batch of XYAH states with standard measurement noise and full covariance matrices."""
-        projected = covariance[:, :4, :4].copy()
-        variance = np.square(self._std_weight_position * mean[:, 3])
-        projected[:, (0, 1, 3), (0, 1, 3)] += variance[:, None]
-        projected[:, 2, 2] += 0.1**2
-        cross = covariance[:, :, :4]
-        gain_t = np.linalg.solve(projected, cross.swapaxes(1, 2))
-        innovation = measurements - mean[:, :4]
-        corrected = mean + (innovation[:, None, :] @ gain_t)[:, 0]
-        cov = covariance - cross @ gain_t
-        return corrected, (cov + cov.swapaxes(1, 2)) / 2
-
     def update(
         self, mean: np.ndarray, covariance: np.ndarray, measurement: np.ndarray, confidence: float | None = None
     ):

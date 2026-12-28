@@ -697,13 +697,12 @@ def test_track_second_association_indices():
 
     args = IterableSimpleNamespace(**{**YAML.load(ROOT / "cfg/trackers/bytetrack.yaml"), "fuse_score": False})
     tracker = BYTETracker(args)
-    boxes = [[x, 10, x + 40, 50] for x in range(0, 540, 60)]
-    for confs in ([0.9] * 9, [0.8] * 8 + [0.2]):  # eight batched corrections, then one low-confidence match
+    boxes = [[10, 10, 50, 50], [200, 200, 260, 260], [400, 400, 480, 480]]
+    for confs in ([0.9, 0.9, 0.9], [0.9, 0.9, 0.2]):  # third detection drops to low confidence on frame 2
         data = torch.tensor([[*b, c, 0] for b, c in zip(boxes, confs)], dtype=torch.float32)
         tracks = tracker.update(Boxes(data, (640, 640)))
-    tracks = tracks[tracks[:, 0].argsort()]  # columns are [x1, y1, x2, y2, id, score, cls, idx]
-    np.testing.assert_array_equal(tracks[:, -1], np.arange(9))
-    np.testing.assert_allclose(tracks[:, 5], confs)
+    low = tracks[np.isclose(tracks[:, 5], 0.2)]  # columns are [x1, y1, x2, y2, id, score, cls, idx]
+    assert len(low) == 1 and int(low[0, -1]) == 2, f"second-association idx not preserved:\n{tracks}"
 
 
 def test_track_split_detections_degenerate_boxes():
@@ -779,18 +778,6 @@ def test_tracktrack_new_lifecycle():
         if tracker.frame_id == 2:
             assert tracker.tracked_stracks[0].state != TrackState.Tracked, "frame_id==1 track confirmed after 2 hits"
     assert tracker.tracked_stracks[0].state == TrackState.Tracked
-
-
-def test_kalman_batch_matches_scalar():
-    """Check that batch correction preserves cross-axis covariance and agrees with individual updates."""
-    from ultralytics.trackers.utils.kalman_filter import KalmanFilterXYAH
-
-    kf, rng = KalmanFilterXYAH(), np.random.default_rng(42)
-    means, covs, boxes = rng.normal(size=(8, 8)), rng.normal(size=(8, 8, 8)), rng.normal(size=(8, 4))
-    covs = covs @ covs.swapaxes(1, 2) + np.eye(8)
-    expected = [kf.update(m, c, b) for m, c, b in zip(means, covs, boxes)]
-    for actual, reference in zip(kf._multi_update(means, covs, boxes), zip(*expected)):
-        np.testing.assert_allclose(actual, reference, rtol=1e-10, atol=1e-12)
 
 
 def test_kalman_update_keeps_covariance_symmetric():

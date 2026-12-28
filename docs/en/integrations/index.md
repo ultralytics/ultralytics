@@ -37,7 +37,7 @@ Choose an integration for your runtime, hardware, or development workflow.
 
 </div>
 
-[![Ultralytics Platform lifecycle: annotate with SAM smart annotation, train on cloud GPUs, and deploy across global regions, with integration partner logos](https://cdn.ul.run/i/fd142d7f9060567b827d8416040733a8.avif)](https://platform.ultralytics.com)
+[![Ultralytics Platform lifecycle: annotate with SAM smart annotation, train on cloud GPUs, and deploy across global regions, with integration partner logos](https://github.com/ultralytics/assets/raw/main/yolov8/banner-integrations.png)](https://platform.ultralytics.com)
 
 <p align="center">
   <br>

@@ -1320,7 +1320,7 @@ class Attention(nn.Module):
             attn = ((q * self.scale).transpose(-2, -1) @ k).softmax(dim=-1)
             x = v @ attn.transpose(-2, -1)
             x = x.flatten(1) if self.training else x  # keeps the gradient of the product contiguous
-            x = x.view(B, C, H, W) + self.pe(v.reshape(B, C, H, W))
+            x = self.pe(v.reshape(B, C, H, W)) + x.view(B, C, H, W)  # pe first keeps channels_last for proj
         x = self.proj(x)
         return x
 

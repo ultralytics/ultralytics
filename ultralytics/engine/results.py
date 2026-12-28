@@ -22,9 +22,7 @@ from ultralytics.utils.plotting import FONT, Annotator, colors, save_one_box
 
 def _index(data, idx):
     """Keep torch masks boolean when indexing NumPy arrays, which read a one-element tensor as an integer."""
-    if isinstance(data, np.ndarray) and isinstance(idx, torch.Tensor):
-        idx = idx.cpu().numpy()
-    return data[idx]
+    return data[idx.cpu().numpy() if isinstance(data, np.ndarray) and isinstance(idx, torch.Tensor) else idx]
 
 
 class BaseTensor(SimpleClass):
@@ -450,8 +448,7 @@ class Results(SimpleClass, DataExportMixin):
         r = self.new()
         if self.texts is not None:
             if fn == "__getitem__" and self.obb is not None:
-                selected = _index(np.arange(len(self.obb)), args[0])
-                remap = {int(old): new for new, old in enumerate(np.atleast_1d(selected))}
+                remap = {int(old): i for i, old in enumerate(np.atleast_1d(_index(np.arange(len(self.obb)), args[0])))}
                 r.texts = [
                     {**t, "detection_index": remap[t["detection_index"]]}
                     for t in self.texts

@@ -224,6 +224,10 @@ Each run draws new random values, so run it a few times. Check that boxes still 
 
 ## Geometric Transformations
 
+!!! warning "Datasets cropped around each object"
+
+    If every image is cropped around its annotation, as in many aerial and satellite datasets, the object always sits near the image center and a model can learn that position. `translate`, `scale`, and `mosaic` reduce this but may not remove it, and a validation split cropped the same way cannot show it. Validate on held-out tiles cut the way they will be cut at deployment, not centered on the annotations. If you have no such tiles, shift each validation image and its labels by a fixed offset, fill the gap by reflection, and compare the metrics with the unshifted run.
+
 ### Rotation (`degrees`)
 
 - **Range**: `0.0` to `180`

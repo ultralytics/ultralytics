@@ -552,6 +552,7 @@ class Model(torch.nn.Module):
 
         custom = {"conf": None, "batch": 1, "save": is_cli, "mode": "predict", "rect": True, "embed": None}
         kwargs = _handle_deprecation(kwargs)
+        persist = kwargs.pop("_persist", None)
         prompts = kwargs.pop("prompts", None)  # for SAM-type models and YOLOE visual prompts
         args = {**self.overrides, **custom, **kwargs}  # highest priority args on the right
         args["quantize"] = QUANTIZE_ALIASES.get(str(q := args.get("quantize")).lower(), q)  # unset quantize is FP32
@@ -573,6 +574,8 @@ class Model(torch.nn.Module):
             }
             cfg = get_cfg(base_args, {**custom, **kwargs})
             cfg.show = cfg.show and checks.check_imshow(warn=True)
+        if persist is not None:  # a later track() can replace shared callbacks before this stream runs
+            cfg.persist = persist
         cfg.prompts = prompts or {}  # FastSAM reads these per-call args, which its predictor applies under its lock
         if prompts and hasattr(current, "set_prompts"):  # SAM-type and YOLOE visual-prompt predictors
             current.set_prompts(prompts)
@@ -619,7 +622,7 @@ class Model(torch.nn.Module):
         kwargs["conf"] = 0.1 if kwargs.get("conf") is None else kwargs["conf"]  # trackers need low-confidence input
         kwargs["batch"] = kwargs.get("batch") or 1  # batch-size 1 for tracking in videos
         kwargs["mode"] = "track"
-        return self.predict(source=source, stream=stream, **kwargs)
+        return self.predict(source=source, stream=stream, _persist=persist, **kwargs)
 
     def val(
         self,

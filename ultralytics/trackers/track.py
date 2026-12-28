@@ -56,6 +56,7 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
     if (task := predictor.args.task) in TASKS and task not in TRACK_TASKS:  # unknown third-party tasks are left alone
         raise ValueError(f"❌ Task '{task}' doesn't support 'mode=track', valid tasks are {', '.join(TRACK_TASKS)}")
 
+    persist = getattr(predictor.args, "persist", persist)
     needed = predictor.dataset.bs if predictor.dataset.mode == "stream" else 1  # non-stream reuses one tracker
     if persist and len(getattr(predictor, "trackers", ())) >= needed:
         return
@@ -125,6 +126,7 @@ def on_predict_batch_start(predictor: object, persist: bool = False) -> None:
     predictor._camera_job = None
     if pool is None or predictor.args.mode != "track" or predictor.args.tile or predictor.args.compile:
         return
+    persist = getattr(predictor.args, "persist", persist)
     paths, images, _ = predictor.batch
     if isinstance(images, list) and len(images) == 1 and (persist or predictor.vid_path[0] == paths[0]):
         camera = copy(predictor.trackers[0].camera)
@@ -156,6 +158,7 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
     """
     if predictor.args.mode != "track":
         return
+    persist = getattr(predictor.args, "persist", persist)
     prepared_camera = getattr(predictor, "_prepared_tracker_motion", None)
     predictor._prepared_tracker_motion = None
     is_obb = predictor.args.task in {"obb", "ocr"}

@@ -129,12 +129,14 @@ class TorchScriptBackend(BaseBackend):
 
             # Module.to() would leave traced constants on the export device. Input shapes stay validated without the
             # guards, which also reject batch 1 and 32-pixel sides in dynamic models.
-            self.model = move_to_device_pass(torch.export.load(weight), self.device).module(check_guards=False)
+            with open(weight, "rb") as f:  # torch cannot open non-ASCII paths on Windows
+                self.model = move_to_device_pass(torch.export.load(f), self.device).module(check_guards=False)
             inputs = (n.meta["val"] for n in self.model.graph.nodes if n.op == "placeholder")
             self.fp16 = getattr(next(inputs), "dtype", None) == torch.float16  # set by the export
         else:
             # torch>=2.16 removes the public torch.jit.load alias (pytorch/pytorch#203621); every torch defines it here
-            self.model = torch.jit._serialization.load(weight, map_location=self.device)
+            with open(weight, "rb") as f:  # torch cannot open non-ASCII paths on Windows
+                self.model = torch.jit._serialization.load(f, map_location=self.device)
             self.model.half() if self.fp16 else self.model.float()
         self.apply_metadata(self.read_metadata(weight))
 

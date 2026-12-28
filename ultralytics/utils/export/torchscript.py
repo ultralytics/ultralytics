@@ -36,7 +36,8 @@ def torch2torchscript(
     # torch>=2.16 removes the public torch.jit.trace alias (pytorch/pytorch#203621); every torch defines it here
     ts = torch.jit._trace.trace(model, im, strict=False, check_trace=False)
     extra_files = {"config.txt": json.dumps(metadata or {})}  # torch._C.ExtraFilesMap()
-    ts.save(output_file, _extra_files=extra_files)
+    # Write through Python, torch cannot open non-ASCII paths on Windows
+    Path(output_file).write_bytes(ts.save_to_buffer(_extra_files=extra_files))
     return output_file
 
 
@@ -87,5 +88,6 @@ def torch2exported_program(
         ep.constants.update({k: v.contiguous() for k, v in ep.constants.items()})  # transposed anchors make save() warn
         # AOTInductor reads only the shape of the example input. One element saves 5 MB at 640 px (10 MB if dynamic)
         ep.example_inputs = (tuple(t.new_zeros(()).expand(t.shape) for t in inputs), {})
-        torch.export.save(ep, output_file, extra_files={"config.txt": json.dumps(metadata or {})})
+        with open(output_file, "wb") as f:  # torch cannot open non-ASCII paths on Windows
+            torch.export.save(ep, f, extra_files={"config.txt": json.dumps(metadata or {})})
     return ep

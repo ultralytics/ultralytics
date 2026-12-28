@@ -10,7 +10,7 @@ keywords: Ultralytics Platform, API keys, ULTRALYTICS_API_KEY, yolo login, set e
 
 [Ultralytics Platform](https://platform.ultralytics.com) API keys enable secure programmatic access for remote training, inference, and automation. Create named keys with AES-256-GCM encryption for different use cases. An assistant running [`ul cloud`](../../integrations/agent-skills.md#connect-the-platform-cli) uses the CLI's API key. Assistants connected through the [MCP server](../mcp.md) use OAuth instead. Manage their access under [Settings > Integrations](settings.md#integrations-tab).
 
-![Ultralytics Platform Settings API Keys Tab Key List](https://cdn.ul.run/i/c1abcc5fad50796fdf1a5bd67fd29c67.avif)<!-- screenshot -->
+![Ultralytics Platform Settings API Keys Tab Key List](https://cdn.ul.run/i/platform-settings-api-keys-tab-key-list.avif)
 
 !!! note "Owner-Only"
 
@@ -27,7 +27,7 @@ Create a new API key:
 3. Enter a name for the key (e.g., "Training Server")
 4. Click **Create Key**
 
-![Ultralytics Platform Settings API Keys Tab Create API Key Dialog](https://cdn.ul.run/i/1ac88baa9f6b51ddfae0ecb2758875a1.avif)<!-- screenshot -->
+![Ultralytics Platform Settings API Keys Tab Create API Key Dialog](https://cdn.ul.run/i/platform-settings-api-keys-tab-create-api-key-dialog.avif)
 
 ### Key Name
 
@@ -41,7 +41,7 @@ Give your key a descriptive name:
 
 After creation, the key is displayed in a confirmation dialog:
 
-![Ultralytics Platform Settings API Keys Tab API Key Created Copy Dialog](https://cdn.ul.run/i/0061648d44959da04b8f607c42b723eb.avif)<!-- screenshot -->
+![Ultralytics Platform Settings API Keys Tab API Key Created Copy Dialog](https://cdn.ul.run/i/platform-settings-api-keys-tab-api-key-created-copy-dialog.avif)
 
 !!! tip "Copy Your Key"
 
@@ -63,7 +63,7 @@ An Ultralytics key does not authenticate external model providers. The provider 
 
 The tab also holds the keys for [Roboflow](../integrations/roboflow.md), [Label Studio](../integrations/label-studio.md), [CVAT](../integrations/cvat.md), and [Weights & Biases](../integrations/weights-biases.md) imports. When the workspace owner connects one of these imports with a key, Platform saves that key here, replacing any key saved before, and later imports in the workspace connect with it automatically. A Roboflow or W&B key that any other team member enters is used for that import only; Label Studio and CVAT imports always run with the workspace's saved token. Delete the key row to stop using a saved key.
 
-![Ultralytics Platform Add API Key dialog with Google Gemini selected as the provider](https://cdn.ul.run/i/d25887575ed998e955cea7ae69901f90.avif)
+![Ultralytics Platform Add API Key dialog with Google Gemini selected as the provider](https://cdn.ul.run/i/platform-settings-api-keys-tab-provider-key-dialog.avif)
 
 ## Key Format
 

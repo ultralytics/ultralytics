@@ -23,7 +23,7 @@ The Label Studio integration imports the projects you select from hosted [Label 
 
 The preview stays open after an import. Started and already-imported projects remain visible but cannot be selected, while projects that could not be started stay selected for a retry. Click **Connect** again to refresh the preview.
 
-![Ultralytics Platform Label Studio Dataset Import](https://cdn.ul.run/i/0d0530f043d408471579f849443179fd.avif)<!-- screenshot -->
+![Ultralytics Platform Label Studio Dataset Import](https://cdn.ul.run/i/platform-label-studio-dataset-import.avif)
 
 Each project becomes a dataset named after the project, which takes the workspace's [default dataset visibility](../account/settings.md#default-visibility) and appears in your [Datasets](../data/datasets.md) list immediately with a `processing` status. Platform snapshots the project in Label Studio, downloads its images, and marks the dataset ready once its images and annotations finish importing.
 
@@ -135,7 +135,7 @@ Platform picks the [YOLO task](../data/index.md#supported-tasks) from the labels
 | ----------------------------------- | ----------------------------------------------------------------------------------- |
 | `RectangleLabels`                   | Detect, or OBB from a YOLOv8 OBB export                                             |
 | `PolygonLabels`                     | Segment, or OBB from a YOLO export when every polygon has four points               |
-| `RectangleLabels` + `PolygonLabels` | Segment — the boxes stay editable, but only the polygons are used for training      |
+| `RectangleLabels` + `PolygonLabels` | Segment, with each box converted to a 4-corner polygon used for training            |
 | `KeyPointLabels` inside a rectangle | Pose                                                                                |
 | `Choices`                           | Not exported by Label Studio's YOLO or COCO formats, so the images import unlabeled |
 

@@ -224,6 +224,10 @@ Each run draws new random values, so run it a few times. Check that boxes still 
 
 ## Geometric Transformations
 
+!!! tip "Validate on tiles like those used at deployment"
+
+    Cropping around each annotation can teach a model to expect objects near the center, even with augmentation. A validation set cropped the same way can hide this bias. Validate on held-out tiles cut as they will be at deployment. If those tiles are unavailable, shift validation images and labels together by a fixed offset and compare metrics. Keep objects fully visible and reflect only background into the gap.
+
 ### Rotation (`degrees`)
 
 - **Range**: `0.0` to `180`

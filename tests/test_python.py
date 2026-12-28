@@ -451,6 +451,12 @@ def test_predict_txt(tmp_path):
     results = YOLO(MODEL)(source=file, imgsz=32)
     assert len(results) == 7, f"Expected 7 results from source list, got {len(results)}"
 
+    # A directory skips PDFs, but the same manifest can still select one explicitly.
+    for name in ("scan.pdf", "other.pdf"):
+        Image.new("RGB", (8, 8)).save(tmp_path / name)
+    file.write_text(f"{tmp_path}\n{tmp_path / 'scan.pdf'}\n", encoding="utf-8")
+    assert load_inference_source(file).files == [str(tmp_path / "scan.pdf")]
+
 
 def test_predict_csv_multi_row(tmp_path):
     """Test YOLO predictions with sources listed in multiple rows of a CSV file."""

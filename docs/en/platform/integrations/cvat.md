@@ -23,7 +23,7 @@ The CVAT integration imports the projects and standalone tasks you select from [
 
 The preview stays open after an import. Started and already-imported rows remain visible but cannot be selected, while rows that could not be started stay selected for a retry. Click **Connect** again to refresh the preview.
 
-![Ultralytics Platform CVAT Dataset Import](https://cdn.ul.run/i/6aa53a53e77bba301ee7486e1c0a2540.avif)<!-- screenshot -->
+![Ultralytics Platform CVAT Dataset Import](https://cdn.ul.run/i/platform-cvat-dataset-import.avif)
 
 A task that belongs to a project imports with that project, so only projects and tasks outside any project are listed. Each one becomes a dataset named after it, which takes the workspace's [default dataset visibility](../account/settings.md#default-visibility) and appears in your [Datasets](../data/datasets.md) list immediately with a `processing` status. Platform asks CVAT for a fresh **CVAT for images 1.1** export, downloads the images, and marks the dataset ready once its images and annotations finish importing.
 
@@ -111,7 +111,7 @@ CVAT offers [many export formats](https://docs.cvat.ai/docs/dataset_management/f
 | ----------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
 | **CVAT for images 1.1** | Best   | One format for boxes, rotated boxes, polygons, ellipses, masks, skeletons, and tags, with label names |
 | **Ultralytics YOLO**    | Yes    | Ships `data.yaml`, so label names come across; pick the variant matching your task                    |
-| **COCO 1.0**            | Yes    | A mix of polygons and boxes imports as segment, and the box-only annotations are dropped              |
+| **COCO 1.0**            | Yes    | A mix of polygons and boxes imports as segment, and each box becomes a 4-corner polygon               |
 | **COCO Keypoints 1.0**  | Yes    | Imports as a pose dataset, with the keypoint count taken from the most common shape                   |
 | **YOLO 1.1**            | Partly | Boxes import, but its `obj.names` file is not read — classes arrive as `class0`, `class1`, …          |
 | **CVAT for video 1.1**  | No     | Its shapes are stored as tracks, which aren't read; the images import without annotations             |

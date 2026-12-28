@@ -8,7 +8,6 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-import cv2
 import numpy as np
 import torch
 
@@ -87,8 +86,7 @@ def _box_intersection(box1: np.ndarray, box2: np.ndarray) -> np.ndarray:
 def _signed_area(poly: np.ndarray) -> np.ndarray:
     """Return signed areas of convex polygons with shape (..., K, 2)."""
     return 0.5 * (
-        poly[..., 0] * np.roll(poly[..., 1], -1, axis=-1)
-        - poly[..., 1] * np.roll(poly[..., 0], -1, axis=-1)
+        poly[..., 0] * np.roll(poly[..., 1], -1, axis=-1) - poly[..., 1] * np.roll(poly[..., 0], -1, axis=-1)
     ).sum(-1)
 
 

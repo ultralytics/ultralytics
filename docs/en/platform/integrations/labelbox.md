@@ -94,9 +94,9 @@ Everything else in the export — `embeddings`, `metadata_fields`, `attachments`
 
     A Labelbox export references each image by signed URL rather than embedding the pixels, and those signatures expire. Platform downloads the images from those URLs, probing a sample before it starts, so an export whose links have all lapsed fails immediately and tells you why — re-export from Labelbox and upload the new file. An export that is only partly expired imports the images it can still reach and skips the rest, so upload soon after exporting.
 
-!!! warning "In a mixed export, the boxes are dropped"
+!!! warning "In a mixed export, boxes become 4-corner polygons"
 
-    An export containing both bounding boxes and polygons is imported as a segment dataset, and a segment dataset carries polygon geometry only — the box annotations are not used for training or included in version exports. Export boxes and polygons as separate Labelbox projects if you need both. Polygons also need at least three points to be read.
+    An export containing both bounding boxes and polygons is imported as a segment dataset, and each box becomes a 4-corner polygon that is used for training. A box with no area inside the image is dropped. To keep true boxes for a [detect](../../datasets/detect/index.md) dataset, export boxes and polygons as separate Labelbox projects, or add the mixed export to a detect dataset that already has images, which keeps its boxes but doesn't train on the polygons. Boxes imported into a segment dataset before December 28, 2026 stay as they are and are not used for training. Polygons also need at least three points to be read.
 
 ## FAQ
 
@@ -114,4 +114,4 @@ Labelbox exports reference images by signed URL, and those signatures expire. Re
 
 ### Can I keep both boxes and polygons from one project?
 
-No. A mixed export imports as a segment dataset and only the polygons are used. Export boxes and polygons as separate Labelbox projects if you need both.
+Yes. A mixed export imports as one segment dataset, with each box converted to a 4-corner polygon that is used for training. Export boxes and polygons as separate Labelbox projects only if you need true boxes for a detect dataset.

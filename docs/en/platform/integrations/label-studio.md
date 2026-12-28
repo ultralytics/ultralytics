@@ -135,7 +135,7 @@ Platform picks the [YOLO task](../data/index.md#supported-tasks) from the labels
 | ----------------------------------- | ----------------------------------------------------------------------------------- |
 | `RectangleLabels`                   | Detect, or OBB from a YOLOv8 OBB export                                             |
 | `PolygonLabels`                     | Segment, or OBB from a YOLO export when every polygon has four points               |
-| `RectangleLabels` + `PolygonLabels` | Segment — the boxes stay editable, but only the polygons are used for training      |
+| `RectangleLabels` + `PolygonLabels` | Segment, with each box converted to a 4-corner polygon used for training            |
 | `KeyPointLabels` inside a rectangle | Pose                                                                                |
 | `Choices`                           | Not exported by Label Studio's YOLO or COCO formats, so the images import unlabeled |
 

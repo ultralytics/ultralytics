@@ -111,7 +111,7 @@ CVAT offers [many export formats](https://docs.cvat.ai/docs/dataset_management/f
 | ----------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
 | **CVAT for images 1.1** | Best   | One format for boxes, rotated boxes, polygons, ellipses, masks, skeletons, and tags, with label names |
 | **Ultralytics YOLO**    | Yes    | Ships `data.yaml`, so label names come across; pick the variant matching your task                    |
-| **COCO 1.0**            | Yes    | A mix of polygons and boxes imports as segment, and the box-only annotations are dropped              |
+| **COCO 1.0**            | Yes    | A mix of polygons and boxes imports as segment, and each box becomes a 4-corner polygon               |
 | **COCO Keypoints 1.0**  | Yes    | Imports as a pose dataset, with the keypoint count taken from the most common shape                   |
 | **YOLO 1.1**            | Partly | Boxes import, but its `obj.names` file is not read — classes arrive as `class0`, `class1`, …          |
 | **CVAT for video 1.1**  | No     | Its shapes are stored as tracks, which aren't read; the images import without annotations             |

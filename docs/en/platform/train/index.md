@@ -31,7 +31,7 @@ The Training section helps you:
 - **Compare** model performance across experiments
 - **Export** to 26 deployment formats (see [supported formats](models.md#supported-formats))
 
-![Ultralytics Platform Project Page Sidebar And Charts](https://cdn.ul.run/i/c766bbdfc9653da2d74a4fb1a6639cfc.avif)<!-- screenshot -->
+![Ultralytics Platform Project Page Sidebar And Charts](https://cdn.ul.run/i/platform-project-page-sidebar-and-charts.avif)
 
 ## Workflow
 

@@ -78,7 +78,7 @@ def bbox_ioa(box1: np.ndarray, box2: np.ndarray, iou: bool = False, eps: float =
 def _box_intersection(box1: np.ndarray, box2: np.ndarray) -> np.ndarray:
     """Return pairwise intersection areas for two sets of xyxy boxes."""
     x1, y1, x2, y2 = box1.T
-    x3, y3, x4, y4 = box2.T
+    x3, y3, x4, y4 = np.ascontiguousarray(box2.T)  # unit stride speeds up broadcasting
     return (np.minimum(x2[:, None], x4) - np.maximum(x1[:, None], x3)).clip(0) * (
         np.minimum(y2[:, None], y4) - np.maximum(y1[:, None], y3)
     ).clip(0)

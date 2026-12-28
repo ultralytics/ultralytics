@@ -10,7 +10,7 @@ keywords: Ultralytics Platform, teams, collaboration, enterprise, roles, permiss
 
 [Ultralytics Platform](https://platform.ultralytics.com) team features enable collaborative computer vision workflows. Create a team workspace to share datasets, projects, models, and deployments with your colleagues using role-based access control.
 
-![Ultralytics Platform Teams Member List With Roles](https://cdn.ul.run/i/3c19b396b09d123399c7bf7b493e3dd1.avif)<!-- screenshot -->
+![Ultralytics Platform Teams Member List With Roles](https://cdn.ul.run/i/platform-teams-member-list-with-roles.avif)
 
 ## Overview
 
@@ -60,13 +60,13 @@ hyphens, and it must not already be taken.
 
     You can own up to 5 teams. To create another, you must first delete or transfer ownership of an existing team.
 
-![Ultralytics Platform Teams Create Team Landing](https://cdn.ul.run/i/3c040a9a50c018f9a7c234373a6ca2a5.avif)<!-- screenshot -->
+![Ultralytics Platform Teams Create Team Landing](https://cdn.ul.run/i/platform-teams-create-team-landing.avif)
 
 ## Switching Workspaces
 
 Switch between your personal account and team workspaces using the workspace switcher in the sidebar. All teams you belong to appear in the list.
 
-![Ultralytics Platform Teams Workspace Switcher Dropdown](https://cdn.ul.run/i/fa7bca88f26994042b131d611632759c.avif)<!-- screenshot -->
+![Ultralytics Platform Teams Workspace Switcher Dropdown](https://cdn.ul.run/i/platform-teams-workspace-switcher-dropdown.avif)
 
 When you switch to a team workspace, all resources you see and create belong to that team. Your personal workspace resources remain separate.
 
@@ -138,7 +138,7 @@ Admins and Owners can invite new members to the team:
 5. Click **Continue**, review the seat cost, then click **Confirm and invite** (workspaces without seat billing, such as
    Enterprise, show **Send invitation** instead)
 
-![Ultralytics Platform Teams Invite Member Dialog](https://cdn.ul.run/i/bdc46c28f708d50cfa40369e003228b4.avif)<!-- screenshot -->
+![Ultralytics Platform Teams Invite Member Dialog](https://cdn.ul.run/i/platform-teams-invite-member-dialog.avif)
 
 What happens next depends on whether the invitee already uses the Platform:
 

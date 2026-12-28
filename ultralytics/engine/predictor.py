@@ -46,6 +46,8 @@ Usage - formats:
 
 from __future__ import annotations
 
+import math
+import os
 import platform
 import re
 import threading
@@ -206,17 +208,22 @@ class BasePredictor:
         self._lock = threading.Lock()  # for automatic thread-safe inference
         callbacks.add_integration_callbacks(self)
 
-    def _normalize_batch(self, im: torch.Tensor) -> torch.Tensor:
+    def _normalize_batch(self, im: torch.Tensor, non_blocking: bool = False) -> torch.Tensor:
         """Convert a BHWC uint8 batch to the normalized BCHW RGB batch the model expects, on its device."""
-        im = im.to(self.device).permute(0, 3, 1, 2)  # transfer as uint8, then reorder on device, (n, 3, h, w)
+        im = im.to(self.device, non_blocking=non_blocking).permute(0, 3, 1, 2)  # transfer uint8, reorder on device
         dtype = torch.half if self.model.fp16 else torch.float
         if self.device.type in {"cuda", "mps"}:  # flip the strided view, then one kernel writes the dense fp16/32 batch
             im = im.flip(1) if im.shape[1] == 3 else im  # BGR to RGB
             return torch.div(im, 255, out=torch.empty(im.shape, dtype=dtype, device=self.device))
-        im = im.contiguous()  # dense first for a faster flip on CPU
-        if im.shape[1] == 3:
+        if self.device.type == "cpu" and im.shape[1] == 3 and im.dtype == torch.uint8:
+            # Speedup, do not simplify to flip(): cv2.split writes the RGB planes in one pass instead of a copy plus a
+            # flip, for up to 30% faster preprocessing. uint8 only, as cv2.split misreads or rejects int64 images.
+            bgr, im = im.permute(0, 2, 3, 1).numpy(), torch.empty(im.shape, dtype=im.dtype)
+            for x, y in zip(bgr, im.numpy()):
+                cv2.split(x, list(y[::-1]))
+        elif im.shape[1] == 3:
             im = im.flip(1)  # BGR to RGB
-        return im.to(dtype).div_(255)  # uint8 to fp16/32, 0 - 255 to 0.0 - 1.0
+        return im.contiguous().to(dtype).div_(255)  # uint8 to fp16/32, 0 - 255 to 0.0 - 1.0
 
     def preprocess(self, im: torch.Tensor | list[np.ndarray]) -> torch.Tensor:
         """Prepare input image before inference.
@@ -230,6 +237,8 @@ class BasePredictor:
             (torch.Tensor): Preprocessed image tensor of shape (N, 3, H, W).
         """
         if not isinstance(im, torch.Tensor):
+            if self.device.type == "cuda" and len(im) == 1 and (out := self._preprocess_cuda_single(im[0])) is not None:
+                return out
             im = self.pre_transform(im)
             # For a single image, add a batch dimension without the copy required by np.stack().
             im = torch.from_numpy(im[0]).unsqueeze(0) if len(im) == 1 else torch.from_numpy(np.stack(im))
@@ -276,6 +285,55 @@ class BasePredictor:
             )
         return self.model(im, *args, augment=self.args.augment, embed=embed, **kwargs)
 
+    def _letterbox(self, same_shapes: bool) -> LetterBox:
+        """Create the LetterBox transform configured for this predictor and batch."""
+        return LetterBox(
+            self.imgsz,
+            auto=same_shapes
+            and self.args.rect
+            and not self.scale_fill
+            and (self.model.format == "pt" or getattr(self.model, "dynamic", False)),
+            scale_fill=self.scale_fill,
+            stride=self.model.stride,
+        )
+
+    def _preprocess_cuda_single(self, x: np.ndarray) -> torch.Tensor | None:
+        """Letterbox one BGR uint8 frame directly into an event-guarded pinned buffer and upload to CUDA."""
+        if type(self).pre_transform is not BasePredictor.pre_transform or "pre_transform" in self.__dict__:
+            return None
+        if not isinstance(x, np.ndarray) or not x.size or x.shape[2:] != (3,) or x.dtype != np.uint8:
+            return None
+        lb = self._letterbox(True)
+        p = lb.get_params({"img": x})
+        h0, w0, (nw, nh) = x.shape[0], x.shape[1], p["new_unpad"]
+        top, bottom, left, right = p["top"], p["bottom"], p["left"], p["right"]
+        key = (self.device, nh + top + bottom, nw + left + right, top, left, nh, nw)
+        if (c := getattr(self, "_pin_cache", None)) is not None:
+            c[3].synchronize()
+        if c is None or c[0] != key:
+            pin = torch.empty((1, *key[1:3], 3), dtype=torch.uint8, pin_memory=True).fill_(lb.padding_value)
+            c = self._pin_cache = (key, pin, pin[0].numpy(), torch.cuda.Event())
+        dst = c[2][top : top + nh, left : left + nw]
+        # Banded downscale stays bit-exact with cv2.resize only when h0 / nh is dyadic (nh // g is a power of 2).
+        g = math.gcd(h0, nh) if h0 > nh else 1
+        k = min(4, g, os.cpu_count() or 1) if g > 1 and not ((nh // g) & (nh // g - 1)) else 1
+        if (w0, h0) == (nw, nh):
+            dst[:] = x
+        elif k > 1:
+            if (pool := getattr(self, "_resize_pool", None)) is None:
+                self._resize_pool = pool = ThreadPoolExecutor(max_workers=3)
+            cuts, sh, du = [(g * i) // k for i in range(k + 1)], h0 // g, nh // g
+            bands = [(x[a * sh : b * sh], (nw, (b - a) * du), dst[a * du : b * du]) for a, b in zip(cuts, cuts[1:])]
+            futs = [pool.submit(cv2.resize, *b, interpolation=lb.interpolation) for b in bands[1:]]
+            cv2.resize(*bands[0], interpolation=lb.interpolation)
+            for f in futs:
+                f.result()
+        else:
+            cv2.resize(x, (nw, nh), dst, interpolation=lb.interpolation)
+        out = self._normalize_batch(c[1], non_blocking=True)
+        c[3].record(torch.cuda.current_stream(self.device))
+        return out
+
     def pre_transform(self, im: list[np.ndarray]) -> list[np.ndarray]:
         """Pre-transform input image before inference.
 
@@ -285,18 +343,17 @@ class BasePredictor:
         Returns:
             (list[np.ndarray]): List of transformed images.
         """
-        same_shapes = len({x.shape for x in im}) == 1
-        letterbox = LetterBox(
-            self.imgsz,
-            auto=same_shapes
-            and self.args.rect
-            and not self.scale_fill
-            and (self.model.format == "pt" or getattr(self.model, "dynamic", False)),
-            scale_fill=self.scale_fill,
-            stride=self.model.stride,
-        )
+        letterbox = self._letterbox(len({x.shape for x in im}) == 1)
         size = tuple(self.imgsz)
         return [x if x.shape[:2] == size and min(x.strides) >= 0 else letterbox(image=x) for x in im]
+
+    @staticmethod
+    def _orig_images(orig_imgs: torch.Tensor | list[np.ndarray]) -> np.ndarray | list[np.ndarray]:
+        """Restore tensor inputs for Results, reversing only RGB as in _normalize_batch."""
+        if isinstance(orig_imgs, list):
+            return orig_imgs
+        images = ops.convert_torch2numpy_batch(orig_imgs)
+        return images[..., ::-1] if images.shape[-1] == 3 else images
 
     def postprocess(self, preds, img, orig_imgs):
         """Post-process predictions for an image and return them."""

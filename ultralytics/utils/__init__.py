@@ -17,7 +17,7 @@ import tempfile
 import threading
 import time
 import warnings
-from functools import cached_property, lru_cache
+from functools import cached_property, lru_cache, wraps
 from math import isfinite
 from pathlib import Path
 from threading import Lock
@@ -538,7 +538,6 @@ class ThreadingLocked:
 
     def __call__(self, f):
         """Run thread-safe execution of function or method."""
-        from functools import wraps
 
         @wraps(f)
         def decorated(*args, **kwargs):
@@ -1844,6 +1843,9 @@ set_sentry()
 
 # Apply monkey patches
 torch.save = torch_save
+if not hasattr(np.issubdtype, "__dict__"):  # NumPy 2.6 builtin, on which TensorFlow fails to set attributes at import
+    # TODO: remove once TensorFlow releases https://github.com/tensorflow/tensorflow/pull/131183
+    np.issubdtype = wraps(np.issubdtype)(lambda arg1, arg2, *, _func=np.issubdtype: _func(arg1, arg2))
 if WINDOWS:
     # Apply cv2 patches for non-ASCII and non-UTF characters in image paths
     cv2.imread, cv2.imwrite, cv2.imshow = imread_unicode, imwrite, imshow

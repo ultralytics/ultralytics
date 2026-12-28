@@ -408,35 +408,29 @@ class LoadImagesAndVideos:
                 rows = rows[1:] if rows[:1] == [["source"]] else rows  # optional header row
                 path = [p for row in rows for p in row]
             path = [p.strip() for p in path if p.strip()]
-        files, skip_pdf = [], set()
+        images, videos, pdfs = [], [], []
         for p in path if isinstance(path, (list, tuple)) else [path]:
             a = str(Path(p).absolute())  # do not use .resolve() https://github.com/ultralytics/ultralytics/issues/2912
             if parent and not (glob.glob(a, recursive=True) if "*" in a else os.path.exists(a)):
                 a = str((parent / p).absolute())  # resolve unmatched manifest entries relative to the manifest
+            if "*" not in a and os.path.isdir(a):
+                a = os.path.join(glob.escape(a), "*.*")
             if "*" in a:
-                found = sorted(glob.glob(a, recursive=True))  # glob
-                files.extend(found)
-                if not a.lower().endswith(".pdf"):
-                    skip_pdf.update(found)
-            elif os.path.isdir(a):
-                found = sorted(glob.glob(os.path.join(glob.escape(a), "*.*")))  # dir
-                files.extend(found)
-                skip_pdf.update(found)
+                files = sorted(glob.glob(a, recursive=True))
             elif os.path.isfile(a):
-                files.append(a)  # files (absolute or relative to CWD)
+                files = [a]
             else:
                 raise FileNotFoundError(f"{p} does not exist")
 
-        # Define files as images, videos, or explicitly specified PDF documents
-        images, videos, pdfs = [], [], []
-        for f in files:
-            suffix = f.rpartition(".")[-1].lower()  # Get file extension without the dot and lowercase
-            if suffix in IMG_FORMATS:
-                images.append(f)
-            elif suffix in VID_FORMATS:
-                videos.append(f)
-            elif suffix in PDF_FORMATS and f not in skip_pdf:
-                pdfs.append(f)
+            # Only an explicit PDF path or PDF glob includes documents from this entry.
+            for f in files:
+                suffix = f.rpartition(".")[-1].lower()
+                if suffix in IMG_FORMATS:
+                    images.append(f)
+                elif suffix in VID_FORMATS and os.path.isfile(f):
+                    videos.append(f)
+                elif suffix in PDF_FORMATS and a.lower().endswith(".pdf"):
+                    pdfs.append(f)
         ni, nv, npdf = len(images), len(videos), len(pdfs)
 
         self.files = images + videos + pdfs

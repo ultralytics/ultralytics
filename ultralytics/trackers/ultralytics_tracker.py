@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import math
 from functools import lru_cache
 from types import SimpleNamespace
 
@@ -12,15 +13,16 @@ import numpy as np
 
 from ultralytics.engine.results import OBB, Boxes
 from ultralytics.utils.metrics import batch_probiou, bbox_ioa
-from ultralytics.utils.ops import linear_sum_assignment, scale_boxes
+from ultralytics.utils.ops import letterbox_span, linear_sum_assignment, scale_boxes
 
 from .basetrack import BaseTrack
 from .utils.gmc import GMC
 
 _VELOCITY_TIME = 2.0
 _INNOVATION_TIME = 0.22
-_GRID_Y = np.linspace(0.08, 0.92, 12, dtype=np.float32)[:, None]
+_GRID_Y = np.linspace(0.08, 0.92, 12, dtype=np.float32)[None, :]
 _GRID_X = np.linspace(0.18, 0.82, 6, dtype=np.float32)[None, :]
+_H_LUT = ((np.arange(256, dtype=np.uint16) * 8) // 180).astype(np.intp)
 _MOTION = ("state", "velocity", "variance", "cross", "velocity_variance")
 # Columns of a stored history endpoint: time, camera pose, P3 time, P3 availability, the four-wide _MOTION fields,
 # the two motion residuals, then the P3 mean and variance. _remember writes them in this order.
@@ -31,9 +33,9 @@ _POSE, _P3_TIME, _P3_KNOWN, _MOTION_COLUMNS, _RESIDUAL, _P3 = slice(1, 10), 10, 
 def _transition(dt):
     """Integrate exponentially damped velocity and white acceleration over dt seconds."""
     tau = _VELOCITY_TIME
-    decay = np.exp(-dt / tau)
-    step = -tau * np.expm1(-dt / tau)
-    integral = -0.5 * tau * np.expm1(-2 * dt / tau)
+    decay = math.exp(-dt / tau)
+    step = -tau * math.expm1(-dt / tau)
+    integral = -0.5 * tau * math.expm1(-2 * dt / tau)
     return decay, step, integral, tau**2 * (dt - 2 * step + integral)
 
 
@@ -43,24 +45,16 @@ def _innovation_transition(dt):
     decay = _transition(dt)[0]
     rate = 2 / _INNOVATION_TIME
     damping = 1 / _VELOCITY_TIME
-    zero = -np.expm1(-rate * dt) / rate
-    first = -decay * np.expm1(-(rate - damping) * dt) / (rate - damping)
-    second = -(decay**2) * np.expm1(-(rate - 2 * damping) * dt) / (rate - 2 * damping)
+    zero = -math.expm1(-rate * dt) / rate
+    first = -decay * math.expm1(-(rate - damping) * dt) / (rate - damping)
+    second = -(decay**2) * math.expm1(-(rate - 2 * damping) * dt) / (rate - 2 * damping)
     return max(0.0, zero - 2 * first + second) / damping**2, max(0.0, first - second) / damping, second
 
 
 def _l2_normalize(x):
-    """Normalize rows to unit L2 length while preserving dtype."""
-    return x / np.maximum(np.sqrt(np.einsum("ij,ij->i", x, x)[:, None]), 1e-8)
-
-
-def _whitened_cosine(track, det, bg, var, i, j, ti, dj):
-    """Compute per-pair scene-whitened cosine similarities using per-entity normalization."""
-    std = np.sqrt(np.maximum(var, 0.08 / det.shape[1]))
-    tf, df = np.empty_like(track), np.empty_like(det)
-    tf[ti] = _l2_normalize((track[ti] - bg) / std)
-    df[dj] = _l2_normalize((det[dj] - bg) / std)
-    return np.einsum("ij,ij->i", tf[i], df[j])
+    """Normalize rows to unit L2 length in place while preserving dtype."""
+    x /= np.maximum(np.sqrt(np.einsum("ij,ij->i", x, x)[:, None]), np.float32(1e-8))
+    return x
 
 
 def _color_features(img, boxes):
@@ -72,32 +66,30 @@ def _color_features(img, boxes):
     if img.ndim == 3 and img.shape[2] < 3:
         return None
     n, (h, w) = len(boxes), img.shape[:2]
-    bw, bh = (boxes[:, 2] - boxes[:, 0])[:, None, None], (boxes[:, 3] - boxes[:, 1])[:, None, None]
-    ys = np.clip((boxes[:, 1:2, None] + _GRID_Y[None] * bh).astype(np.int32), 0, h - 1)
-    xs = np.clip((boxes[:, 0:1, None] + _GRID_X[None] * bw).astype(np.int32), 0, w - 1)
-    if img.ndim == 2:
-        patches = cv2.cvtColor(np.ascontiguousarray(img[ys, xs]).reshape(-1, 6), cv2.COLOR_GRAY2BGR)
-    else:
-        patches = np.ascontiguousarray(img[ys, xs, :3]).reshape(-1, 6, 3)
-    hsv = cv2.cvtColor(patches, cv2.COLOR_BGR2HSV).reshape(n, 3, 24, 3)
-    base = (np.arange(n * 3, dtype=np.int32) * 24).reshape(n, 3, 1)
-    idx = np.concatenate(
-        (
-            base + ((hsv[..., 0].astype(np.uint16) * 8) // 180).astype(np.int32),
-            base + 8 + (hsv[..., 1] >> 5),
-            base + 16 + (hsv[..., 2] >> 5),
-        ),
-        axis=2,
-    )
-    weights = np.ones_like(idx, dtype=np.float32)
-    weights[:, :, :24] = hsv[..., 1].astype(np.float32) * np.float32(1.0 / 255.0)
-    hist = np.bincount(idx.ravel(), weights=weights.ravel(), minlength=n * 72).reshape(n, 72)
-    return _l2_normalize(np.sqrt(hist.astype(np.float32)))
+    if max(h, w) >= 32767:  # cv2.remap int16 coordinate limit
+        return None
+    x0, y0 = boxes[:, 0:1], boxes[:, 1:2]
+    fx = np.minimum(np.maximum(x0 + (boxes[:, 2:3] - x0) * _GRID_X, 0), w - 1)
+    fy = np.minimum(np.maximum(y0 + (boxes[:, 3:4] - y0) * _GRID_Y, 0), h - 1)
+    mxy = np.empty((n, 12, 6, 2), dtype=np.int16)
+    mxy[..., 0], mxy[..., 1] = fx[:, None, :], fy[:, :, None]
+    # Wide row layout ensures OpenCV BGR2HSV executes full SIMD loops instead of 6-pixel scalar tails.
+    patches = cv2.remap(img, mxy.reshape((1, n * 72, 2) if n <= 455 else (n, 72, 2)), None, cv2.INTER_NEAREST)
+    patches = cv2.cvtColor(patches, cv2.COLOR_GRAY2BGR) if img.ndim == 2 else patches[..., :3]
+    n3 = n * 3
+    hc, sc, vc = (c.reshape(n3, 24) for c in cv2.split(cv2.cvtColor(patches, cv2.COLOR_BGR2HSV)))
+    b8 = (np.arange(n3, dtype=np.intp) * 8)[:, None]
+    sv = np.concatenate((2 * b8 + (sc >> 5), 2 * b8 + 8 + (vc >> 5)), axis=1)
+    hist = np.empty((n3, 24), dtype=np.float32)
+    hist[:, :8] = np.bincount((b8 + _H_LUT[hc]).ravel(), weights=sc.ravel(), minlength=n3 * 8).reshape(n3, 8) / 255.0
+    hist[:, 8:] = np.bincount(sv.ravel(), minlength=n3 * 16).reshape(n3, 16)
+    hist = hist.reshape(n, 72)
+    return _l2_normalize(np.sqrt(hist, out=hist))
 
 
 def _corners(state):
     """Convert center and log extent into opposite corners."""
-    half = 0.5 * np.exp(state[..., 2:].clip(0, 10))
+    half = 0.5 * np.exp(np.minimum(np.maximum(state[..., 2:], 0.0), 10.0))
     return np.concatenate((state[..., :2] - half, state[..., :2] + half), axis=-1)
 
 
@@ -119,12 +111,12 @@ def _advance_motion(state, velocity, variance, cross, velocity_variance, residua
     decay, step, integral, integrated = _transition(dt)
     state += step * velocity
     velocity *= decay
-    extent = np.exp(state[..., 2:].clip(0, 10))
+    extent = np.exp(np.minimum(np.maximum(state[..., 2:], 0.0), 10.0))
     # Widen the center forecast as speed or time between observations increases.
-    span2 = np.square(extent)
+    span2 = extent * extent
     scale = min(1.0, dt / 0.1)
-    energy = np.square(velocity[..., :2]) + (0.5 * scale) ** 2 * span2
-    process = 0.63**2 * scale * span2 + np.minimum(0.85**2 * scale * span2, 0.54**2 * energy)
+    energy = velocity[..., :2] * velocity[..., :2] + (0.5 * scale) ** 2 * span2
+    process = 0.63**2 * scale * span2 + 0.5**2 * energy
     noise = np.concatenate((process, np.full_like(extent, 0.315**2)), axis=-1)
     excess = span2 * residual_noise
     qxx, qxv, qvv = _innovation_transition(dt)
@@ -177,10 +169,7 @@ class UltralyticsTracker:
         fields = ("state", "anchor", "variance", "velocity_variance", "cross", "velocity")
         if "obb" in self.data:
             fields += ("obb",)
-        if keep.all():
-            state = {k: self.data[k].copy() for k in fields}
-        else:
-            state = {k: self.data[k][keep] for k in fields}
+        state = {k: self.data[k][keep] for k in fields}
         return state, self._predict(warp, dt, state)
 
     def _predict(self, warp, dt, motion=None):
@@ -197,8 +186,8 @@ class UltralyticsTracker:
             keep = self._keep(self.time + dt)
             memory, last = memory[keep], last[keep]
         start = self.time if motion is not None else self.time - dt
-        age = np.maximum(0, start - last)
-        residual_noise = 2 * np.minimum(4, memory**2) * np.exp(-2 * age[:, None] / _INNOVATION_TIME)
+        age = np.maximum(0.0, start - last).astype(np.float32)
+        residual_noise = 2 * np.minimum(4, memory * memory) * np.exp(-2 * age[:, None] / _INNOVATION_TIME)
         extent, d["cross"], d["velocity_variance"] = _advance_motion(*state, residual_noise, dt)
         return extent
 
@@ -207,8 +196,8 @@ class UltralyticsTracker:
         """Estimate visible detection edges from image boundaries and overlapping foreground boxes."""
         low, high = boxes[:, :2], boxes[:, 2:]
         border = np.maximum(2.0, 0.025 * size)
-        trust_low = (low / border).clip(0, 1)
-        trust_high = ((np.asarray(shape[::-1], np.float32) - high) / border).clip(0, 1)
+        trust_low = np.minimum(np.maximum(low / border, 0.0), 1.0)
+        trust_high = np.minimum(np.maximum((np.asarray(shape[::-1], np.float32) - high) / border, 0.0), 1.0)
         foreground = (conf > 0.45).nonzero()[0]
         if not rotated and len(boxes) > 1 and len(foreground):
             dx = np.maximum(
@@ -244,200 +233,180 @@ class UltralyticsTracker:
     @staticmethod
     def _scene_stats(mean, var, features, dt):
         """Update exponentially weighted scene feature mean and per-channel variance."""
-        current = features.mean(0)
+        inv_n = 1.0 / len(features)
+        current = np.add.reduce(features, 0) * inv_n
         if mean is None:
             return current, np.full_like(current, 0.5 / len(current))
-        gain = float(-np.expm1(-dt))
-        delta = current - mean
-        spread = ((features - current) ** 2).mean(0)
-        return mean + gain * delta, (1 - gain) * var + gain * (spread + (1 - gain) * delta**2)
-
-    def _association_geometry(
-        self, boxes, state, size, conf, label, extent, visibility, pred, age, missed, rest, dt, obb=None
-    ):
-        """Return overlap, geometric scores that favor detections of the track's class, and motion gates."""
-        d = self.data
-        iou = (
-            batch_probiou(np.column_stack((d["state"][:, :2], d["obb"])), obb).numpy()
-            if obb is not None
-            else bbox_ioa(pred, boxes, iou=True)
-        )
-        dx = state[:, 0] - d["state"][:, 0, None]
-        dy = state[:, 1] - d["state"][:, 1, None]
-        noise = (size * 0.13) ** 2
-        var_x = d["variance"][:, 0, None] + noise[:, 0]
-        var_y = d["variance"][:, 1, None] + noise[:, 1]
-        distance = dx**2 / var_x + dy**2 / var_y
-        # Reconstruct only detector edges that could be hidden from view.
-        low, high = boxes[:, :2], boxes[:, 2:]
-        same_label = label == d["label"][:, None]
-        if obb is None:
-            i, j = ((iou > 0.05) & same_label & ((visibility[0] < 0.95) | (visibility[1] < 0.95)).any(1)).nonzero()
-            if len(i):
-                correction_low = np.minimum(0, pred[i, :2] - low[j]) * (1 - visibility[0][j])
-                correction_high = np.maximum(0, pred[i, 2:] - high[j]) * (1 - visibility[1][j])
-                corrected_low = low[j] + 0.5 * correction_low
-                corrected_high = high[j] + 0.5 * correction_high
-                corrected_size = corrected_high - corrected_low
-                inter = np.maximum(0, np.minimum(pred[i, 2:], corrected_high) - np.maximum(pred[i, :2], corrected_low))
-                common_area = inter[:, 0] * inter[:, 1]
-                revised_iou = common_area / np.maximum(
-                    1.0, extent[i, 0] * extent[i, 1] + corrected_size[:, 0] * corrected_size[:, 1] - common_area
-                )
-                residual = (corrected_low + corrected_high) * 0.5 - d["state"][i, :2]
-                revised_distance = residual[:, 0] ** 2 / var_x[i, j] + residual[:, 1] ** 2 / var_y[i, j]
-                # Keep the original geometry as a separate observation hypothesis.
-                iou[i, j] = np.maximum(iou[i, j], revised_iou)
-                distance[i, j] = np.minimum(distance[i, j], revised_distance)
-        # Another class must strongly overlap: a flickering label stays on the same box without merging distinct objects.
-        # Widen the missed-track motion gate at >=3.3 fps in sparse scenes for fast occlusions without crossing crowds.
-        gate = (
-            ((distance < np.where(missed[:, None] & (dt <= 0.3), 49 - 24 * self.density, 25)) | (iou > 0.1))
-            & same_label
-        ) | (iou > 0.5)
-        # A nearby center can support a fast target even when its boxes barely overlap.
-        i, j = np.nonzero(gate)
-        aligned = iou[i, j]
-        if obb is None:
-            overlap = np.maximum(0, np.minimum(pred[i, 3], boxes[j, 3]) - np.maximum(pred[i, 1], boxes[j, 1]))
-            aligned = aligned * (0.5 + 0.5 * overlap / np.maximum(extent[i, 1] + size[j, 1] - overlap, 1))
-        delta = np.abs(state[j, 2:] - d["state"][i, 2:])
-        step_sq = (dx[i, j] / extent[i, 0]) ** 2 + (dy[i, j] / extent[i, 1]) ** 2
-        rest_penalty = np.where(missed[i], 5.0 * step_sq, 2.2 * np.log1p(step_sq)) * rest[i] * min(1.0, dt) ** 2
-        quality = (0.82 - 0.17 * self.density) * np.exp(
-            -delta[:, 0]
-            - delta[:, 1]
-            - missed[i] * age[i]
-            - distance[i, j] / (20.0 - 6.0 * self.density)
-            - rest_penalty
-        )
-        decay = np.exp(-0.4 * np.abs(conf[j] - d["confidence"][i]) / (1 + age[i]))
-        score = np.zeros_like(iou)
-        # Prefer the track's own class.
-        score[i, j] = (aligned + (1 - aligned) * quality).astype(iou.dtype) * decay * np.where(same_label[i, j], 1, 0.5)
-        return iou, score, gate
+        gain = -math.expm1(-dt)
+        delta, diff = current - mean, features - current
+        spread = np.einsum("ij,ij->j", diff, diff) * inv_n
+        return mean + gain * delta, (1 - gain) * var + gain * (spread + (1 - gain) * delta * delta)
 
     def _associate(
         self, geometry, conf, label, features, extent, visibility, quadrants, pred, dt, obb=None, color=None
     ):
+        """Score gated track-detection pairs on sparse 1D arrays and solve two-stage assignment."""
         d = self.data
         boxes, state, size = geometry
+        n, m = len(pred), len(boxes)
+        match = np.full(m, -1, np.int32)
+        st_t, vel_t, var_t = d["state"], d["velocity"], d["variance"]
         age = (self.time - d["last"]).astype(np.float32)
         missed = d["missed"] > 0
+        area_t = extent[:, 0] * extent[:, 1]
         # Undo _predict velocity damping so lost moving tracks are not mistaken for resting targets.
-        speed = np.sqrt((d["velocity"][:, 0] ** 2 + d["velocity"][:, 1] ** 2) / (extent[:, 0] * extent[:, 1]))
-        speed *= np.exp(np.minimum(60.0, age) / _VELOCITY_TIME)
+        speed = np.sqrt((vel_t[:, 0] ** 2 + vel_t[:, 1] ** 2) / area_t) * np.exp(np.minimum(60.0, age) / _VELOCITY_TIME)
         rest = np.where(d["hits"] >= 3, 1.0 - np.minimum(1.0, speed / 0.3), 0.0)
-        iou, score, gate = self._association_geometry(
-            boxes, state, size, conf, label, extent, visibility, pred, age, missed, rest, dt, obb=obb
+        iou = (
+            batch_probiou(np.column_stack((st_t[:, :2], d["obb"])), obb).numpy()
+            if obb is not None
+            else bbox_ioa(pred, boxes, iou=True)
         )
-        score *= np.exp(-age * (0.15 - 0.12 * rest * min(1.0, dt) + 0.2 * self.density))[:, None]
-        competitors = np.count_nonzero(gate, axis=0) > 1
-        ambiguous = competitors | missed[:, None]
+        dx, dy = state[:, 0] - st_t[:, 0:1], state[:, 1] - st_t[:, 1:2]
+        vx, vy = var_t[:, 0:1] + (0.13 * size[:, 0]) ** 2 + 1.0, var_t[:, 1:2] + (0.13 * size[:, 1]) ** 2 + 1.0
+        dist = dx * dx / vx + dy * dy / vy
+        same_label = label == d["label"][:, None]
+        # Reconstruct only detector edges that could be hidden from view.
+        if obb is None and (occl := ((visibility[0] < 0.95) | (visibility[1] < 0.95)).any(1)).any():
+            ri, rj = ((iou > 0.05) & same_label & occl).nonzero()
+            if len(ri):
+                c_lo = boxes[rj, :2] + 0.5 * np.minimum(0.0, pred[ri, :2] - boxes[rj, :2]) * (1 - visibility[0][rj])
+                c_hi = boxes[rj, 2:] + 0.5 * np.maximum(0.0, pred[ri, 2:] - boxes[rj, 2:]) * (1 - visibility[1][rj])
+                c_sz = c_hi - c_lo
+                r_int = np.maximum(0.0, np.minimum(pred[ri, 2:], c_hi) - np.maximum(pred[ri, :2], c_lo))
+                ca = r_int[:, 0] * r_int[:, 1]
+                res = (c_lo + c_hi) * 0.5 - st_t[ri, :2]
+                # Keep the original geometry as a separate observation hypothesis.
+                iou[ri, rj] = np.maximum(iou[ri, rj], ca / np.maximum(1.0, area_t[ri] + c_sz[:, 0] * c_sz[:, 1] - ca))
+                dist[ri, rj] = np.minimum(dist[ri, rj], res[:, 0] ** 2 / vx[ri, rj] + res[:, 1] ** 2 / vy[ri, rj])
+        # Another class must strongly overlap: a flickering label stays on the same box without merging distinct objects.
+        # Widen motion gate in sparse or low-fps scenes for abrupt maneuvers and occlusions; keep high-fps crowds tight.
+        thresh = 56 - 31 * self.density
+        gate = (((dist < thresh) | (iou > 0.1)) & same_label) | (iou > 0.5)
+        gi, gj = gate.nonzero()
+        if not len(gi):
+            return match
+        iou_g = iou[gi, gj]
+        aligned = iou_g
+        if obb is None:
+            overlap = np.maximum(0.0, np.minimum(pred[gi, 3], boxes[gj, 3]) - np.maximum(pred[gi, 1], boxes[gj, 1]))
+            aligned = aligned * (0.5 + 0.5 * overlap / np.maximum(extent[gi, 1] + size[gj, 1] - overlap, 1.0))
+        mi_g, age_g, rest_g, dt_c = missed[gi], age[gi], rest[gi], min(1.0, dt)
+        exp_arg = (
+            -np.abs(state[gj, 2] - st_t[gi, 2])
+            - np.abs(state[gj, 3] - st_t[gi, 3])
+            - dist[gi, gj] / (20.0 - 6.0 * self.density)
+        )
+        if has_mi := bool(mi_g.any()):
+            exp_arg -= mi_g * age_g
+        if rest_g.any():
+            step_sq = (dx[gi, gj] / extent[gi, 0]) ** 2 + (dy[gi, gj] / extent[gi, 1]) ** 2
+            exp_arg -= np.where(mi_g, 5.0 * step_sq, 2.2 * np.log1p(step_sq)) * rest_g * (dt_c * dt_c)
+        conf_j = conf[gj]
+        s = (aligned + (1 - aligned) * ((0.82 - 0.17 * self.density) * np.exp(exp_arg))) * np.exp(
+            -0.4 * np.abs(conf_j - d["confidence"][gi]) / (1 + age_g)
+            - age_g * (0.15 + 0.2 * self.density - 0.12 * dt_c * rest_g)
+        )
+        # Prefer the track's own class.
+        s *= np.where(same_label[gi, gj], 1.0, 0.5)
+        amb_g = (np.bincount(gj, minlength=m)[gj] > 1) | mi_g
         has_p3 = features is not None and self.background is not None
-        if has_p3:
+        if has_p3 and len(p3 := (amb_g & d["has_feature"][gi]).nonzero()[0]):
             # Score channel likelihoods when tracks compete or a target returns after a gap.
-            known = gate & d["has_feature"][:, None]
-            i, j = (known & ambiguous).nonzero()
-            if len(i):
-                scale, candidate = np.maximum(0.3, 1 - iou[i, j]), features[j]
-                appearance_age = (self.time - d["appearance_time"][i, None]).astype(np.float32)
-                variance = np.maximum(d["appearance_var"][i], 0.06 / features.shape[1]) * (1 + appearance_age)
-                scene = np.maximum(self.between, 0.08 / features.shape[1])
-                variance = np.maximum(variance, 0.08 * scene)
-                other = 3 * scene + (candidate - self.background) ** 2
-                same = 3 * variance + (candidate - d["appearance"][i]) ** 2
-                channel_evidence = 2 * np.log(other / same) + 1.5 * np.log(variance / scene)
-                if quadrants is not None:
-                    evidence_by_quadrant = channel_evidence.reshape(len(i), 4, features.shape[1] // 4).mean(2)
-                    reliability = 1 - 0.9 * (1 - quadrants[j])
-                    evidence = np.einsum("ij,ij->i", evidence_by_quadrant, reliability) / reliability.sum(1)
-                else:
-                    evidence = channel_evidence.mean(1)
-                delta_p3 = np.where(
-                    score[i, j] >= 0.2,
-                    (0.5 + evidence).clip(0, 1) - 0.3,
-                    evidence.clip(0, 0.7) * np.exp(-age[i] / 2.5),
-                )
-                score[i, j] += 0.4 * delta_p3 * scale
+            pi, pj, fd = gi[p3], gj[p3], features.shape[1]
+            cand, scene = features[pj], np.maximum(self.between, np.float32(0.08 / fd))
+            var = np.maximum(
+                np.maximum(d["appearance_var"][pi], np.float32(0.06 / fd))
+                * (1 + (self.time - d["appearance_time"][pi, None]).astype(np.float32)),
+                0.08 * scene,
+            )
+            ce = 2 * np.log((3 * scene + (cand - self.background) ** 2) / (3 * var + (cand - d["appearance"][pi]) ** 2))
+            ce += 1.5 * np.log(var / scene)
+            if quadrants is not None:
+                rel = 0.1 + 0.9 * quadrants[pj]
+                evidence = np.einsum("ij,ij->i", ce.reshape(len(pi), 4, fd // 4).mean(2), rel) / rel.sum(1)
+            else:
+                evidence = ce.mean(1)
+            s_p = s[p3]
+            dp3 = np.where(
+                s_p >= 0.2,
+                np.minimum(np.maximum(0.5 + evidence, 0.0), 1.0) - 0.3,
+                np.minimum(np.maximum(evidence, 0.0), 0.7) * np.exp(-age[pi] / 2.5),
+            )
+            s[p3] = s_p + 0.4 * dp3 * np.maximum(0.3, 1 - iou_g[p3])
         if color is not None and self.color_bg is not None:
-            cue = (d["color"], color, self.color_bg, self.color_var, d["has_color"], np.float32(0.35))
+            cue = (d["color"], color, self.color_bg, self.color_var, d["has_color"], 0.35)
         elif has_p3:
-            cue = (d["appearance"], features, self.background, self.between, d["has_feature"], np.float32(0.25))
+            cue = (d["appearance"], features, self.background, self.between, d["has_feature"], 0.25)
         else:
             cue = None
         if cue is not None:
-            # Scene-whitened cosine: discount weaker competitors and rescue occluded tracks.
+            # Isolated 1-to-1 non-missed pairs contribute exact 0 and are skipped.
             t_app, d_app, bg, var, has_app, w_cos = cue
-            pair = gate & has_app[:, None]
-            if pair.any():
-                i, j = np.nonzero(pair)
-                ti, dj = np.flatnonzero(pair.any(1)), np.flatnonzero(pair.any(0))
-                cos = _whitened_cosine(t_app, d_app, bg, var, i, j, ti, dj)
-                high = np.full(len(boxes), -1.0, dtype=np.float32)
-                np.maximum.at(high, j, cos)
-                peak = np.full(len(pred), -1.0, dtype=np.float32)
-                np.maximum.at(peak, i, cos)
-                score[i, j] += w_cos * (cos - np.maximum(high[j], peak[i])) + np.float32(0.50) * missed[i] * np.exp(
-                    -age[i]
-                ) * np.maximum(np.float32(0.0), cos - np.float32(0.30))
-        score -= (0.25 + 0.1 * self.density) * np.maximum(0, 0.6 - conf)
+            if len(ci_idx := ((amb_g | (np.bincount(gi, minlength=n)[gi] > 1)) & has_app[gi]).nonzero()[0]):
+                ci, cj = gi[ci_idx], gj[ci_idx]
+                inv_std = 1.0 / np.sqrt(np.maximum(var, np.float32(0.08 / d_app.shape[1])))
+                ti_u, dj_u = np.bincount(ci, minlength=n).nonzero()[0], np.bincount(cj, minlength=m).nonzero()[0]
+                tf = _l2_normalize((t_app[ti_u] - bg) * inv_std)
+                df = _l2_normalize((d_app[dj_u] - bg) * inv_std)
+                rmap, cmap = np.empty(n, np.intp), np.empty(m, np.intp)
+                rmap[ti_u], cmap[dj_u] = np.arange(len(ti_u)), np.arange(len(dj_u))
+                cos = (tf @ df.T)[rmap[ci], cmap[cj]]
+                high, peak = np.full(m, -1.0, np.float32), np.full(n, -1.0, np.float32)
+                np.maximum.at(high, cj, cos)
+                np.maximum.at(peak, ci, cos)
+                s[ci_idx] += w_cos * (cos - np.maximum(high[cj], peak[ci]))
+                if has_mi and len(mc := missed[ci].nonzero()[0]):
+                    s[ci_idx[mc]] += 0.50 * np.exp(-age[ci[mc]]) * np.maximum(0.0, cos[mc] - 0.30)
+        s -= (0.25 + 0.1 * self.density) * np.maximum(0.0, 0.6 - conf_j)
         # Prefer motion along the last observed heading, with less weight after a gap or at low speed.
-        i, j = np.nonzero(ambiguous & (score > 0.14))
-        if len(i):
-            v = d["velocity"][i, :2] / extent[i]
-            w = (state[j, :2] - d["anchor"][i, :2]) / extent[i]
-            reliable = np.exp(-age[i] / 0.6) * (1.0 - iou[i, j])
-            norm = np.sqrt((np.einsum("ij,ij->i", v, v) + 0.16) * (np.einsum("ij,ij->i", w, w) + 0.0625))
-            correction = np.einsum("ij,ij->i", v, w) / norm
-            score[i, j] += 0.22 * reliable * correction
-        match = np.full(len(boxes), -1, np.int32)
+        if len(hd := (amb_g & (s > 0.14)).nonzero()[0]):
+            hi, hj = gi[hd], gj[hd]
+            ex, ey = extent[hi, 0], extent[hi, 1]
+            vx_h, vy_h = vel_t[hi, 0] / ex, vel_t[hi, 1] / ey
+            wx, wy = (state[hj, 0] - d["anchor"][hi, 0]) / ex, (state[hj, 1] - d["anchor"][hi, 1]) / ey
+            s[hd] += (
+                0.22
+                * np.exp(-age[hi] / 0.6)
+                * (1 - iou_g[hd])
+                * (vx_h * wx + vy_h * wy)
+                / np.sqrt((vx_h * vx_h + vy_h * vy_h + 0.16) * (wx * wx + wy * wy + 0.0625))
+            )
         # Prefer recent, confident matches. Unconfirmed tracks can still compete for unclaimed observations.
         mature = np.isfinite(d["reported"])
         recent = np.exp(d["reported"] - self.time).astype(np.float32)
-        priority = np.where(mature, (0.5 + 0.5 * recent) * (1.0 + d["confidence"]), 0.12)
-        reward = (
-            np.maximum(0.0, score - 0.20 + 0.07 * recent[:, None] - 0.04 * self.density * missed[:, None])
-            * priority[:, None]
+        priority = np.where(mature, (0.5 + 0.5 * recent) * (1 + d["confidence"]), 0.12)
+        rew = (
+            np.maximum(0.0, s - (0.20 - 0.07 * recent + 0.04 * self.density * missed)[gi]) * priority[gi] * (1 + conf_j)
         )
-        reward *= 1.0 + conf
         weak = conf < self.args.track_low_thresh
-        if weak.any():
+        has_weak = bool(weak.any())
+        if has_weak:
             # A faint observation can update motion for an established identity, but cannot start or report a track.
-            known = mature & (self.time - d["trusted"] <= 0.25) & (d["peak"] >= 0.75)
-            reward[:, weak] *= known[:, None] & (iou[:, weak] >= 0.30)
+            wg = weak[gj].nonzero()[0]
+            rew[wg] *= (mature & (self.time - d["trusted"] <= 0.25) & (d["peak"] >= 0.75))[gi[wg]] & (iou_g[wg] >= 0.30)
         # Match trusted detections first. Only the remaining tracks can use weaker observations for motion.
-        for group in (~weak, weak):
-            detections = np.flatnonzero(group)
-            if len(detections):
-                group_reward = reward if len(detections) == len(boxes) else reward[:, detections]
-                active = np.flatnonzero(group_reward.any(1))
-                if len(active):
-                    a, b = linear_sum_assignment(-group_reward[active])
-                    a = active[a]
-                    use = group_reward[a, b] > 0
-                    match[detections[b[use]]] = a[use]
-                    reward[a[use]] = 0
+        used = np.zeros(n, bool) if has_weak else None
+        for strong in (True, False) if has_weak else (True,):
+            ok = (rew > 0) & ((~weak[gj] if strong else weak[gj] & ~used[gi]) if has_weak else True)
+            if not len(p := ok.nonzero()[0]):
+                continue
+            pi, pj, pr = gi[p], gj[p], rew[p]
+            solo = (np.bincount(pi, minlength=n)[pi] == 1) & (np.bincount(pj, minlength=m)[pj] == 1)
+            match[pj[solo]] = pi[solo]
+            if len(r := (~solo).nonzero()[0]):
+                ri, rj = pi[r], pj[r]
+                ru, cu = np.bincount(ri, minlength=n).nonzero()[0], np.bincount(rj, minlength=m).nonzero()[0]
+                rmap, cmap = np.empty(n, np.intp), np.empty(m, np.intp)
+                rmap[ru], cmap[cu] = np.arange(len(ru)), np.arange(len(cu))
+                cost = np.zeros((len(ru), len(cu)), np.float32)
+                cost[rmap[ri], cmap[rj]] = -pr[r]
+                a, b = linear_sum_assignment(cost)
+                use = cost[a, b] < 0
+                match[cu[b[use]]] = ru[a[use]]
+            if has_weak and strong:
+                used[match[match >= 0]] = True
         return match
-
-    def _observation_error(self, k, obs, boxes, visibility, predicted):
-        """Correct edges that truncate a predicted box and return the resulting innovation."""
-        d = self.data
-        # Treat a detector edge hidden by the image boundary or another object as a censored measurement.
-        # Only correct innovations consistent with the hidden edge truncating the measured box.
-        low, high = boxes[obs, :2], boxes[obs, 2:]
-        trust_low, trust_high = visibility[0][obs], visibility[1][obs]
-        correction_low = np.minimum(0, predicted[:, :2] - low) * (1 - trust_low)
-        correction_high = np.maximum(0, predicted[:, 2:] - high) * (1 - trust_high)
-        # A detection cut by the frame cannot tell us how far the object extends beyond the image.
-        span = high - low
-        correction_low = np.maximum(correction_low, -span)
-        correction_high = np.minimum(correction_high, span)
-        low += 0.8 * correction_low
-        high += 0.8 * correction_high
-        revised = np.concatenate(((low + high) / 2, np.log(np.maximum(high - low, 1))), 1)
-        delta = revised - d["state"][k]
-        return delta, low, high, trust_low, trust_high, correction_low, correction_high
 
     def _update_matches(
         self, obs, k, reliable, geometry, conf, visibility, dt, pred, features=None, quadrants=None, color=None
@@ -445,95 +414,106 @@ class UltralyticsTracker:
         """Apply the accepted observations to their motion and appearance posteriors."""
         d = self.data
         boxes, state, size = geometry
-        observed_size = size[obs]
-        noise = 1.6 * np.concatenate((observed_size * 0.06, np.full_like(observed_size, 0.10)), 1) ** 2
-        noise *= 1.0 + 6.0 * (1.0 - conf[obs, None]) ** 2
-
-        delta, low, high, trust_low, trust_high, correction_low, correction_high = self._observation_error(
-            k, obs, boxes, visibility, pred[k]
-        )
-        prior_var, prior_cross = d["variance"][k], d["cross"][k]
+        obs_conf, obs_state = conf[obs], state[obs]
+        dc = 1.0 - obs_conf
+        scale_n = (1.6 * (1.0 + 6.0 * dc * dc))[:, None]
+        noise = np.empty((len(k), 4), np.float32)
+        s06 = size[obs] * 0.06
+        noise[:, :2], noise[:, 2:] = s06 * s06 * scale_n, 0.01 * scale_n
+        st_k, prior_var, prior_cross = d["state"][k], d["variance"][k], d["cross"][k]
+        tl, th = visibility[0][obs], visibility[1][obs]
+        # Treat a detector edge hidden by the image boundary or another object as a censored measurement.
+        delta, cidx = np.concatenate(((boxes[obs, :2] + boxes[obs, 2:]) * 0.5, obs_state[:, 2:]), 1) - st_k, None
+        hidden = ((tl < 1.0) | (th < 1.0)).any(1)
+        if len(vm := hidden.nonzero()[0]):
+            kv, ov = k[vm], obs[vm]
+            lo_v, hi_v = boxes[ov, :2], boxes[ov, 2:]
+            sp_v = hi_v - lo_v
+            cl_v = np.maximum(np.minimum(0.0, pred[kv, :2] - lo_v) * (1 - tl[vm]), -sp_v)
+            ch_v = np.minimum(np.maximum(0.0, pred[kv, 2:] - hi_v) * (1 - th[vm]), sp_v)
+            if len(cm := ((cl_v != 0) | (ch_v != 0)).any(1).nonzero()[0]):
+                cidx, cl_c, ch_c = vm[cm], cl_v[cm], ch_v[cm]
+                lo_c, hi_c = lo_v[cm] + 0.8 * cl_c, hi_v[cm] + 0.8 * ch_c
+                delta[cidx, :2] = (lo_c + hi_c) * 0.5 - st_k[cidx, :2]
+                delta[cidx, 2:] = np.log(np.maximum(hi_c - lo_c, 1.0)) - st_k[cidx, 2:]
         total = prior_var + noise
+        if (first := (d["hits"][k] == 1) & reliable & ~hidden).any():
+            # Second-hit MLE velocity update: inflate covariance only when displacement exceeds prior uncertainty.
+            gap_ml = (self.time - d["last"][k]).astype(np.float32)
+            s_ml = np.maximum(0.0, delta[:, :2] ** 2 - 2.0 * total[:, :2]) * (first & (gap_ml > 0))[:, None]
+            r_ml = 1.0 / (_VELOCITY_TIME * np.expm1(np.maximum(1e-4, gap_ml)[:, None] / _VELOCITY_TIME))
+            prior_var[:, :2] += s_ml
+            total[:, :2] += s_ml
+            prior_cross[:, :2] += r_ml * s_ml
+            d["velocity_variance"][k, :2] += r_ml * r_ml * s_ml
         # Large center and size errors in a weak observation are evidence of detector noise.
-        position_error = delta[:, :2] / np.sqrt(total[:, :2])
-        center_error = np.einsum("ij,ij->i", position_error, position_error)
+        pe = delta[:, :2] / np.sqrt(total[:, :2])
+        center_error = pe[:, 0] ** 2 + pe[:, 1] ** 2
         size_error = delta[:, 2] ** 2 / total[:, 2] + delta[:, 3] ** 2 / total[:, 3]
         memory, missed = d["innovation_mean"][k], d["missed"][k]
-        agreement = np.maximum(0, np.einsum("ij,ij->i", memory, position_error))
-        weak = (1 - conf[obs]) * np.minimum(1, size_error / 3) / (1 + agreement)
-        total += noise * np.minimum(4, 0.8 * np.maximum(0, center_error - 2) * weak)[:, None]
-        gain = prior_var / total
-        vel_gain = prior_cross / total
+        agreement = np.maximum(0.0, memory[:, 0] * pe[:, 0] + memory[:, 1] * pe[:, 1])
+        weak = dc * np.minimum(1.0, size_error / 3.0) / (1 + agreement)
+        if extra := bool((center_error > 2.0).any()):
+            total += noise * np.minimum(4.0, 0.8 * np.maximum(0.0, center_error - 2.0) * weak)[:, None]
+        inv_tot = 1.0 / total
+        gain, vel_gain = prior_var * inv_tot, prior_cross * inv_tot
         position, motion = gain * delta, vel_gain * delta
-        clipped = ((correction_low != 0) | (correction_high != 0)).any(1)
-        if clipped.any():
+        if cidx is not None:
             # Project independent edge noise into each center and log-size measurement pair.
-            span = np.maximum(high[clipped] - low[clipped], 1)
-            edge_low, edge_high = (0.8 * correction_low[clipped]) ** 2, (0.8 * correction_high[clipped]) ** 2
-            edge_var = edge_low + edge_high
-            center_var = total[clipped, :2] + 0.25 * edge_var
-            size_var = total[clipped, 2:] + edge_var / span**2
-            center_size_cov = 0.5 * (edge_high - edge_low) / span
-            determinant = center_var * size_var - center_size_cov**2
-            dx, ds = delta[clipped, :2], delta[clipped, 2:]
-            residual = np.column_stack(
-                (
-                    (size_var * dx - center_size_cov * ds) / determinant,
-                    (center_var * ds - center_size_cov * dx) / determinant,
-                )
-            ).astype(low.dtype)
-            diagonal = np.column_stack((size_var, center_var))
-            determinant = np.concatenate((determinant, determinant), 1)
-            delta[clipped] = residual * total[clipped]
-            position[clipped] = prior_var[clipped] * residual
-            motion[clipped] = prior_cross[clipped] * residual
-            gain[clipped] = prior_var[clipped] * diagonal / determinant
-            vel_gain[clipped] = prior_cross[clipped] * diagonal / determinant
+            span_c = np.maximum(hi_c - lo_c, 1.0)
+            el, eh = (0.8 * cl_c) ** 2, (0.8 * ch_c) ** 2
+            ev, tot_c = el + eh, total[cidx]
+            cv, sv, csc = tot_c[:, :2] + 0.25 * ev, tot_c[:, 2:] + ev / span_c**2, 0.5 * (eh - el) / span_c
+            inv_det = 1.0 / (cv * sv - csc * csc)
+            dx_c, ds_c = delta[cidx, :2], delta[cidx, 2:]
+            res = np.column_stack(((sv * dx_c - csc * ds_c) * inv_det, (cv * ds_c - csc * dx_c) * inv_det))
+            pv_c, pc_c, diag = prior_var[cidx], prior_cross[cidx], np.column_stack((sv * inv_det, cv * inv_det))
+            delta[cidx], position[cidx], motion[cidx] = res * tot_c, pv_c * res, pc_c * res
+            gain[cidx], vel_gain[cidx] = pv_c * diag, pc_c * diag
         d["velocity"][k] += motion
-        d["state"][k] += position
-        norm = delta[:, :2] / np.sqrt(total[:, :2])
-        reliability = trust_low * trust_high
-        alpha_motion = (-np.expm1(-dt / _INNOVATION_TIME)) * reliable * (missed == 1)
-        d["innovation_mean"][k] = memory + alpha_motion[:, None] * (norm.clip(-3, 3) * reliability - memory)
+        d["state"][k] = st_k + position
+        norm = delta[:, :2] / np.sqrt(total[:, :2]) if (extra or cidx is not None) else pe
+        alpha_m = ((-math.expm1(-dt / _INNOVATION_TIME)) * (reliable & (missed == 1))).astype(np.float32)[:, None]
+        d["innovation_mean"][k] = memory + alpha_m * (np.minimum(np.maximum(norm, -3.0), 3.0) * (tl * th) - memory)
         d["velocity_variance"][k] -= vel_gain * prior_cross
-        d["cross"][k] = prior_cross * (1 - gain)
-        d["variance"][k] = prior_var * (1 - gain)
+        g1 = 1 - gain
+        d["cross"][k], d["variance"][k] = prior_cross * g1, prior_var * g1
+        hits_k = d["hits"][k]
         if features is not None or color is not None:
             # Downweight appearance updates from low-confidence or poorly localized observations.
-            innovation = np.einsum("ij,ij->i", norm, norm)
-            quality = (0.25 + conf[obs] - 0.12 * innovation).clip(0.10, 1).astype(np.float32)[:, None]
-            hits_rate = 1 / (1 + d["hits"][k])
-            if features is not None:
-                alpha = np.maximum(0.12, hits_rate).astype(np.float32)[:, None] * quality
-                if quadrants is not None:
-                    reliability = 1 - 0.75 * (1 - quadrants[obs])
-                    alpha = np.repeat(alpha * reliability, features.shape[1] // 4, axis=1)
-                alpha[~reliable] = 0
-                first = reliable & ~d["has_feature"][k]
-                d["appearance"][k[first]] = features[obs[first]]
-                observed = k[reliable]
-                d["has_feature"][observed] = True
-                d["appearance_time"][observed] = self.time
-                appearance = d["appearance"][k]
-                diff = features[obs] - appearance
-                d["appearance"][k] = appearance + alpha * diff
-                d["appearance_var"][k] = (1 - alpha) * (d["appearance_var"][k] + alpha * diff**2)
-            if color is not None:
-                ca = np.maximum(min(0.50, -np.expm1(-dt / 1.50)), hits_rate).astype(np.float32)[:, None] * quality
-                ca[~reliable] = 0
-                cfirst = reliable & ~d["has_color"][k]
-                d["has_color"][k[reliable]] = True
-                current = d["color"][k]
-                current[cfirst] = color[obs[cfirst]]
-                current += ca * (color[obs] - current)
-                d["color"][k] = _l2_normalize(current)
+            rm = slice(None) if reliable.all() else reliable.nonzero()[0]
+            kr, obsr, nr = k[rm], obs[rm], norm[rm]
+            if len(kr):
+                quality = np.minimum(
+                    np.maximum(0.25 + obs_conf[rm] - 0.12 * (nr[:, 0] ** 2 + nr[:, 1] ** 2), 0.10), 1.0
+                )
+                quality = quality.astype(np.float32)[:, None]
+                hits_rate = (1.0 / (1.0 + hits_k[rm].astype(np.float32)))[:, None]
+                if features is not None:
+                    fd = features.shape[1]
+                    alpha, f_obs = np.maximum(np.float32(0.12), hits_rate) * quality, features[obsr]
+                    app, avar = d["appearance"][kr], d["appearance_var"][kr]
+                    if len(first := (~d["has_feature"][kr]).nonzero()[0]):
+                        app[first] = f_obs[first]
+                    d["has_feature"][kr], d["appearance_time"][kr] = True, self.time
+                    diff = f_obs - app
+                    if quadrants is not None:
+                        alpha = np.repeat(alpha * (0.25 + 0.75 * quadrants[obsr]), fd // 4, axis=1)
+                    app += alpha * diff
+                    d["appearance"][kr] = app
+                    d["appearance_var"][kr] = (1 - alpha) * (avar + alpha * diff * diff)
+                if color is not None:
+                    ca = np.maximum(np.float32(min(0.50, -math.expm1(-dt / 1.50))), hits_rate) * quality
+                    cur, c_obs = d["color"][kr], color[obsr]
+                    if len(cfirst := (~d["has_color"][kr]).nonzero()[0]):
+                        cur[cfirst] = c_obs[cfirst]
+                    d["has_color"][kr] = True
+                    cur += ca * (c_obs - cur)
+                    d["color"][kr] = _l2_normalize(cur)
         confidence = d["confidence"][k]
-        d["confidence"][k] = confidence + -np.expm1(-dt / 0.25) * (conf[obs] - confidence) * reliable
-        d["peak"][k] = np.maximum(d["peak"][k], conf[obs])
-        d["anchor"][k] = state[obs]
-        d["hits"][k] += reliable
-        d["missed"][k] = 0
-        d["last"][k] = self.time
+        d["confidence"][k] = confidence + -math.expm1(-dt / 0.25) * (obs_conf - confidence) * reliable
+        d["peak"][k] = np.maximum(d["peak"][k], obs_conf)
+        d["anchor"][k], d["hits"][k], d["missed"][k], d["last"][k] = obs_state, hits_k + reliable, 0, self.time
 
     def _birth_prior(self, scene, selection, shape, seed, dt, elapsed, slow, obs, k):
         """Estimate how much evidence a detection needs from its class, scale and motion relative to the scene."""
@@ -554,7 +534,7 @@ class UltralyticsTracker:
         strength = votes[label]
         relative = strength / mass
         population = min(1.0, mass / 5.0) ** 2
-        dense = population * np.exp(-((clutter / 0.27) ** 4))
+        dense = population * math.exp(-((clutter / 0.27) ** 4))
         aspect = np.minimum(1.0, 0.6 * size[:, 1] / size[:, 0])
         support = np.minimum(1.0, (mass - strength) / 3.0)
         risk = (1.0 - slow) * elapsed * aspect**2 * support * min(
@@ -573,7 +553,7 @@ class UltralyticsTracker:
         follow = np.zeros_like(conf)
         if len(obs):
             velocity = d["velocity"][k, :2]
-            power = np.einsum("ij,ij->i", velocity, velocity)
+            power = velocity[:, 0] ** 2 + velocity[:, 1] ** 2
             noise = d["velocity_variance"][k, 0] + d["velocity_variance"][k, 1] + 0.4 * size[obs, 0] * size[obs, 1]
             follow[obs] = np.minimum(1.0, 2.5 * np.sqrt(power / (power + noise)))
         lag = min(1.0, max(0.0, dt / _INNOVATION_TIME - 1.0) * 2.0)
@@ -595,7 +575,7 @@ class UltralyticsTracker:
         margin = np.minimum(
             calibrated_conf - pivot, conf - 0.3 * (1.0 - small) + follow**2 + 0.3 * self.density**4 + 0.3 * elapsed**2
         )
-        evidence = -0.5 * np.expm1(-min(0.16, dt) / 0.5) * margin.clip(-0.5, 0.5)
+        evidence = -0.5 * math.expm1(-min(0.16, dt) / 0.5) * np.minimum(np.maximum(margin, -0.5), 0.5)
         discount = 0.3 * relief * (1.0 - 0.6 * cluttered)
         threshold = seed - np.minimum(discount, max(0.0, min(seed - 0.2, 0.85 * (1.0 - seed))))
         return calibrated_conf >= threshold.astype(conf.dtype), evidence, dense, cost, pressure, relief
@@ -610,23 +590,27 @@ class UltralyticsTracker:
         if not len(waiting) or len(boxes) >= limit:
             return
         raw = raw.detach().cpu().numpy()
-        raw = raw[raw[:, 4] > max(0.25, self.args.track_low_thresh, conf_thresh)]
-        if not len(raw):
+        if not len(raw := raw[raw[:, 4] > max(0.25, self.args.track_low_thresh, conf_thresh)]):
+            return
+        pw, w_lbl = pred[waiting], d["label"][waiting]
+        py, px, nh, nw = letterbox_span(input_shape, shape)
+        gx, gy = nw / shape[1], nh / shape[0]
+        hit = (raw[:, 2] > pw[:, 0:1] * gx + px - 1) & (raw[:, 0] < pw[:, 2:3] * gx + px + 1)
+        hit &= (raw[:, 3] > pw[:, 1:2] * gy + py - 1) & (raw[:, 1] < pw[:, 3:4] * gy + py + 1)
+        if not len(raw := raw[(hit & (w_lbl[:, None] == raw[:, 5])).any(0)]):
             return
         scale_boxes(input_shape, raw[:, :4], shape)
-        score = bbox_ioa(pred[waiting], raw[:, :4], iou=True) * (d["label"][waiting, None] == raw[:, 5])
+        score = bbox_ioa(pw, raw[:, :4], iou=True) * (w_lbl[:, None] == raw[:, 5])
         best = score.argmax(1)
         quality = score[np.arange(len(waiting)), best]
-        possible = quality > iou
-        if not possible.any():
+        if not (possible := quality > iou).any():
             return
         waiting, quality, choice = waiting[possible], quality[possible], raw[best[possible]]
         # Let matched tracks compete too, so another track cannot take their duplicate.
         active = np.flatnonzero((matched | recent)[: len(pred)])
         overlap = bbox_ioa(pred[active], choice[:, :4], iou=True) * (d["label"][active, None] == choice[:, 5])
         other = (bbox_ioa(boxes, choice[:, :4], iou=True) * (label[:, None] == choice[:, 5])).max(0)
-        mutual = active[overlap.argmax(0)] == waiting
-        use = mutual & (quality > other) & (other > iou) & (other < 0.97)
+        use = (active[overlap.argmax(0)] == waiting) & (quality > other) & (other > iou) & (other < 0.97)
         keep = np.flatnonzero(use)[: limit - reported]
         if len(keep):
             return waiting[keep], choice[keep]
@@ -665,7 +649,7 @@ class UltralyticsTracker:
         if not isinstance(boxes, np.ndarray):
             boxes, conf, label, source = (v.detach().cpu().numpy() for v in (boxes, conf, label, source))
         floor = min(self.args.track_low_thresh, self.recovery_floor)
-        idx = ((conf >= floor) & (boxes[:, 2:] > boxes[:, :2]).all(1)).nonzero()[0]
+        idx = ((conf >= floor) & (boxes[:, 2] > boxes[:, 0]) & (boxes[:, 3] > boxes[:, 1])).nonzero()[0]
         boxes, conf, label = (
             boxes[idx].astype(np.float32, copy=False),
             conf[idx].astype(np.float32, copy=False),
@@ -682,14 +666,13 @@ class UltralyticsTracker:
                 idx, boxes, conf, label = idx[keep], boxes[keep], conf[keep], label[keep]
         # Estimate crowding and appearance from all detections before selecting which classes to track.
         size = np.maximum(boxes[:, 2:] - boxes[:, :2], 1)
-        weight = conf**2
-        _, group = np.unique(label, return_inverse=True)
-        votes = np.bincount(group, weights=weight)
+        weight = conf * conf
+        votes = np.bincount(label, weights=weight)
         # As frames get farther apart, rely less on dense spatial neighborhoods and more on elapsed time.
         elapsed, slow = min(1.0, 10 * dt) ** 3, min(1.0, 5 * dt) ** 3
-        mass = max(0.001, votes.sum())
+        mass = max(0.001, float(votes.sum()))
         self.density = min(1.0, (mass / 24.0) ** 2) * (1.0 - elapsed)
-        scene = conf, group, size, weight, votes, mass
+        scene = conf, label, size, weight, votes, mass
         selection = slice(None)
         trusted = conf >= self.args.track_low_thresh
         features = background_features = color = bg_color = None
@@ -697,20 +680,23 @@ class UltralyticsTracker:
             if feats is not None:
                 f = feats.detach().float().cpu().numpy() if hasattr(feats, "detach") else np.asarray(feats, np.float32)
                 f = f[idx]
-                features = _l2_normalize(np.einsum("ijk->ij", f.reshape(len(f), 64, -1)) if f.shape[1] % 64 == 0 else f)
+                if f.shape[1] > 64 and f.shape[1] % 64 == 0:
+                    f = np.einsum("ijk->ij", f.reshape(len(f), 64, -1))
+                features = _l2_normalize(f)
                 background_features = features if trusted.all() else features[trusted]
             if img is not None and not rotated:
                 color = _color_features(img, boxes)
                 if color is not None:
                     bg_color = color if trusted.all() else color[trusted]
         if classes is not None:
-            selection = np.isin(label, classes)
-            idx, boxes, conf, label = idx[selection], boxes[selection], conf[selection], label[selection]
-            size, trusted = size[selection], trusted[selection]
-            if features is not None:
-                features = features[selection]
-            if color is not None:
-                color = color[selection]
+            selection = (label[:, None] == np.asarray(classes)).any(1)
+            if not selection.all():
+                idx, boxes, conf, label = idx[selection], boxes[selection], conf[selection], label[selection]
+                size, trusted = size[selection], trusted[selection]
+                if features is not None:
+                    features = features[selection]
+                if color is not None:
+                    color = color[selection]
         obb = source[idx].astype(np.float32, copy=False) if rotated else None
         state = np.concatenate((boxes[:, :2] + size * 0.5, np.log(size)), 1)
         geometry = boxes, state, size
@@ -792,7 +778,7 @@ class UltralyticsTracker:
                 "id": np.arange(self.next_id, self.next_id + n),
                 "state": initial,
                 "velocity": np.zeros_like(initial),
-                "innovation_mean": np.zeros((n, 2)),
+                "innovation_mean": np.zeros((n, 2), np.float32),
                 "variance": np.column_stack((size[birth] * 0.15, np.full_like(size[birth], 0.2))) ** 2,
                 "velocity_variance": np.column_stack((size[birth], np.full_like(size[birth], 0.5))) ** 2,
                 "cross": np.zeros_like(initial),
@@ -842,7 +828,7 @@ class UltralyticsTracker:
             sustained = steady & (confidence >= seed + drop) & (score >= seed)
             strong = (peak >= 0.75) & (confidence + score > 1.15 + 0.45 * cost)
             discrepancy = (state[seen, :2] - d["state"][k, :2]) / size[seen]
-            noise = np.sqrt(np.einsum("ij,ij->i", discrepancy, discrepancy)) * (1.0 - 0.65 * elapsed)
+            noise = np.sqrt(discrepancy[:, 0] ** 2 + discrepancy[:, 1] ** 2) * (1.0 - 0.65 * elapsed)
             ready = (
                 fast | np.isfinite(d["reported"][k]) | (hits >= 3) | ((hits >= 2) & ((dt <= 0.3) | (confidence > 0.6)))
             )
@@ -882,16 +868,19 @@ class UltralyticsTracker:
                 # Blend weaker boxes toward the posterior, limiting each edge correction to one observed span.
                 span = measured[:, 2:] - measured[:, :2]
                 bound = np.concatenate((span, span), 1)
-                error = (_corners(d["state"][k]) - measured).clip(-bound, bound)
+                error = np.minimum(np.maximum(_corners(d["state"][k]) - measured, -bound), bound)
                 slender = np.minimum(1.0, span[:, 1:2] / np.maximum(span[:, 0:1] * 2, 1.0))
                 fragile = slender * elapsed * (1.0 - slow)
                 weight = (1.0 - scores[:, None]) ** 0.8
                 weight = np.minimum(0.9, weight + 0.45 * fragile**2)
-                innovation = np.einsum("ij,ij->i", d["innovation_mean"][k], d["innovation_mean"][k])[:, None]
+                im = d["innovation_mean"][k]
+                innovation = (im[:, 0] ** 2 + im[:, 1] ** 2)[:, None]
                 output = measured + (weight / (1.0 + 0.5 * innovation)) * error
         if not len(k):
             return np.empty((0, source.shape[1] + 4), np.float32)
-        return np.column_stack((output, d["id"][k], scores, d["label"][k], indices)).astype(np.float32)
+        out = np.empty((len(k), output.shape[1] + 4), np.float32)
+        out[:, :-4], out[:, -4], out[:, -3], out[:, -2], out[:, -1] = output, d["id"][k], scores, d["label"][k], indices
+        return out
 
     def _remember(self, indices, dt):
         """Keep two observed endpoints in each identity's row and the most recent gap per surviving identity."""

@@ -2412,18 +2412,19 @@ class Format(BaseTransform):
                     f"mask_ratio={self.mask_ratio} downsamples imgsz={(h, w)} masks to zero size; use mask_ratio <= {min(h, w)}"
                 )
             if nl:
-                masks, instances, cls = self._format_segments(instances, cls, w, h)
-                masks = torch.from_numpy(masks)
+                mask_array, instances, cls = self._format_segments(instances, cls, w, h)
+                masks = torch.from_numpy(mask_array)
                 cls_tensor = torch.from_numpy(cls.squeeze(1))
                 if not masks.shape[0] or not cls_tensor.numel():
                     sem_masks = torch.zeros(h // self.mask_ratio, w // self.mask_ratio)
                 elif self.mask_overlap:
                     sem_masks = cls_tensor[masks[0].long() - 1]  # (H, W) from (1, H, W) instance indices
                 else:
-                    # Create sem_masks consistent with mask_overlap=True: the smallest covering instance wins
-                    weights = masks.sum(dim=(1, 2))
-                    key = torch.where(masks.bool(), weights[:, None, None], weights.max() + 1)  # (N, H, W)
-                    sem_masks = cls_tensor[key.min(0).indices] * masks.any(0)  # (H, W), 0 where uncovered
+                    # Paint smaller instances last, reversing stable order so the first wins equal-area ties.
+                    semantic = np.zeros(masks.shape[1:], dtype=np.float32)
+                    for i in np.argsort([cv2.countNonZero(m) for m in mask_array], kind="stable")[::-1]:
+                        semantic[mask_array[i].view(bool)] = cls[i, 0]
+                    sem_masks = torch.from_numpy(semantic)
             else:
                 masks = torch.zeros(1 if self.mask_overlap else nl, h // self.mask_ratio, w // self.mask_ratio)
                 sem_masks = torch.zeros(h // self.mask_ratio, w // self.mask_ratio)

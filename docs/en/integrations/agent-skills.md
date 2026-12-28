@@ -34,9 +34,9 @@ Claude and ChatGPT list Ultralytics twice. The two entries do different jobs and
 | Listing              | What it does                                                                                                            | Account                             | Claude                                                                                                                           | ChatGPT                                                                                |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | **Ultralytics YOLO** | The skills on this page: guidance for YOLO code, the `yolo` CLI, and Platform workflows                                 | API key only for running `ul cloud` | [Plugin](https://claude.ai/customize/plugins/id/3966d8c7-1a2b-4b66-84ea-b278977cbfe6%40anthropic-plugin-directory?via=directory) | [Plugin](https://chatgpt.com/plugins/plugins_6ac51f0691748191b2d31e8c84d99c62)         |
-| **Ultralytics**      | The [MCP server](../platform/mcp.md): tools that manage datasets, train, export, and deploy in your Ultralytics account | Sign in with Ultralytics            | [Connector](https://claude.ai/directory/ultralytics)                                                                             | [Plugin](https://chatgpt.com/plugins/plugin_asdk_app_6b161c4bb8888191b55172570e3b5203) |
+| **Ultralytics**      | The [MCP server](../platform/mcp.md): tools that manage datasets, train, export, and deploy in your Ultralytics account | Sign in to your Ultralytics account | [Connector](https://claude.ai/directory/ultralytics)                                                                             | [Plugin](https://chatgpt.com/plugins/plugin_asdk_app_6b161c4bb8888191b55172570e3b5203) |
 
-For help writing a training script or choosing a model, install **Ultralytics YOLO**. To compare real runs in your account, [connect **Ultralytics**](../platform/mcp.md#connect) and grant **View**. If your agent runs `ul cloud` in a terminal, [sign in to the CLI](#connect-the-platform-cli) separately.
+For help writing a training script or choosing a model, install **Ultralytics YOLO**. To compare real runs in your account, [connect the **Ultralytics** MCP server](../platform/mcp.md#connect) and grant **View**. If your agent runs `ul cloud` in a terminal, [sign in to the CLI](#connect-the-platform-cli) separately.
 
 ## Installation
 
@@ -107,6 +107,16 @@ Use Python 3.11+ in the terminal that launches the agent. Create a [Platform API
     pip install -U ultralytics-platform
     export ULTRALYTICS_API_KEY="YOUR_API_KEY"
     ul cloud account summary
+    ```
+
+!!! tip "`ul` is not recognized"
+
+    This is common on Windows. Replace the word `ul` with `python -m ultralytics_platform.cli` and keep the rest of the command. If that prints `No module named 'ultralytics_platform'`, your `python` is older than 3.11 or doesn't have the package. On Windows, run `py -0p` to list your Python versions, then use one that is 3.11 or newer in place of `3.12` in every step:
+
+    ```powershell
+    py -3.12 -m pip install -U ultralytics
+    py -3.12 -m ultralytics_platform.cli login YOUR_API_KEY
+    py -3.12 -m ultralytics_platform.cli cloud account summary
     ```
 
 Check the username in the response before running commands. For a team project, give the agent the project URL so it can select the right [workspace](../platform/account/teams.md).

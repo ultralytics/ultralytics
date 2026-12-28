@@ -24,7 +24,7 @@ pip install -r requirements.txt # Install dependencies
 
 ## Train On Custom Data
 
-[![Ultralytics Platform lifecycle: annotate with SAM smart annotation, train on cloud GPUs, and deploy across global regions, with integration partner logos](https://cdn.ul.run/i/fd142d7f9060567b827d8416040733a8.avif)](https://platform.ultralytics.com)
+[![Ultralytics Platform lifecycle: annotate with SAM smart annotation, train on cloud GPUs, and deploy across global regions, with integration partner logos](https://github.com/ultralytics/assets/raw/main/yolov8/banner-integrations.png)](https://platform.ultralytics.com)
 
 Developing a custom [object detection](../../tasks/detect.md) model is an iterative process:
 

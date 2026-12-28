@@ -711,7 +711,7 @@ class ConfusionMatrix(DataExportMixin):
         )
         clean_names, seen = [], set()
         for name in names:
-            clean_name = re.sub(r"[^a-zA-Z0-9_\u0080-\U0010ffff]", "_", name)  # keep non-ASCII letters
+            clean_name = re.sub(r"[^a-zA-Z0-9_\u0080-\U0010ffff]", "_", name)  # keep non-ASCII characters
             original_clean = clean_name
             counter = 1
             while clean_name.lower() in seen:

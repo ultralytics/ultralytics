@@ -1241,6 +1241,20 @@ def test_results_numpy_tensor_index():
         np.testing.assert_array_equal(result[keep].boxes.data, r.boxes.data[keep].numpy())
 
 
+def test_results_ocr_tensor_index():
+    """Keep OCR text aligned with oriented boxes when filtering NumPy results with torch masks."""
+    from ultralytics.engine.results import Results
+
+    obb = torch.tensor([[2, 2, 2, 1, 0, 0.3, 0], [6, 6, 2, 1, 0, 0.8, 0]])
+    texts = [{"text": "a", "detection_index": 0}, {"text": "b", "detection_index": 1}]
+    r = Results(np.zeros((8, 8, 3), dtype=np.uint8), "im.jpg", {0: "word"}, obb=obb, texts=texts)
+    selected = r.numpy()[r.obb.conf > 0.5]
+    assert selected.texts == [{"text": "b", "detection_index": 0}]
+    np.testing.assert_array_equal(selected.obb.data, obb[1:].numpy())
+    empty = selected[torch.tensor([False])]
+    assert len(empty) == 0 and empty.texts == []
+
+
 def test_dense_result_tensor_indexing():
     """Valid indices keep the intact map on SemanticMask/DepthMap; out-of-range raises; empty selections zero len."""
     from ultralytics.engine.results import DepthMap, SemanticMask

@@ -151,7 +151,7 @@ class UltralyticsTracker:
         self.gaps = {}
         self.removed_stracks_frame = []
         self.next_id = 1
-        self.background = self.between = self.color_bg = self.color_var = self.color_within = None
+        self.background = self.between = self.color_bg = self.color_var = None
         self.time = 0.0
 
     def _keep(self, time):
@@ -291,11 +291,7 @@ class UltralyticsTracker:
         aligned = iou_g
         if obb is None:
             overlap = np.maximum(0.0, np.minimum(pred[gi, 3], boxes[gj, 3]) - np.maximum(pred[gi, 1], boxes[gj, 1]))
-            y_iou = overlap / np.maximum(extent[gi, 1] + size[gj, 1] - overlap, 1.0)
-            tall = np.where(
-                speed[gi] > 0.3, np.minimum(np.maximum((extent[gi, 1] / extent[gi, 0] - 0.8) * 2.0, 0.0), 1.0), 1.0
-            )
-            aligned = aligned * (1.0 - 0.5 * tall + 0.5 * tall * y_iou)
+            aligned = aligned * (0.5 + 0.5 * overlap / np.maximum(extent[gi, 1] + size[gj, 1] - overlap, 1.0))
         mi_g, age_g, rest_g, dt_c = missed[gi], age[gi], rest[gi], min(1.0, dt)
         exp_arg = (
             -np.abs(state[gj, 2] - st_t[gi, 2])
@@ -303,7 +299,7 @@ class UltralyticsTracker:
             - dist[gi, gj] / (20.0 - 6.0 * self.density)
         )
         if has_mi := bool(mi_g.any()):
-            exp_arg -= 0.7 * age_g * mi_g
+            exp_arg -= mi_g * age_g
         if rest_g.any():
             step_sq = (dx[gi, gj] / extent[gi, 0]) ** 2 + (dy[gi, gj] / extent[gi, 1]) ** 2
             exp_arg -= np.where(mi_g, 5.0 * step_sq, 2.2 * np.log1p(step_sq)) * rest_g * (dt_c * dt_c)
@@ -357,8 +353,6 @@ class UltralyticsTracker:
                 rmap, cmap = np.empty(n, np.intp), np.empty(m, np.intp)
                 rmap[ti_u], cmap[dj_u] = np.arange(len(ti_u)), np.arange(len(dj_u))
                 cos = (tf @ df.T)[rmap[ci], cmap[cj]]
-                if color is not None and self.color_within is not None:
-                    cos = cos * np.float32(min(1.0, max(0.0, float(var.sum()) - self.color_within) / 0.10))
                 high, peak = np.full(m, -1.0, np.float32), np.full(n, -1.0, np.float32)
                 np.maximum.at(high, cj, cos)
                 np.maximum.at(peak, ci, cos)
@@ -511,15 +505,10 @@ class UltralyticsTracker:
                 if color is not None:
                     ca = np.maximum(np.float32(min(0.50, -math.expm1(-dt / 1.50))), hits_rate) * quality
                     cur, c_obs = d["color"][kr], color[obsr]
-                    had = d["has_color"][kr]
-                    if len(cfirst := (~had).nonzero()[0]):
+                    if len(cfirst := (~d["has_color"][kr]).nonzero()[0]):
                         cur[cfirst] = c_obs[cfirst]
                     d["has_color"][kr] = True
-                    cdiff = c_obs - cur
-                    if self.color_bg is not None and len(dm := cdiff[had]):
-                        spread, within = float(np.einsum("ij,ij->", dm, dm)) / len(dm), self.color_within
-                        self.color_within = spread if within is None else within - math.expm1(-dt) * (spread - within)
-                    cur += ca * cdiff
+                    cur += ca * (c_obs - cur)
                     d["color"][kr] = _l2_normalize(cur)
         confidence = d["confidence"][k]
         d["confidence"][k] = confidence + -math.expm1(-dt / 0.25) * (obs_conf - confidence) * reliable

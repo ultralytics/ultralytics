@@ -31,6 +31,7 @@ from ultralytics.utils import (
     SETTINGS_FILE,
     STR_OR_PATH,
     TESTS_RUNNING,
+    WINDOWS,
     YAML,
     IterableSimpleNamespace,
     checks,
@@ -1016,7 +1017,7 @@ def smart_value(v: str) -> Any:
         return False
     else:
         try:
-            return ast.literal_eval(v)
+            return ast.literal_eval(v.replace("\\", "\\\\") if WINDOWS else v)  # path separators, not escapes
         except Exception:
             name, _, attr = v.rpartition(".")
             if (module := sys.modules.get(name)) and attr.isupper():

@@ -154,7 +154,7 @@ The Platform supports [Ultralytics YOLO](../../datasets/detect/index.md#ultralyt
     }
     ```
 
-    COCO annotations are automatically converted during upload. Detection (`bbox`), segmentation (`segmentation` polygons), and pose (`keypoints`) tasks are supported, and an object stored as several polygons is joined into one polygon. Classes are matched across annotation files by category name, so split files that number their categories differently keep each label on the class its own file names, and category IDs are remapped to a dense 0-indexed sequence. For converting between formats, see [format conversion tools](../../datasets/detect/index.md#port-or-convert-label-formats).
+    COCO annotations are automatically converted during upload. Detection (`bbox`), segmentation (`segmentation` polygons or RLE masks), and pose (`keypoints`) tasks are supported, and an object stored as several polygons or separate mask regions is joined into one polygon. Classes are matched across annotation files by category name, so split files that number their categories differently keep each label on the class its own file names, and category IDs are remapped to a dense 0-indexed sequence. For converting between formats, see [format conversion tools](../../datasets/detect/index.md#port-or-convert-label-formats).
 
 === "Semantic Masks"
 
@@ -1163,7 +1163,7 @@ Ultralytics Platform supports YOLO labels, COCO JSON, [LabelMe](../integrations/
 
 === "COCO Format"
 
-    JSON files with `images`, `annotations`, and `categories` arrays. Supports detection (`bbox`), segmentation (polygon), and pose (`keypoints`) tasks. COCO uses absolute pixel coordinates which are automatically converted to normalized format during upload.
+    JSON files with `images`, `annotations`, and `categories` arrays. Supports detection (`bbox`), segmentation (polygons or RLE masks), and pose (`keypoints`) tasks. COCO uses absolute pixel coordinates which are automatically converted to normalized format during upload.
 
 === "NDJSON"
 

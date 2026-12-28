@@ -419,7 +419,7 @@ def test_export_coreml_rtdetr():
 def test_export_pb(task, tmp_path):
     """Test YOLO export to TensorFlow's Protobuf (*.pb) format for every task."""
     file = YOLO(isolated_model_path(tmp_path, WEIGHTS_DIR / TASK2MODEL[task])).export(format="pb", imgsz=32)
-    YOLO(file)(SOURCE, imgsz=32)
+    YOLO(Path(file).rename(tmp_path / "model.pb"))(SOURCE, imgsz=32)  # metadata is embedded, not read from a sibling
 
 
 def test_export_paddle(isolated_model):

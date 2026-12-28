@@ -1308,7 +1308,7 @@ class Attention(nn.Module):
         """
         B, C, H, W = x.shape
         N = H * W
-        qkv = self.qkv(x)
+        qkv = self.qkv(x).contiguous()  # interleaved channels_last views can crash FP16 CUDA matmul at batch 1
         q, k, v = qkv.view(B, self.num_heads, self.key_dim * 2 + self.head_dim, N).split(
             [self.key_dim, self.key_dim, self.head_dim], dim=2
         )
@@ -1318,7 +1318,9 @@ class Attention(nn.Module):
             x = x.transpose(-2, -1).reshape(B, C, H, W) + self.pe(v.reshape(B, C, H, W))
         else:
             attn = ((q * self.scale).transpose(-2, -1) @ k).softmax(dim=-1)
-            x = (v @ attn.transpose(-2, -1)).view(B, C, H, W) + self.pe(v.reshape(B, C, H, W))
+            x = v @ attn.transpose(-2, -1)
+            x = x.flatten(1) if self.training else x  # keeps the gradient of the product contiguous
+            x = self.pe(v.reshape(B, C, H, W)) + x.view(B, C, H, W)  # pe first keeps channels_last for proj
         x = self.proj(x)
         return x
 
@@ -1705,12 +1707,16 @@ class AAttn(nn.Module):
         q, k, v = (
             qkv.view(B, N, self.num_heads, self.head_dim * 3)
             .permute(0, 2, 3, 1)
+            .contiguous()
             .split([self.head_dim, self.head_dim, self.head_dim], dim=2)
         )
         attn = (q * (self.head_dim**-0.5)).transpose(-2, -1) @ k
         attn = attn.softmax(dim=-1)
         # softmax(QK^T)V order, which TensorRT fuses into one attention kernel, unlike the transposed V(QK^T)^T
-        x = (attn @ v.transpose(-2, -1)).transpose(1, 2)
+        x = attn @ v.transpose(-2, -1)
+        if self.training:
+            x = x.flatten(1).view_as(x)  # keeps the gradient of the product contiguous
+        x = x.transpose(1, 2)
         v = v.permute(0, 3, 1, 2)
 
         if self.area > 1:

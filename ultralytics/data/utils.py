@@ -837,7 +837,7 @@ def check_det_dataset(dataset: str | Path, autodownload: bool = True, split: str
             if s.lower().startswith("http") and clean_url(s).lower().endswith(
                 (".zip", ".tar", ".gz", ".tgz", ".xz", ".bz2", ".txz", ".tbz2")
             ):  # URL
-                safe_download(url=s, dir=datasets_dir, delete=True)
+                safe_download(url=s, dir=datasets_dir, delete=True, exist_ok=True)
             else:  # python script
                 exec(s, {"yaml": data})  # noqa: S102
             LOGGER.info(

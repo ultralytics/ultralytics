@@ -9,7 +9,6 @@ import torch.nn.functional as F
 
 from ultralytics.engine.predictor import BasePredictor
 from ultralytics.engine.results import Results
-from ultralytics.utils import ops
 
 
 class DepthPredictor(BasePredictor):
@@ -37,8 +36,7 @@ class DepthPredictor(BasePredictor):
         # align_corners=True matches the depth loss, validator and exported head upsample.
         depth_maps = F.interpolate(depth_maps.float(), size=img.shape[2:], mode="bilinear", align_corners=True)
 
-        if not isinstance(orig_imgs, list):  # torch.Tensor source (B, 3, H, W)
-            orig_imgs = ops.convert_torch2numpy_batch(orig_imgs)[..., ::-1]
+        orig_imgs = self._orig_images(orig_imgs)
 
         results = []
         for depth, orig_img, img_path in zip(depth_maps, orig_imgs, self.batch[0]):

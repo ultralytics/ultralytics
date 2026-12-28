@@ -372,14 +372,13 @@ def xywh2xyxy(x):
     if isinstance(x, (list, tuple)):
         x = np.asarray(x, dtype=np.float32)  # float so odd integer boxes keep fractional centers
     assert x.shape[-1] == 4, f"input shape last dimension expected 4 but input shape is {x.shape}"
+    if isinstance(x, torch.Tensor) and x.is_floating_point():
+        xy, wh = x[..., :2], x[..., 2:]
+        return torch.cat((torch.sub(xy, wh, alpha=0.5), torch.add(xy, wh, alpha=0.5)), -1)
     y = empty_like(x)
-    if isinstance(x, torch.Tensor):
-        xy, wh = x[..., :2], x[..., 2:] / 2
-        y[..., :2], y[..., 2:] = xy - wh, xy + wh
-    else:
-        for i in range(2):
-            center, half = x[..., i], x[..., i + 2] / 2
-            y[..., i], y[..., i + 2] = center - half, center + half
+    for i in range(2):
+        center, half = x[..., i], x[..., i + 2] / 2
+        y[..., i], y[..., i + 2] = center - half, center + half
     return y
 
 

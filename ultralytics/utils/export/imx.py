@@ -15,6 +15,7 @@ import torch
 from ultralytics.nn.modules import Detect, Pose, Segment
 from ultralytics.utils import IS_DEBIAN, IS_DEBIAN_BOOKWORM, IS_RASPBERRYPI, IS_UBUNTU, LOGGER, PREDICT_IOU, WINDOWS
 from ultralytics.utils.checks import check_apt_requirements, check_requirements
+from ultralytics.utils.export.onnx import add_onnx_metadata
 from ultralytics.utils.patches import onnx_export_patch
 from ultralytics.utils.tal import make_anchors
 from ultralytics.utils.torch_utils import copy_attr
@@ -351,12 +352,7 @@ def torch2imx(
             model=quant_model, save_model_path=onnx_model, repr_dataset=representative_dataset_gen
         )
 
-    model_onnx = onnx.load(onnx_model)  # load onnx model
-    for k, v in (metadata or {}).items():
-        meta = model_onnx.metadata_props.add()
-        meta.key, meta.value = k, str(v)
-
-    onnx.save(model_onnx, onnx_model)
+    onnx.save(add_onnx_metadata(onnx.load(onnx_model), metadata), onnx_model)
 
     # Find imxconv-pt binary - check venv bin directory first, then PATH
     bin_dir = Path(sys.executable).parent

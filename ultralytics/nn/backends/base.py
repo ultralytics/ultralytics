@@ -156,8 +156,8 @@ class BaseBackend(ABC):
         """Read Ultralytics metadata from an export without loading it or importing its framework.
 
         Single-file formats embed metadata in a length-prefixed JSON header (``.engine``), a zip entry
-        (``.torchscript``, ``.pt2``, ``.tflite``) or protobuf string map entries (``.onnx``, ``.mlpackage``), and every
-        other format writes a ``metadata.yaml`` sidecar beside or inside the export. Core AI has its own
+        (``.torchscript``, ``.pt2``, ``.tflite``) or protobuf string map entries (``.onnx``, ``.pb``, ``.mlpackage``), and
+        every other format writes a ``metadata.yaml`` sidecar beside or inside the export. Core AI has its own
         ``metadata.json`` inside the ``.aimodel`` asset and MNN its flatbuffer ``bizCode`` string. Triton serves it over
         HTTP, so it is not read here.
 
@@ -182,9 +182,9 @@ class BaseBackend(ABC):
                     if suffix == ".tflite":
                         return ast.literal_eval(z.read(names[0]).decode())
                     return json.loads(z.read(next(n for n in names if n.endswith("extra/config.txt"))))
-            if suffix == ".onnx" or p.name.lower().endswith(
+            if suffix in {".onnx", ".pb"} or p.name.lower().endswith(
                 ("_imx_model", "_xilinx_model")
-            ):  # ONNX packaged in a directory
+            ):  # ONNX, also packaged in a directory, or a frozen graph with ONNX metadata_props appended
                 return _read_proto_map(next(p.glob("*.onnx")) if p.is_dir() else p, (14,))  # metadata_props
             if suffix in {".mlpackage", ".mlmodel"}:  # description.metadata.userDefined
                 return _read_proto_map(next(p.rglob("*.mlmodel")) if p.is_dir() else p, (2, 100, 100))
@@ -200,8 +200,6 @@ class BaseBackend(ABC):
             if suffix == ".aimodel":  # Core AI keeps it in the asset's own metadata.json
                 return json.loads((p / "metadata.json").read_bytes()).get("creatorDefinedMetadata", {})
             sidecar = (p if p.is_dir() else p.parent) / "metadata.yaml"  # openvino, ncnn, paddle, saved_model, ...
-            if suffix == ".pb":  # a frozen graph keeps its metadata in the sibling saved_model directory
-                sidecar = min(p.resolve().parent.glob(f"{p.stem}_saved_model*/metadata.yaml"), default=sidecar)
             return YAML.load(sidecar) if sidecar.exists() else {}
         except Exception:  # a third-party, truncated or metadata-less artifact
             return {}

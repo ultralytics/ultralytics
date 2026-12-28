@@ -6,6 +6,7 @@ from pathlib import Path
 
 from ultralytics.utils import LOGGER, QNN_HTP_TARGETS, WINDOWS
 from ultralytics.utils.checks import check_requirements
+from ultralytics.utils.export.onnx import add_onnx_metadata
 
 
 def qnn_library_paths() -> tuple[str | None, str]:
@@ -169,11 +170,5 @@ def onnx2qnn(
         raise RuntimeError(f"QNN context binary was not generated at {ctx_file}. See {prefix} logs for details.")
 
     if metadata:  # ensure Ultralytics metadata is present in the context model (usually preserved by ONNX Runtime)
-        ctx_model = onnx.load(str(ctx_file))
-        existing = {p.key for p in ctx_model.metadata_props}
-        if missing := {k: v for k, v in metadata.items() if str(k) not in existing}:
-            for k, v in missing.items():
-                entry = ctx_model.metadata_props.add()
-                entry.key, entry.value = str(k), str(v)
-            onnx.save(ctx_model, str(ctx_file))
+        onnx.save(add_onnx_metadata(onnx.load(str(ctx_file)), metadata), str(ctx_file))
     return str(ctx_file)

@@ -209,7 +209,7 @@ Each item displays:
 ```mermaid
 flowchart TD
     A([Find content on Explore]) --> B{Content type?}
-    B -->|dataset| C([Clone dataset])
+    B -->|dataset| C([Clone or download dataset])
     B -->|project| D{Clone it?}
     D -->|yes| E([Project or model copy])
     D -->|no, download| F([".pt and exports"])
@@ -238,6 +238,19 @@ Use a public dataset for your training:
     - Image files are reused rather than copied, but the clone still counts toward the destination workspace's storage quota
 
 See [Datasets](data/datasets.md) for managing and annotating your cloned dataset.
+
+### Download Dataset
+
+Sign in to download a public dataset. You don't need to clone it first:
+
+- **Images and YOLO labels:** run `ul cloud download` with the owner's username and the dataset's slug, both in the page address.
+- **NDJSON file:** click the **download icon** in the dataset header. The file holds the annotations and links to the images, not the images themselves.
+
+```bash
+ul cloud download data=ul://username/datasets/dataset-slug save_dir=datasets
+```
+
+See [Export Dataset](data/datasets.md#export-dataset) to set up the command and for how long the image links stay valid.
 
 ### Download Model
 

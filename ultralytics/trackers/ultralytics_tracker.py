@@ -281,7 +281,7 @@ class UltralyticsTracker:
                 iou[ri, rj] = np.maximum(iou[ri, rj], ca / np.maximum(1.0, area_t[ri] + c_sz[:, 0] * c_sz[:, 1] - ca))
                 dist[ri, rj] = np.minimum(dist[ri, rj], res[:, 0] ** 2 / vx[ri, rj] + res[:, 1] ** 2 / vy[ri, rj])
         # Another class must strongly overlap: a flickering label stays on the same box without merging distinct objects.
-        # Widen the motion gate in sparse scenes for abrupt maneuvers and occlusions while keeping dense crowds tight.
+        # Widen the motion gate in sparse or low-fps scenes for abrupt maneuvers and occlusions while keeping dense crowds tight.
         thresh = np.float32(56 - 31 * self.density)
         gate = (((dist < thresh) | (iou > 0.1)) & same_label) | (iou > 0.5)
         gi, gj = gate.nonzero()
@@ -443,11 +443,11 @@ class UltralyticsTracker:
                 delta[cidx, :2] = (lo_c + hi_c) * 0.5 - st_k[cidx, :2]
                 delta[cidx, 2:] = np.log(np.maximum(hi_c - lo_c, 1.0)) - st_k[cidx, 2:]
         total = prior_var + noise
-        if (first := d["hits"][k] == 1).any():
+        if (first := (d["hits"][k] == 1) & reliable).any():
             # Second-hit MLE velocity update: inflate covariance only when displacement exceeds prior uncertainty.
-            s_ml = np.maximum(0.0, delta[:, :2] ** 2 - 2.0 * total[:, :2]) * first[:, None]
-            gap_ml = np.maximum(1e-4, self.time - d["last"][k]).astype(np.float32)[:, None]
-            r_ml = 1.0 / (_VELOCITY_TIME * np.expm1(gap_ml / _VELOCITY_TIME))
+            gap_ml = (self.time - d["last"][k]).astype(np.float32)
+            s_ml = np.maximum(0.0, delta[:, :2] ** 2 - 2.0 * total[:, :2]) * (first & (gap_ml > 0))[:, None]
+            r_ml = 1.0 / (_VELOCITY_TIME * np.expm1(np.maximum(1e-4, gap_ml)[:, None] / _VELOCITY_TIME))
             prior_var[:, :2] += s_ml
             total[:, :2] += s_ml
             prior_cross[:, :2] += r_ml * s_ml
@@ -700,9 +700,8 @@ class UltralyticsTracker:
                 if color is not None:
                     bg_color = color if trusted.all() else color[trusted]
         if classes is not None:
-            chosen = (label[:, None] == np.asarray(classes)).any(1)
-            if not chosen.all():
-                selection = chosen
+            selection = (label[:, None] == np.asarray(classes)).any(1)
+            if not selection.all():
                 idx, boxes, conf, label = idx[selection], boxes[selection], conf[selection], label[selection]
                 size, trusted = size[selection], trusted[selection]
                 if features is not None:

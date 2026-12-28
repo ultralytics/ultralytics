@@ -90,10 +90,12 @@ class CLIP(TextModel):
         path = str(size)
         if url := clip._MODELS.get(size):
             path = clip._download(url, str(Path(SETTINGS["weights_dir"]) / "clip"))
-        if is_zipfile(path) and torch.serialization._is_torchscript_zip(torch._C.PyTorchFileReader(path)):
-            state = torch.jit._serialization.load(path, map_location="cpu").state_dict()
-        else:
-            state = torch_load(path, map_location="cpu", weights_only=True)
+        with open(path, "rb") as f:  # torch cannot open non-ASCII paths on Windows
+            if is_zipfile(path) and torch.serialization._is_torchscript_zip(torch._C.PyTorchFileReader(f)):
+                f.seek(0)
+                state = torch.jit._serialization.load(f, map_location="cpu").state_dict()
+            else:
+                state = torch_load(path, map_location="cpu", weights_only=True)
         device = torch.device(device or "cpu")
         self.model = clip.build_model(state)
         if device.type == "cpu":

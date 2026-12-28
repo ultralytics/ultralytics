@@ -11,7 +11,7 @@ import torch.nn.functional as F
 
 from ultralytics.models.yolo.detect import DetectionValidator
 from ultralytics.utils import LOGGER, ops
-from ultralytics.utils.metrics import SegmentMetrics, _mask_areas, mask_iou
+from ultralytics.utils.metrics import SegmentMetrics, _mask_areas, _sample_masks, mask_iou
 
 
 class SegmentationValidator(DetectionValidator):
@@ -134,10 +134,9 @@ class SegmentationValidator(DetectionValidator):
         if gt_cls.shape[0] == 0 or preds["cls"].shape[0] == 0:
             tp_m = np.zeros((preds["cls"].shape[0], self.niou), dtype=bool)
         else:
-            masks, (h, w) = preds["masks"], batch["masks"].shape[1:]
-            if masks.shape[1:] != (h, w):  # sample source-size tiled masks at the target resolution
-                ry, rx = masks.shape[1] // h, masks.shape[2] // w
-                masks = masks[:, ry // 2 :: ry, rx // 2 :: rx][:, :h, :w]
+            masks, size = preds["masks"], batch["masks"].shape[1:]
+            if masks.shape[1:] != size:  # sample source-size tiled masks at the target resolution
+                masks = _sample_masks(masks, size)
             iou = mask_iou(batch["masks"].flatten(1), masks.flatten(1))
             tp_m = self.match_predictions(preds["cls"], gt_cls, iou).cpu().numpy()
         tp.update({"tp_m": tp_m})  # update tp with mask IoU

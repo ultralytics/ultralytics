@@ -243,6 +243,13 @@ def _mask_areas(mask1, mask2):
     return intersection, mask1.sum(1), mask2.sum(1)
 
 
+def _sample_masks(masks: torch.Tensor, size: tuple[int, int]) -> torch.Tensor:
+    """Downsample masks to ``size`` (h, w) by center-strided sampling."""
+    h, w = size
+    ry, rx = masks.shape[-2] // h, masks.shape[-1] // w
+    return masks[..., ry // 2 :: ry, rx // 2 :: rx][..., :h, :w]
+
+
 def kpt_iou(
     kpt1: torch.Tensor,
     kpt2: torch.Tensor,
@@ -582,15 +589,8 @@ class ConfusionMatrix(DataExportMixin):
 
         for k, v in labels.items():
             if k == "masks" and len({m.shape for m in v}) > 1:
-                size = min((m.shape[-2:] for m in v), key=math.prod)
-                v = [
-                    m
-                    if m.shape[-2:] == size
-                    else torch.nn.functional.interpolate(m[None, None].float(), size=size, mode="nearest")[0, 0].to(
-                        m.dtype
-                    )
-                    for m in v
-                ]
+                size = (min(m.shape[-2] for m in v), min(m.shape[-1] for m in v))
+                v = [m if m.shape[-2:] == size else _sample_masks(m, size) for m in v]
             labels[k] = torch.stack(v, 0) if len(v) else torch.empty(0)
         if self.task != "obb" and labels["bboxes"].shape[0]:
             labels["bboxes"] = xyxy2xywh(labels["bboxes"])

@@ -655,6 +655,21 @@ def test_inference_source_multispectral_tiff(tmp_path):
     np.testing.assert_array_equal(edited, np.full((8, 16, 4), (30, 20, 10, 40), dtype=np.uint8))
 
 
+def test_load_inference_source_skips_directories(tmp_path):
+    """Skip directories whose names end with image, video, or PDF extensions."""
+    (tmp_path / "dir.jpg").mkdir()
+    (tmp_path / "dir.mp4").mkdir()
+    (tmp_path / "dir.pdf").mkdir()
+    real = tmp_path / "real.jpg"
+    Image.new("RGB", (8, 8)).save(real)
+    assert load_inference_source(tmp_path).files == [str(real)]
+
+    empty_dir = tmp_path / "only_dirs"
+    (empty_dir / "nested.jpg").mkdir(parents=True)
+    with pytest.raises(FileNotFoundError):
+        load_inference_source(empty_dir)
+
+
 @pytest.mark.slow
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")
 def test_predict_all_image_formats():

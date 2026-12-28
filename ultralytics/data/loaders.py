@@ -425,11 +425,11 @@ class LoadImagesAndVideos:
             # Only an explicit PDF path or PDF glob includes documents from this entry.
             for f in files:
                 suffix = f.rpartition(".")[-1].lower()
-                if suffix in IMG_FORMATS:
+                if suffix in IMG_FORMATS and os.path.isfile(f):
                     images.append(f)
                 elif suffix in VID_FORMATS and os.path.isfile(f):
                     videos.append(f)
-                elif suffix in PDF_FORMATS and a.lower().endswith(".pdf"):
+                elif suffix in PDF_FORMATS and a.lower().endswith(".pdf") and os.path.isfile(f):
                     pdfs.append(f)
         ni, nv, npdf = len(images), len(videos), len(pdfs)
 

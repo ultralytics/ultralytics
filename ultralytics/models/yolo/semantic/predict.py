@@ -43,8 +43,7 @@ class SemanticSegmentationPredictor(BasePredictor):
         if isinstance(preds, (tuple, list)):
             preds = preds[0]
 
-        if not isinstance(orig_imgs, list):  # input images are a torch.Tensor, not a list
-            orig_imgs = ops.convert_torch2numpy_batch(orig_imgs)[..., ::-1]
+        orig_imgs = self._orig_images(orig_imgs)
 
         classes = (
             torch.as_tensor(self.args.classes, device=preds.device).flatten()

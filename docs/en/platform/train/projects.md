@@ -24,7 +24,7 @@ flowchart TD
 
 Open **Train** in the sidebar and click the `+` to open the **New Project** dialog.
 
-![Ultralytics Platform Projects List](https://cdn.ul.run/i/a976e5512033a2c33eb701337fea1724.avif)<!-- screenshot -->
+![Ultralytics Platform Projects List](https://cdn.ul.run/i/platform-projects-create.avif)
 
 ??? tip "Quick Create"
 
@@ -38,7 +38,7 @@ Enter your project details:
 - **License**: Optional license for your project (None, Apache-2.0, MIT, BSD-3-Clause, AGPL-3.0, GPL-3.0, LGPL-3.0, MPL-2.0, EUPL-1.1, Unlicense, CC0-1.0, Ultralytics-Enterprise, or Other). The **Ultralytics-Enterprise** license is for commercial use without AGPL requirements and is available with an Enterprise plan — see [Ultralytics Licensing](https://www.ultralytics.com/license). Enterprise workspaces preselect it for new projects.
 - **Visibility**: Public (anyone can view) or Private (only you and your team members can access). New projects start with the workspace's [default visibility](../account/settings.md#default-visibility).
 
-![Ultralytics Platform New Project Dialog Name Visibility License](https://cdn.ul.run/i/4e536beb417c68482b26266e81f401b5.avif)<!-- screenshot -->
+![Ultralytics Platform New Project Dialog Name Visibility License](https://cdn.ul.run/i/platform-new-project-dialog-name-visibility-license.avif)
 
 Click **Create Project** to finalize. Your new project appears in the Projects list and sidebar.
 
@@ -53,7 +53,7 @@ The project page has two main areas:
 
 A controls row above both areas holds the model search box, **Compare with AI** (Editor role or higher, once the project has two or more completed models), the **Diff** toggle (table view only, badged with how many columns differ), the view-options dropdown, and the view-mode toggle. On desktop, the controls row and models sidebar stay in view while the charts or table scroll.
 
-![Ultralytics Platform Project Page Sidebar And Charts](https://cdn.ul.run/i/c766bbdfc9653da2d74a4fb1a6639cfc.avif)<!-- screenshot -->
+![Ultralytics Platform Project Page Sidebar And Charts](https://cdn.ul.run/i/platform-project-page-sidebar-and-charts.avif)
 
 ### Project Header
 
@@ -87,7 +87,7 @@ Toggle between three view modes using the view controls. The selected mode is re
 - **Compact**: Condensed models sidebar with the Charts dashboard on the right — more vertical room for models in projects with many experiments.
 - **Table**: Comparison table showing training arguments and final metrics side by side. Enable **Diff** to show only the columns where values differ across models.
 
-![Ultralytics Platform Project Comparison Table View](https://cdn.ul.run/i/736540b3a4c1c3da63dfdf69d85344af.avif)<!-- screenshot -->
+![Ultralytics Platform Project Comparison Table View](https://cdn.ul.run/i/platform-project-comparison-table-view.avif)
 
 ### Filter and Sort
 
@@ -209,7 +209,7 @@ Update project name, description, or settings:
 3. Click the icon to customize it
 4. Click the license badge to change the license
 
-![Ultralytics Platform Projects Settings](https://cdn.ul.run/i/b708cf401cce8867a8f083416678bb5f.avif)<!-- screenshot -->
+![Ultralytics Platform Projects Settings](https://cdn.ul.run/i/platform-projects-settings.avif)
 
 ### Custom Metadata
 

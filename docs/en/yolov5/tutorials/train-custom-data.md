@@ -24,7 +24,7 @@ pip install -r requirements.txt # Install dependencies
 
 ## Train On Custom Data
 
-[![Annotation, training and deployment in Ultralytics Platform](https://cdn.ul.run/i/d325ace32c1e49e6637adbe5e2262970.avif)](https://platform.ultralytics.com)
+[![Ultralytics Platform lifecycle: annotate with SAM smart annotation, train on cloud GPUs, and deploy across global regions, with integration partner logos](https://github.com/ultralytics/assets/raw/main/yolov8/banner-integrations.png)](https://platform.ultralytics.com)
 
 Developing a custom [object detection](../../tasks/detect.md) model is an iterative process:
 
@@ -185,9 +185,9 @@ Open the tutorial above and choose a logger in the training section. In the orig
 
 For [remote training](../../platform/train/cloud-training.md#remote-training), use Python 3.11 or later, set [`ULTRALYTICS_API_KEY`](../../platform/account/api-keys.md#environment-variable), and add `--platform-project yolov5-demo` to the training command. Open the model link in the terminal to follow metrics and logs and download the final checkpoint.
 
-See the same detection metrics in this [public YOLO26n training run](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n?tab=train).
+See detection metrics for a [public YOLO26n training run](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n?tab=train).
 
-[![Precision, recall, and mAP during a YOLO26n detection run on Ultralytics Platform](https://cdn.ul.run/i/c8bbe65b61658bfefd4deb55ac11d49e.avif)](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n?tab=train)
+[![Precision, recall, and mAP charts of a detection training run on Ultralytics Platform](https://cdn.ul.run/i/platform-training-progress-with-charts.avif)](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n?tab=train)
 
 #### Weights & Biases (W&B)
 

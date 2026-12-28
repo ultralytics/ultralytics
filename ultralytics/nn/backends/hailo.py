@@ -29,16 +29,7 @@ class HailoBackend(BaseBackend):
             ValueError: If the model task is not supported by the Hailo backend.
         """
         try:
-            from hailo_platform import (
-                HEF,
-                ConfigureParams,
-                FormatType,
-                HailoStreamInterface,
-                InferVStreams,
-                InputVStreamParams,
-                OutputVStreamParams,
-                VDevice,
-            )
+            from hailo_platform import FormatType, HailoSchedulingAlgorithm, VDevice
         except ImportError as e:
             raise ImportError(
                 "Hailo inference requires HailoRT. "
@@ -58,17 +49,17 @@ class HailoBackend(BaseBackend):
                 f"not task='{self.task}'."
             )
 
-        self.hef = HEF(str(hef_file))
-        self.input_info = self.hef.get_input_vstream_infos()[0]
-        self.output_infos = self.hef.get_output_vstream_infos()
         with ExitStack() as stack:
-            target = stack.enter_context(VDevice())
-            configure_params = ConfigureParams.create_from_hef(self.hef, interface=HailoStreamInterface.PCIe)
-            network_group = target.configure(self.hef, configure_params)[0]
-            stack.enter_context(network_group.activate(network_group.create_params()))
-            input_params = InputVStreamParams.make(network_group, format_type=FormatType.UINT8)
-            output_params = OutputVStreamParams.make(network_group, format_type=FormatType.FLOAT32)
-            self.model = stack.enter_context(InferVStreams(network_group, input_params, output_params))
+            params = VDevice.create_params()
+            params.scheduling_algorithm = HailoSchedulingAlgorithm.ROUND_ROBIN
+            infer_model = stack.enter_context(VDevice(params)).create_infer_model(str(hef_file))
+            self.input_info = infer_model.input()
+            self.input_info.set_format_type(FormatType.UINT8)
+            self.output_infos = []
+            for out in infer_model.outputs:
+                out.set_format_type(FormatType.FLOAT32)
+                self.output_infos.append((out.name, tuple(out.shape), out.is_nms))
+            self.model = stack.enter_context(infer_model.configure())
             self._stack = stack.pop_all()
         self._anchors = None
         if self.task in {"segment", "pose", "obb"}:
@@ -93,8 +84,17 @@ class HailoBackend(BaseBackend):
                 segmentation), semantic logits or class map, depth map, or class probabilities, depending on task.
         """
         im = im.mul(255).clamp_(0, 255).to(torch.uint8).permute(0, 2, 3, 1).contiguous().cpu().numpy()
-        results = self.model.infer({self.input_info.name: im})
-        outputs = [results[x.name] for x in self.output_infos]
+        bindings = []
+        for frame in im:
+            bufs = {name: np.empty(shape, dtype=np.float32) for name, shape, _ in self.output_infos}
+            bind = self.model.create_bindings(output_buffers=bufs)
+            bind.input().set_buffer(frame)
+            self.model.run([bind], 10000)
+            bindings.append(bind)
+        outputs = []
+        for name, _, is_nms in self.output_infos:
+            outs = [b.output(name).get_buffer() for b in bindings]
+            outputs.append(outs if is_nms else outs[0][None] if len(outs) == 1 else np.stack(outs))
         if self.task == "segment":
             return self._decode_segment(outputs)
         if self.task == "pose":

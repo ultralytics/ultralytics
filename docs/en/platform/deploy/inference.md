@@ -11,7 +11,7 @@ keywords: Ultralytics Platform, YOLO inference, inference API, predict, object d
 [Ultralytics Platform](https://platform.ultralytics.com) lets you test a trained YOLO model on your own images from its
 `Predict` tab, then call it over REST from shared or dedicated endpoints.
 
-![Ultralytics Platform Model Predict Tab With Detections Overlay](https://cdn.ul.run/i/f23a7d7816ed5d941f9124a93177e4b8.avif)<!-- screenshot -->
+![Ultralytics Platform Model Predict Tab With Detections Overlay](https://cdn.ul.run/i/platform-model-predict-tab-with-detections-overlay.avif)
 
 ## Predict Tab
 
@@ -24,7 +24,7 @@ Every model with weights includes a `Predict` tab for browser-based inference:
 
 Models without weights show an empty state instead — train the model or upload weights first.
 
-![Ultralytics Platform Predict Tab Image Upload Dropzone](https://cdn.ul.run/i/0619a020ad7e3379006356ab57ce3cb0.avif)<!-- screenshot -->
+![Ultralytics Platform Predict Tab Image Upload Dropzone](https://cdn.ul.run/i/platform-predict-tab-image-upload-dropzone.avif)
 
 ### Input Methods
 
@@ -101,7 +101,7 @@ Inference results display the output appropriate to the model task: boxes, masks
 classification scores, keypoints, or oriented boxes. Object results use the dataset class colors when available.
 The panel also shows preprocess, inference, postprocess, and network timing.
 
-![Ultralytics Platform Model Predict Tab With Detections Overlay](https://cdn.ul.run/i/f23a7d7816ed5d941f9124a93177e4b8.avif)<!-- screenshot -->
+![Ultralytics Platform Predict Tab Segmentation Masks](https://cdn.ul.run/i/platform-predict-tab-segmentation-masks.avif)
 
 The results panel shows:
 
@@ -146,7 +146,7 @@ Their `Predict` tab differs in a few ways:
 Click the settings button at the top of the panel, which shows the current values such as `0.25 · 0.50 · 640`, to open
 three sliders (depth models show only **Image Size**):
 
-![Ultralytics Platform Predict Tab Parameters Sliders](https://cdn.ul.run/i/e56f99949167d4cf194354bf7b56e1ca.avif)<!-- screenshot -->
+![Ultralytics Platform Predict Tab Parameters Sliders](https://cdn.ul.run/i/platform-predict-tab-parameters-sliders.avif)
 
 | Parameter      | Range                     | Default | Description                  |
 | -------------- | ------------------------- | ------- | ---------------------------- |
@@ -336,7 +336,7 @@ with open("image.jpg", "rb") as f:
     console.log(result);
     ```
 
-![Ultralytics Platform Predict Tab Code Examples Python Tab](https://cdn.ul.run/i/725731bf514ea01d02baca2a8e72a30f.avif)<!-- screenshot -->
+![Ultralytics Platform Predict Tab Code Examples Python Tab](https://cdn.ul.run/i/platform-predict-tab-code-examples-python-tab.avif)
 
 ### Request Parameters
 
@@ -385,7 +385,7 @@ with open("image.jpg", "rb") as f:
 }
 ```
 
-![Ultralytics Platform Predict Tab Json Response View](https://cdn.ul.run/i/650dcf3b3faaff79399ef03655051ba3.avif)<!-- screenshot -->
+![Ultralytics Platform Predict Tab Json Response View](https://cdn.ul.run/i/platform-predict-tab-json-response-view.avif)
 
 ### Response Fields
 

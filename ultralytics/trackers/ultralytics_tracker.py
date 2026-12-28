@@ -235,12 +235,11 @@ class UltralyticsTracker:
         """Update exponentially weighted scene feature mean and per-channel variance."""
         inv_n = 1.0 / len(features)
         current = np.add.reduce(features, 0) * inv_n
-        diff = features - current
-        spread = np.einsum("ij,ij->j", diff, diff) * inv_n
         if mean is None:
-            return current, spread if len(features) >= 4 else np.full_like(current, 0.5 / len(current))
+            return current, np.full_like(current, 0.5 / len(current))
         gain = -math.expm1(-dt)
-        delta = current - mean
+        delta, diff = current - mean, features - current
+        spread = np.einsum("ij,ij->j", diff, diff) * inv_n
         return mean + gain * delta, (1 - gain) * var + gain * (spread + (1 - gain) * delta * delta)
 
     def _associate(
@@ -281,8 +280,8 @@ class UltralyticsTracker:
                 iou[ri, rj] = np.maximum(iou[ri, rj], ca / np.maximum(1.0, area_t[ri] + c_sz[:, 0] * c_sz[:, 1] - ca))
                 dist[ri, rj] = np.minimum(dist[ri, rj], res[:, 0] ** 2 / vx[ri, rj] + res[:, 1] ** 2 / vy[ri, rj])
         # Another class must strongly overlap: a flickering label stays on the same box without merging distinct objects.
-        # Widen motion gate in sparse or low-fps scenes for abrupt maneuvers and occlusions while keeping crowds tight.
-        thresh = np.float32(56 - 31 * self.density)
+        # Widen motion gate in sparse or low-fps scenes for abrupt maneuvers and occlusions; keep high-fps crowds tight.
+        thresh = 56 - 31 * self.density
         gate = (((dist < thresh) | (iou > 0.1)) & same_label) | (iou > 0.5)
         gi, gj = gate.nonzero()
         if not len(gi):
@@ -425,7 +424,8 @@ class UltralyticsTracker:
         tl, th = visibility[0][obs], visibility[1][obs]
         # Treat a detector edge hidden by the image boundary or another object as a censored measurement.
         delta, cidx = np.concatenate(((boxes[obs, :2] + boxes[obs, 2:]) * 0.5, obs_state[:, 2:]), 1) - st_k, None
-        if len(vm := ((tl < 1.0) | (th < 1.0)).any(1).nonzero()[0]):
+        hidden = ((tl < 1.0) | (th < 1.0)).any(1)
+        if len(vm := hidden.nonzero()[0]):
             kv, ov = k[vm], obs[vm]
             lo_v, hi_v = boxes[ov, :2], boxes[ov, 2:]
             sp_v = hi_v - lo_v
@@ -437,7 +437,7 @@ class UltralyticsTracker:
                 delta[cidx, :2] = (lo_c + hi_c) * 0.5 - st_k[cidx, :2]
                 delta[cidx, 2:] = np.log(np.maximum(hi_c - lo_c, 1.0)) - st_k[cidx, 2:]
         total = prior_var + noise
-        if (first := (d["hits"][k] == 1) & reliable).any():
+        if (first := (d["hits"][k] == 1) & reliable & ~hidden).any():
             # Second-hit MLE velocity update: inflate covariance only when displacement exceeds prior uncertainty.
             gap_ml = (self.time - d["last"][k]).astype(np.float32)
             s_ml = np.maximum(0.0, delta[:, :2] ** 2 - 2.0 * total[:, :2]) * (first & (gap_ml > 0))[:, None]

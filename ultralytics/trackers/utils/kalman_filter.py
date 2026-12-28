@@ -137,9 +137,7 @@ class KalmanFilterXYAH:
         if confidence is not None:  # NSA-Kalman: scale measurement noise by detection confidence (StrongSORT)
             diag *= max(1.0 - float(confidence), 0.05)
 
-        projected_cov = np.array(covariance[:4, :4], dtype=np.float64, copy=True)
-        projected_cov[range(4), range(4)] += diag
-        return mean[:4].copy(), projected_cov
+        return mean[:4].copy(), covariance[:4, :4] + np.diag(diag)
 
     def multi_predict(self, mean: np.ndarray, covariance: np.ndarray):
         """Run Kalman filter prediction step for multiple object states (Vectorized version).

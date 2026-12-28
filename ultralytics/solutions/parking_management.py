@@ -153,7 +153,8 @@ class ParkingPtsSelection:
 
     def save_to_json(self) -> None:
         """Save the selected parking zone points to `bounding_boxes.json`, scaled to original image coordinates."""
-        scale_w, scale_h = self.imgw / self.canvas.winfo_width(), self.imgh / self.canvas.winfo_height()
+        scale_w = self.imgw / self.canvas.winfo_pixels(self.canvas["width"])  # winfo_width() includes the border
+        scale_h = self.imgh / self.canvas.winfo_pixels(self.canvas["height"])
         data = [{"points": [(int(x * scale_w), int(y * scale_h)) for x, y in box]} for box in self.rg_data]
 
         with open("bounding_boxes.json", "w", encoding="utf-8") as f:

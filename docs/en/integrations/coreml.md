@@ -324,7 +324,7 @@ YOLO26n detection in the three precisions and with two `nms` settings, exported 
 - **Preprocessing**: Vision scales the image inside the inference request, so preprocessing is reported as 0 and its cost is part of inference.
 - **FP32**: by these medians the FP32 export was at most 5% faster with `.cpuAndNeuralEngine` than with `.cpuOnly`, while FP16 and INT8 were about twice as fast. Export in FP16 or INT8 for the Neural Engine.
 - **`nms`**: for YOLO26n detection, the NMS-free head (`nms=False`) and the raw output with NMS in the SDK (`nms=None`) both took 4 to 5 ms with the Neural Engine in FP16 and INT8.
-- **Camera apps**: these are single-image latencies. A real-time camera app adds capture and display time; see the [iOS SDK performance notes](https://github.com/ultralytics/yolo-ios-app/blob/main/docs/performance.md).
+- **Camera apps**: these are single-image latencies. In a live camera test on an iPhone 17 Pro, YOLO26n with `.cpuAndNeuralEngine` took 13.2 to 17.8 ms per frame in total, with a 90th percentile of 17.3 ms. The current camera setup of the SDK, which delivers smaller frames, takes about 11.3 ms per frame. See the [iOS SDK performance notes](https://github.com/ultralytics/yolo-ios-app/blob/main/docs/performance.md).
 - Compare Android CPU/GPU results in the [LiteRT integration](litert.md#measured-performance), [MediaTek Dimensity](mediatek.md#measured-performance) results, and Snapdragon NPU results in the [Qualcomm QNN integration](qnn.md#measured-performance).
 
 ### Apple M4

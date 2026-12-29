@@ -131,13 +131,13 @@ category names become your class names — so a COCO archive does not need `clas
 
 Platform picks the [YOLO task](../data/index.md#supported-tasks) from the labels in the export:
 
-| Label Studio labels                 | Platform dataset                                                                    |
-| ----------------------------------- | ----------------------------------------------------------------------------------- |
-| `RectangleLabels`                   | Detect, or OBB from a YOLOv8 OBB export                                             |
-| `PolygonLabels`                     | Segment, or OBB from a YOLO export when every polygon has four points               |
-| `RectangleLabels` + `PolygonLabels` | Segment, with each box converted to a 4-corner polygon used for training            |
-| `KeyPointLabels` inside a rectangle | Pose                                                                                |
-| `Choices`                           | Not exported by Label Studio's YOLO or COCO formats, so the images import unlabeled |
+| Label Studio labels                 | Platform dataset                                                                                                                                                              |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RectangleLabels`                   | Detect, or OBB from a YOLOv8 OBB export                                                                                                                                       |
+| `PolygonLabels`                     | Segment, or OBB from a YOLO export when every polygon has four points                                                                                                         |
+| `RectangleLabels` + `PolygonLabels` | Segment, with each box converted to a 4-corner polygon used for training, or Detect when [fewer than 1 in 20 labels are polygons](../data/datasets.md#preparing-your-dataset) |
+| `KeyPointLabels` inside a rectangle | Pose                                                                                                                                                                          |
+| `Choices`                           | Not exported by Label Studio's YOLO or COCO formats, so the images import unlabeled                                                                                           |
 
 - **Rotated boxes** — the YOLO and COCO exports drop the rotation; use **YOLOv8 OBB with Images** to keep it.
 - **Keypoints** — Label Studio's YOLO export includes a keypoint only when its `<Label>` in `KeyPointLabels` has a `model_index` attribute and the point was drawn inside a rectangle; otherwise the export holds the boxes alone and the dataset imports as detect.

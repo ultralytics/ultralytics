@@ -163,6 +163,8 @@ On Premise supports the same ingest formats and computer vision tasks as uploade
 - YOLO datasets and classification folders
 - Detect, segment, semantic, classify, pose, and oriented bounding box (OBB) tasks
 
+Reading COCO RLE masks as polygons needs a package that the CPU and Arm Docker images of computers connected before December 29, 2026 don't include. Those computers import the masks as boxes until you [run the install command again](#manage-the-connection), which refreshes the image.
+
 Platform automatically recognizes common dataset layouts, classes, labels, and train/validation/test splits. The dataset folder is mounted read-only, so Platform never resizes, re-encodes, edits, or deletes your source files. Anything derived during ingest — extracted archives, downloaded NDJSON assets, and video frames — is written to a private Docker volume on the same computer.
 
 ## Preview and Annotate

@@ -392,7 +392,7 @@ With OBB models, OCR uses the Kalman-predicted oriented box because an oriented 
 
 ### Ultralytics Tracker
 
-On compatible PyTorch YOLO models, and on models [exported with `embed=1`](export.md#feature-map-outputs), [Ultralytics Tracker](https://arxiv.org/abs/2612.14102) combines quadrant features from the detector's finest feature map with lightweight 3-strip HSV color histograms sampled from the image for axis-aligned boxes (OBB models use ProbIoU geometry and native detector features). Scene-whitened color matching activates once a frame contains at least two trusted detections. It updates appearance statistics online and grows motion and appearance uncertainty during a gap. Detection scores and established tracks continuously influence the confidence required to confirm tracks in the current scene.
+On compatible PyTorch YOLO models, and on models [exported with `embed=1`](export.md#feature-map-outputs), [Ultralytics Tracker](https://arxiv.org/abs/2612.14102) combines quadrant features from the detector's finest feature map with lightweight 3-strip HSV color histograms sampled from the image for axis-aligned boxes (segmentation models weight the sampled pixels by each instance's mask prototypes except with tiled inference; OBB models use ProbIoU geometry and native detector features). Scene-whitened color matching activates once a frame contains at least two trusted detections. It updates appearance statistics online and grows motion and appearance uncertainty during a gap. Detection scores and established tracks continuously influence the confidence required to confirm tracks in the current scene.
 
 Ultralytics Tracker matches observations to existing tracks before starting new ones. A strong detection can get an ID on its first frame. Weaker detections need consistent evidence over time. Lost identities expire after ten seconds by default. Independent still images return detections without IDs. For a live track, `tracker.estimate(track_id, time)` also exposes box and appearance estimates during a gap, including marginal variances. It can interpolate the most recently closed gap after observations resume.
 
@@ -474,7 +474,7 @@ With Segment and Pose models, TrackTrack skips loose-NMS detection recovery so m
 
 ### Persisting Tracks Loop
 
-When reading individual frames with [OpenCV](https://www.ultralytics.com/glossary/opencv), pass `persist=True` so the tracker carries IDs from one frame to the next. Use a separate model instance for each independent stream. When you pass the whole video to `model.track()`, it handles this for you.
+When reading individual frames with [OpenCV](https://www.ultralytics.com/glossary/opencv), pass `persist=True` so the tracker carries IDs from one frame to the next. Use a separate model instance for each source you read this way. When you pass the whole video to `model.track()`, it handles this for you.
 
 !!! example "Track consecutive frames with BoT-SORT"
 
@@ -536,7 +536,7 @@ Store the last 30 observed box centers for each track ID. As each object moves, 
 
 ### Multithreaded Tracking
 
-Load a model inside each worker so the two videos have independent trackers. This example saves each annotated video and counts distinct track IDs per source. An object that leaves and returns can receive a new ID, so this count can exceed the number of unique objects.
+One model can track several videos at once. Each `model.track()` call with `stream=True` keeps its own tracker and its own copy of the weights until it ends, so the calls can run in separate threads or take turns in one loop. This example saves each annotated video and counts distinct track IDs per source. An object that leaves and returns can receive a new ID, so this count can exceed the number of unique objects.
 
 !!! example "Track two videos in parallel"
 
@@ -545,9 +545,10 @@ Load a model inside each worker so the two videos have independent trackers. Thi
 
     from ultralytics import YOLO
 
+    model = YOLO("yolo26n.pt")
 
-    def track_video(source, weights):
-        model = YOLO(weights)  # Each video gets its own tracker
+
+    def track_video(source):
         seen = set()
         for result in model.track(source, stream=True, save=True):
             if result.boxes.is_track:
@@ -556,9 +557,8 @@ Load a model inside each worker so the two videos have independent trackers. Thi
 
 
     sources = ["entrance.mp4", "exit.mp4"]
-    models = ["yolo26n.pt", "yolo26n-seg.pt"]
     with ThreadPoolExecutor(max_workers=2) as pool:
-        for source, count in pool.map(track_video, sources, models):
+        for source, count in pool.map(track_video, sources):
             print(f"{source} assigned {count} track IDs")
     ```
 
@@ -584,7 +584,7 @@ Copy the [tracker YAML](#custom-tracker-configuration), leave `tracker_type` unc
 
 ### How can I run object tracking on multiple video streams simultaneously?
 
-Give each stream its own model and tracker so IDs stay independent. The [multithreaded example](#multithreaded-tracking) processes two videos at once and reports a separate count for each.
+Call `model.track(source, stream=True)` once for each stream. Every call keeps its own tracker, so IDs stay independent. The [multithreaded example](#multithreaded-tracking) processes two videos at once and reports a separate count for each.
 
 ### What are the real-world applications of multi-object tracking with Ultralytics YOLO?
 

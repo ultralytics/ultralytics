@@ -335,7 +335,6 @@ For the interpreter, `tflite-runtime` 2.14.0, its last release, has packages for
 - **Output directory and leftover files**: every export of one checkpoint deletes and rewrites `yolo26n_saved_model/`, whatever its `imgsz` or `data`, so rename the directory before you export a second variant and keep the `_edgetpu.tflite` ending. During the conversion the export writes an intermediate `yolo26n.onnx` next to the `.pt` file and deletes it afterwards, so it also deletes an [ONNX export](onnx.md) of the same checkpoint in that directory: keep your ONNX export in another directory or export it again.
 - **Missing `libedgetpu`**: when `libedgetpu` is missing, `AttributeError: 'Delegate' object has no attribute '_library'` follows the `OSError` of the prediction.
 - **RT-DETR**: the export of `rtdetr-l.pt` failed during the INT8 conversion with `Could not translate MLIR to FlatBuffer` and the errors `'tf.Erf' op is neither a custom op nor a flex op` and `'tf.TruncateDiv' op is neither a custom op nor a flex op`.
-- **YOLO-NAS models**: the Ultralytics code rejects them with the assertion `Edge TPU export is not supported for YOLO-NAS models.`; this was not run for this page.
 
 For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md).
 

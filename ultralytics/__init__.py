@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 if not os.environ.get("OMP_NUM_THREADS"):
     os.environ["OMP_NUM_THREADS"] = "1"  # default for reduced CPU utilization during training
 
-MODELS = ("YOLO", "YOLOWorld", "YOLOE", "NAS", "SAM", "FastSAM", "RTDETR", "LLM")
+MODELS = ("YOLO", "YOLOWorld", "YOLOE", "SAM", "FastSAM", "RTDETR", "LLM")
 PLATFORM_EXPORTS = ("Platform", "AsyncPlatform", "APIError", "APIConnectionError")
 
 __all__ = (  # noqa: PLE0604
@@ -25,7 +25,7 @@ __all__ = (  # noqa: PLE0604
 )
 
 if TYPE_CHECKING:
-    from ultralytics.models import LLM, YOLO, YOLOWorld, YOLOE, NAS, SAM, FastSAM, RTDETR  # noqa
+    from ultralytics.models import LLM, YOLO, YOLOWorld, YOLOE, SAM, FastSAM, RTDETR  # noqa
     from ultralytics.utils import ASSETS, SETTINGS
     from ultralytics.utils.checks import check_yolo as checks
     from ultralytics.utils.downloads import download

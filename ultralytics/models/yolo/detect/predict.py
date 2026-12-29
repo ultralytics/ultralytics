@@ -142,22 +142,23 @@ class DetectionPredictor(BasePredictor):
         return results
 
     @staticmethod
-    def _spatial_features(fmap: torch.Tensor, boxes: Boxes | OBB, shape: torch.Size) -> torch.Tensor:
-        """Sample four quadrant centers on the finest detection map and pool each point's normalized channels."""
+    def _sample_grid(
+        fmap: torch.Tensor, boxes: Boxes | OBB, shape: torch.Size, points: torch.Tensor | None = None
+    ) -> torch.Tensor:
+        """Sample a feature map at box-relative points with border clamping across all devices."""
         c, fh, fw = fmap.shape
-        if not len(boxes):
-            return fmap.new_empty((0, 64 if c % 16 == 0 else 4 * c), dtype=torch.float32)
         quarters, scale, offset, lo, hi = _spatial_grid_parameters(fmap.device, shape, boxes.orig_shape, fh, fw)
+        pts = quarters if points is None else points
         if isinstance(boxes, OBB):
             corners = boxes.xyxyxyxy.float()
             xy = (
                 corners[:, :1]
-                + (corners[:, 1:2] - corners[:, :1]) * quarters[:, :1]
-                + (corners[:, 3:4] - corners[:, :1]) * quarters[:, 1:]
+                + (corners[:, 1:2] - corners[:, :1]) * pts[:, :1]
+                + (corners[:, 3:4] - corners[:, :1]) * pts[:, 1:]
             )
         else:
             xyxy = boxes.xyxy.float()
-            xy = torch.lerp(xyxy[:, None, :2], xyxy[:, None, 2:], quarters)
+            xy = torch.lerp(xyxy[:, None, :2], xyxy[:, None, 2:], pts)
         # Clamp to feature-cell centers for border sampling on all devices, including MPS.
         grid = torch.minimum(torch.maximum(xy * scale + offset, lo), hi)
         if fmap.device.type == "cpu":  # CPU grid_sample requires float32 on older PyTorch versions.
@@ -167,7 +168,15 @@ class DetectionPredictor(BasePredictor):
         samples = F.grid_sample(
             fmap.reshape(g, c // g, fh, fw), grid[None].to(fmap.dtype).expand(g, -1, -1, -1), align_corners=False
         )
-        pts = F.normalize(samples.reshape(c, len(boxes), 4).float(), dim=0)
+        return samples.reshape(c, len(boxes), len(pts)).float()
+
+    @staticmethod
+    def _spatial_features(fmap: torch.Tensor, boxes: Boxes | OBB, shape: torch.Size) -> torch.Tensor:
+        """Sample four quadrant centers on the finest detection map and pool each point's normalized channels."""
+        c = fmap.shape[0]
+        if not len(boxes):
+            return fmap.new_empty((0, 64 if c % 16 == 0 else 4 * c), dtype=torch.float32)
+        pts = F.normalize(DetectionPredictor._sample_grid(fmap, boxes, shape), dim=0)
         if c % 16 == 0:
             return pts.reshape(16, c // 16, len(boxes), 4).mean(1).permute(1, 2, 0).reshape(len(boxes), 64)
         return pts.permute(1, 2, 0).flatten(1)

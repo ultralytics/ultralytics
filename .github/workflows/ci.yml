@@ -484,7 +484,8 @@ jobs:
           use_oidc: true
 
   AMD_GPU:
-    if: github.repository == 'ultralytics/ultralytics' && (github.event_name == 'schedule' || github.event.inputs.amd-gpu == 'true')
+    # AMD machine is offline; remove "false &&" once it is back
+    if: false && github.repository == 'ultralytics/ultralytics' && (github.event_name == 'schedule' || github.event.inputs.amd-gpu == 'true')
     permissions:
       contents: read
       id-token: write

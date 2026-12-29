@@ -81,6 +81,7 @@ class LoadStreams:
         mode (str): Set to 'stream' indicating real-time capture.
         imgs (list[list[tuple[np.ndarray, int]]]): Buffered images paired with source frame indices.
         frame_steps (list[int]): Source frame distance between delivered images for each stream.
+        lost (list[bool]): Whether each stream lost its signal and is waiting to reconnect.
         fps (list[float]): List of FPS for each stream.
         frames (list[int]): List of total frames for each stream.
         threads (list[Thread]): List of threads for each stream.
@@ -143,6 +144,7 @@ class LoadStreams:
         self.imgs = [[] for _ in range(n)]  # images paired with their source frame indices
         self.frame_indices = [0] * n
         self.frame_steps = [vid_stride] * n
+        self.lost = [False] * n  # streams waiting to reconnect
         self.shape = [[] for _ in range(n)]  # image shapes
         self.sources = [ops.clean_str(x).replace(os.sep, "_") for x in sources]  # clean source names for later
         try:
@@ -195,17 +197,21 @@ class LoadStreams:
             stream (str | int): Stream source or webcam index, used to re-open the stream if the signal is lost.
         """
         n, f = 0, self.frames[i]  # frame number, total frames
-        while self.running and cap.isOpened() and n < (f - 1):
+        while self.running and (cap.isOpened() or f == float("inf")) and n < (f - 1):  # live streams keep reconnecting
             if len(self.imgs[i]) < 30:  # keep a <=30-image buffer
                 n += 1
                 cap.grab()  # .read() = .grab() followed by .retrieve()
                 if n % self.vid_stride == 0:
                     success, im = cap.retrieve()
                     if not success or im is None:
-                        im = np.zeros(self.shape[i], dtype=np.uint8)
-                        LOGGER.warning("Video stream unresponsive, please check your IP camera connection.")
-                        cap.open(stream)  # re-open stream if signal was lost
-                    elif self.cv2_flag == cv2.IMREAD_GRAYSCALE:
+                        if not self.lost[i]:
+                            LOGGER.warning("Video stream unresponsive, please check your IP camera connection.")
+                        self.lost[i] = True
+                        if not cap.open(stream):  # re-open stream if signal was lost
+                            time.sleep(1)
+                        continue
+                    self.lost[i] = False
+                    if self.cv2_flag == cv2.IMREAD_GRAYSCALE:
                         im = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)[..., None]
                     with self.new_frame:
                         if self.buffer:
@@ -244,7 +250,10 @@ class LoadStreams:
             with self.new_frame:  # wait until a frame is available in each buffer, waking as soon as one is stored
                 while not self.imgs[i] and self.threads[i].is_alive():
                     if not self.new_frame.wait(1 / min(self.fps)):
-                        LOGGER.warning(f"Waiting for stream {i}")
+                        if self.lost[i]:  # send blank frames so that the other streams keep running
+                            self.imgs[i].append((np.zeros(self.shape[i], dtype=np.uint8), self.frame_indices[i]))
+                        else:
+                            LOGGER.warning(f"Waiting for stream {i}")
                 frame = self.imgs[i].pop(0) if self.imgs[i] else None  # unbuffered readers store only the latest
             if frame is None:  # the reader stopped
                 self.close()  # outside the lock, which the reader threads being joined may need

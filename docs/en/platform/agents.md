@@ -86,7 +86,7 @@ Select a block to edit its settings. A Gate routes each input through **True** w
 
 ### Find Objects by Name
 
-Use the **VLM** block to detect objects that no YOLO model in your workspace is trained on. Choose [Ultralytics VLM1](data/annotation.md#ultralytics-vlm1) 2B or 4B and enter the **Classes to find**, separated by commas, such as `forklift, safety vest`. The block returns labeled boxes that you can view in an **Output** or count in a **Gate**. A block takes 1 to 200 class names of up to 100 characters each.
+Use the **VLM** block to detect objects that no YOLO model in your workspace is trained on. Choose [Ultralytics VLM1.1](data/annotation.md#ultralytics-vlm1) 2B or 4B and enter the **Classes to find**, separated by commas, such as `forklift, safety vest`. The block returns labeled boxes that you can view in an **Output** or count in a **Gate**. A block takes 1 to 200 class names of up to 100 characters each.
 
 VLM detections have no confidence scores, so a Gate that reads a VLM block measures the detection count.
 

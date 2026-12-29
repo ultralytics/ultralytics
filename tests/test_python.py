@@ -1667,6 +1667,21 @@ def test_depth_dataset_ignores_unreadable_targets(tmp_path):
     assert (depth.parent / "train.cache").exists()  # scan results cached next to the depth maps
 
 
+def test_dataset_keeps_user_npy_files(tmp_path):
+    """Test a *.npy next to an image that is not its cache, e.g. a depth map, is only replaced with cache='disk'."""
+    from ultralytics.data import YOLODataset
+
+    cv2.imwrite(str(tmp_path / "a.jpg"), np.zeros((32, 32, 3), np.uint8))
+    npy = tmp_path / "a.npy"
+    for array in np.ones((32, 32), np.float32), np.ones((32, 32, 3), np.uint16), np.array({"points": [1, 2]}):
+        np.save(npy, array)
+        saved = npy.read_bytes()
+        for cache in False, "disk":
+            dataset = YOLODataset(str(tmp_path), imgsz=32, cache=cache, augment=False, data={"names": {0: "a"}})
+            assert dataset.load_image(0)[0].shape == (32, 32, 3)
+            assert (npy.read_bytes() == saved) is (cache is False)
+
+
 def test_utils_init():
     """Test initialization utilities in the Ultralytics library."""
     from ultralytics.utils import get_ubuntu_version, is_github_action_running

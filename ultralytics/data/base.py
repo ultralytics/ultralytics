@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import glob
 import math
 import os
@@ -294,18 +295,13 @@ class BaseDataset(Dataset):
                 im = np.load(fn)
                 npy_channels = im.shape[-1] if im.ndim >= 3 else 1
                 if npy_channels != self.channels or im.dtype == np.uint16:
-                    LOGGER.warning(
-                        f"{self.prefix}Refreshing stale *.npy image file {fn} with {npy_channels} channels and "
-                        f"{im.dtype} dtype"
-                    )
-                    im = imread(f, flags=self.cv2_flag)
-                    _replace_image(
-                        fn, lambda tmp: np.save(tmp, im, allow_pickle=False)
-                    )  # keep disk-cache benefits for this image
+                    raise ValueError(f"{npy_channels} channels and {im.dtype} dtype")
             except Exception as e:
-                LOGGER.warning(f"{self.prefix}Removing corrupt *.npy image file {fn} due to: {e}")
-                Path(fn).unlink(missing_ok=True)
                 im = imread(f, flags=self.cv2_flag)  # BGR
+                if self.cache == "disk":  # in any other mode the *.npy may be the user's own depth map or array
+                    LOGGER.warning(f"{self.prefix}Refreshing stale *.npy image file {fn} due to: {e}")
+                    with contextlib.suppress(Exception):  # e.g. on Windows while another worker reads the file
+                        _replace_image(fn, lambda tmp: np.save(tmp, im, allow_pickle=False))
         else:  # read image
             im = imread(f, flags=self.cv2_flag)  # BGR
         if im is None:
@@ -321,6 +317,7 @@ class BaseDataset(Dataset):
 
         An existing *.npy cache is the fastest image read, so it is loaded in any cache mode unless it is older than its
         image. With cache='disk', `cache_images_to_disk` has already refreshed stale files, so that check is skipped.
+        Only cache='disk' writes *.npy files.
 
         Args:
             i (int): Index of the image to load.

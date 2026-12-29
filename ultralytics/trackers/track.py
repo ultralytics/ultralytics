@@ -214,7 +214,7 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
             and isinstance(src.data, torch.Tensor)
             and feats.device == src.data.device
             and src.data.dtype == feats.dtype == torch.float32
-            and (mw is None or mw.device == feats.device)
+            and len(feats) == len(src)
         ):
             # One device transfer for observations, appearance features, and optional mask weights.
             w, fw = src.data.shape[1], feats.shape[1]

@@ -54,7 +54,7 @@ pip install ultralytics==8.4.265 super-gradients "setuptools<81"
 
 !!! example
 
-    This example runs [validation](../modes/val.md) on the [COCO8](https://platform.ultralytics.com/ultralytics/datasets/coco8) dataset and [inference](../modes/predict.md) on an image. [Export](../modes/export.md) works too. Training was never supported.
+    This example runs [validation](../modes/val.md) on the [COCO8](https://platform.ultralytics.com/ultralytics/datasets/coco8) dataset and [inference](../modes/predict.md) on an image. [Export](../modes/export.md) works too, and newer `ultralytics` versions still run the exported ONNX and TorchScript files with `YOLO("yolo_nas_s.onnx")`. Training was never supported.
 
     === "Python"
 

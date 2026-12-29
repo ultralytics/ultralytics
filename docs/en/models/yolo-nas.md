@@ -1,15 +1,19 @@
 ---
 title: YOLO-NAS Object Detection
 comments: true
-description: YOLO-NAS is Deci AI's quantization-friendly object detector designed with Neural Architecture Search. Run inference, validation and export with Ultralytics.
+description: YOLO-NAS is Deci AI's object detector designed with Neural Architecture Search. Ultralytics 8.4.265 is the last version that runs it. See how, and what to use instead.
 keywords: YOLO-NAS, Deci AI, object detection, deep learning, Neural Architecture Search, Ultralytics, Python API, YOLO model, SuperGradients, pretrained models, quantization, AutoNAC
 ---
 
 # YOLO-NAS
 
-!!! note "Important Update"
+!!! info "YOLO-NAS support ended with Ultralytics 8.4.265"
 
-    [Deci](https://www.linkedin.com/company/deciai/), the original creator of YOLO-NAS, has been acquired by NVIDIA, and these models are no longer actively maintained by Deci. Ultralytics continues to support their use, but no further updates from the original team are expected.
+    NVIDIA acquired [Deci](https://www.linkedin.com/company/deciai/), the creator of YOLO-NAS, in 2024, and the `super-gradients` package that the models need has had no release since April 2024. Newer `ultralytics` versions no longer include YOLO-NAS.
+
+    - **Starting a new project?** Use [YOLO26](yolo26.md). It is [more accurate and faster](#pretrained-models) than YOLO-NAS at every size, and you can train it on your own data.
+    - **Still running YOLO-NAS?** [Install Ultralytics 8.4.265](#run-yolo-nas-with-an-older-version) in a Python 3.10 environment.
+    - **Using an exported model?** ONNX and TorchScript files exported with 8.4.265 also run in newer versions, with `YOLO("yolo_nas_s.onnx")`.
 
 ## Overview
 
@@ -25,7 +29,7 @@ Developed by Deci AI, YOLO-NAS is an [object detection](https://www.ultralytics.
 
 ## Pretrained Models
 
-Ultralytics provides pretrained YOLO-NAS models in three sizes, each with a different balance of speed and accuracy:
+YOLO-NAS comes in three sizes, each with a different balance of speed and accuracy:
 
 !!! tip "Performance"
 
@@ -42,25 +46,19 @@ Ultralytics provides pretrained YOLO-NAS models in three sizes, each with a diff
 
 The accuracy column and the figure above show published results. We measured batch-one TensorRT 11.5 latency on an RTX PRO 6000 with LibreYOLO checkpoints at 640 px. FP16 is the default. We calibrated INT8 on 512 COCO val2017 images and did not revalidate accuracy for these engines.
 
-## Usage Examples
+[YOLO26](yolo26.md) is more accurate and faster at every size. On the same GPU, YOLO26s reaches 48.6 mAP<sub>50-95</sub> at 0.592 ms, against 47.5 at 0.725 ms for YOLO-NAS S, and YOLO26m reaches 53.1 at 0.924 ms, against 52.22 at 1.473 ms for YOLO-NAS L.
 
-The `ultralytics` Python package provides a Python API and CLI for running YOLO-NAS models.
+## Run YOLO-NAS with an Older Version
 
-YOLO-NAS models need the `super-gradients` package, which requires a Python 3.10 environment:
+YOLO-NAS models need the last supported `ultralytics` version and the `super-gradients` package, in a Python 3.10 environment:
 
 ```bash
-pip install ultralytics super-gradients "setuptools<81"
+pip install ultralytics==8.4.265 super-gradients "setuptools<81"
 ```
-
-The following examples show how to use YOLO-NAS models with the `ultralytics` package for inference and validation:
-
-### Inference and Validation Examples
-
-In this example, we validate YOLO-NAS-s on the [COCO8](https://platform.ultralytics.com/ultralytics/datasets/coco8) dataset.
 
 !!! example
 
-    This example provides simple [inference](../modes/predict.md) and [validation](../modes/val.md) code for YOLO-NAS. YOLO-NAS also supports [export](../modes/export.md), but the `ultralytics` package does not support training it.
+    This example runs [validation](../modes/val.md) on the [COCO8](https://platform.ultralytics.com/ultralytics/datasets/coco8) dataset and [inference](../modes/predict.md) on an image. [Export](../modes/export.md) works too. Training was never supported.
 
     === "Python"
 
@@ -96,13 +94,13 @@ In this example, we validate YOLO-NAS-s on the [COCO8](https://platform.ultralyt
 
 ## Supported Tasks and Modes
 
-YOLO-NAS comes in three variants: Small (s), Medium (m), and Large (l). Each variant is designed to cater to different computational and performance needs:
+The three variants, Small (s), Medium (m), and Large (l), cater to different computational and performance needs:
 
 - **YOLO-NAS-s**: Optimized for environments where computational resources are limited but efficiency is key.
 - **YOLO-NAS-m**: Offers a balanced approach, suitable for general-purpose object detection with higher accuracy.
 - **YOLO-NAS-l**: Tailored for scenarios requiring the highest accuracy, where computational resources are less of a constraint.
 
-Below is a detailed overview of each model, including links to their pretrained weights, the tasks they support, and their compatibility with different operating modes.
+The table links the pretrained weights and lists the tasks and modes that `ultralytics` 8.4.265 supports.
 
 | Model Type | Pretrained Weights                                                                            | Tasks Supported                        | Training | Validation | Inference | Export |
 | ---------- | --------------------------------------------------------------------------------------------- | -------------------------------------- | -------- | ---------- | --------- | ------ |
@@ -134,41 +132,14 @@ We express our gratitude to Deci AI's [SuperGradients](https://github.com/Deci-A
 
 ## FAQ
 
+### Is YOLO-NAS still supported by Ultralytics?
+
+No. `ultralytics` 8.4.265 is the last version with the `NAS` class. In newer versions `from ultralytics import NAS` fails. Existing projects can [stay on 8.4.265](#run-yolo-nas-with-an-older-version), and the pretrained weights remain available for download in the [table above](#supported-tasks-and-modes).
+
+### What should I use instead of YOLO-NAS?
+
+Use [YOLO26](yolo26.md). It is [more accurate and faster](#pretrained-models) than YOLO-NAS at every size, and it also supports [training](../modes/train.md), which YOLO-NAS never did in the `ultralytics` package. Replace `NAS("yolo_nas_s.pt")` with `YOLO("yolo26s.pt")`; the `predict`, `val` and `export` calls stay the same.
+
 ### What is YOLO-NAS and how does it improve over previous YOLO models?
 
-YOLO-NAS, developed by Deci AI, is an object detection model designed with Neural Architecture Search (NAS). It addresses limitations of previous YOLO models by introducing [features](#key-features) like quantization-friendly basic blocks and advanced training schemes, which improve performance, particularly in environments with limited computational resources. YOLO-NAS also supports quantization, maintaining high accuracy even when converted to its INT8 version, enhancing its suitability for production environments.
-
-### How can I integrate YOLO-NAS models into my Python application?
-
-You can integrate YOLO-NAS models into your Python application using the `ultralytics` package. Here's a simple example of how to load a pretrained YOLO-NAS model and perform inference:
-
-```python
-from ultralytics import NAS
-
-# Load a COCO-pretrained YOLO-NAS-s model
-model = NAS("yolo_nas_s.pt")
-
-# Validate the model on the COCO8 example dataset
-results = model.val(data="coco8.yaml")
-
-# Run inference with the YOLO-NAS-s model on the 'bus.jpg' image
-results = model("path/to/bus.jpg")
-```
-
-For more information, refer to the [Inference and Validation Examples](#inference-and-validation-examples).
-
-### How does YOLO-NAS handle quantization?
-
-YOLO-NAS uses [quantization-friendly blocks](#key-features) and post-training quantization. Its pretraining data includes COCO, Objects365, and Roboflow 100. To measure how quantization affects your application, compare accuracy and latency on the same validation images and target device.
-
-### Which tasks and modes are supported by YOLO-NAS models?
-
-YOLO-NAS models support object detection in the validation, inference, and export [modes](#supported-tasks-and-modes). They do not support training. The supported models include YOLO-NAS-s, YOLO-NAS-m, and YOLO-NAS-l, each tailored to different computational capacities and performance needs.
-
-### Are there pretrained YOLO-NAS models available and how do I access them?
-
-Yes, Ultralytics provides pretrained YOLO-NAS models that you can access directly. These models are pretrained on datasets like COCO. You can download them using the links in the [Supported Tasks and Modes](#supported-tasks-and-modes) section. Here are some examples:
-
-- [YOLO-NAS-s](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo_nas_s.pt)
-- [YOLO-NAS-m](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo_nas_m.pt)
-- [YOLO-NAS-l](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo_nas_l.pt)
+YOLO-NAS, developed by Deci AI, is an object detection model designed with Neural Architecture Search (NAS). It introduced [quantization-friendly basic blocks and advanced training schemes](#key-features), so its accuracy drops little when it is converted to INT8. To measure how quantization affects your application, compare accuracy and latency on the same validation images and target device.

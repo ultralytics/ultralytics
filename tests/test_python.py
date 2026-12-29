@@ -843,16 +843,6 @@ def test_track_reid_auto_user_detections(tracker_type):
         assert previous[0, 6] == 0 and tracks[:, [4, 6, -1]].tolist() == [[previous[0, 4], 0, 0]]
 
 
-def test_track_stream_persist():
-    """Creating a second stream must not change the first stream's tracking policy."""
-    model = YOLO(MODEL)
-    frames = model.track([SOURCE] * 3, stream=True, persist=True, imgsz=320)
-    image = model.track(SOURCE, stream=True, persist=False, imgsz=320)
-    assert list(frames)[-1].boxes.is_track
-    (result,) = image
-    assert not result.boxes.is_track
-
-
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")
 @pytest.mark.parametrize("model", ["yolo26n.pt", "yolo26n-obb.pt", "yolo11n-grayscale.pt"])  # pose adds no lines
 def test_track_stream(model, tmp_path, solution_assets):

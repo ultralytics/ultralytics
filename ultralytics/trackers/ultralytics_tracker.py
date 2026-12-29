@@ -57,7 +57,7 @@ def _l2_normalize(x):
     return x
 
 
-def _color_features(img, boxes):
+def _color_features(img, boxes, weights=None):
     """Extract L2-normalized 3-strip saturation-weighted Hellinger HSV histograms (72-D) for axis-aligned boxes."""
     if not isinstance(img, np.ndarray) or img.dtype != np.uint8 or img.ndim not in {2, 3} or not img.size:
         return None
@@ -81,8 +81,13 @@ def _color_features(img, boxes):
     b8 = (np.arange(n3, dtype=np.intp) * 8)[:, None]
     sv = np.concatenate((2 * b8 + (sc >> 5), 2 * b8 + 8 + (vc >> 5)), axis=1)
     hist = np.empty((n3, 24), dtype=np.float32)
-    hist[:, :8] = np.bincount((b8 + _H_LUT[hc]).ravel(), weights=sc.ravel(), minlength=n3 * 8).reshape(n3, 8) / 255.0
-    hist[:, 8:] = np.bincount(sv.ravel(), minlength=n3 * 16).reshape(n3, 16)
+    if weights is not None:
+        mw = np.fmin(np.fmax(weights.reshape(n3, 24), np.float32(0.05)), np.float32(1.0))
+        hw, svw = (mw * sc).ravel(), np.concatenate((mw, mw), axis=1).ravel()
+    else:
+        hw, svw = sc.ravel(), None
+    hist[:, :8] = np.bincount((b8 + _H_LUT[hc]).ravel(), weights=hw, minlength=n3 * 8).reshape(n3, 8) / 255.0
+    hist[:, 8:] = np.bincount(sv.ravel(), weights=svw, minlength=n3 * 16).reshape(n3, 16)
     hist = hist.reshape(n, 72)
     return _l2_normalize(np.sqrt(hist, out=hist))
 
@@ -626,6 +631,7 @@ class UltralyticsTracker:
         classes=None,
         candidates=None,
         conf_thresh: float = 0.0,
+        mask_weights=None,
     ) -> np.ndarray:
         """Advance the posterior and return confirmed observations in Ultralytics tracker format.
 
@@ -639,6 +645,8 @@ class UltralyticsTracker:
             classes (list[int] | None): Classes to track. Every class still counts as crowd evidence.
             candidates (tuple | None): Boxes before NMS, input shape, IoU threshold and detection limit.
             conf_thresh (float): Detector confidence cutoff for starting or reporting a track.
+            mask_weights (torch.Tensor | np.ndarray | None): Optional per-box (N, 72) foreground mask weights on the
+                color sampling grid for segmentation models.
         """
         self.time += dt
         self.removed_stracks_frame = []
@@ -677,15 +685,17 @@ class UltralyticsTracker:
         trusted = conf >= self.args.track_low_thresh
         features = background_features = color = bg_color = None
         if self.args.with_reid and len(idx):
+            to_f32 = lambda x: (
+                x.detach().float().cpu().numpy() if hasattr(x, "detach") else np.asarray(x, np.float32)
+            )[idx]
             if feats is not None:
-                f = feats.detach().float().cpu().numpy() if hasattr(feats, "detach") else np.asarray(feats, np.float32)
-                f = f[idx]
+                f = to_f32(feats)
                 if f.shape[1] > 64 and f.shape[1] % 64 == 0:
                     f = np.einsum("ijk->ij", f.reshape(len(f), 64, -1))
                 features = _l2_normalize(f)
                 background_features = features if trusted.all() else features[trusted]
             if img is not None and not rotated:
-                color = _color_features(img, boxes)
+                color = _color_features(img, boxes, weights=None if mask_weights is None else to_f32(mask_weights))
                 if color is not None:
                     bg_color = color if trusted.all() else color[trusted]
         if classes is not None:

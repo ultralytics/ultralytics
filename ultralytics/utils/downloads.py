@@ -39,7 +39,6 @@ GITHUB_ASSETS_NAMES = frozenset(
     + [f"yolov9{k}.pt" for k in "tsmce"]
     + [f"yolov9{k}-seg.pt" for k in "ce"]
     + [f"yolov10{k}.pt" for k in "nsmblx"]
-    + [f"yolo_nas_{k}.pt" for k in "sml"]
     + [f"sam_{k}.pt" for k in "bl"]
     + [f"sam2_{k}.pt" for k in "blst"]
     + [f"sam2.1_{k}.pt" for k in "blst"]

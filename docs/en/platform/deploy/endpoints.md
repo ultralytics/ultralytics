@@ -81,7 +81,7 @@ The table is searchable by city, country, and zone, and is sorted by latency by 
 
 !!! note "New Deployment Dialog"
 
-    The `New Deployment` dialog (from the Deployments tab or the sidebar) shows a simpler region table with only Location, Latency, and Select columns, listing the 20 fastest regions with a note about the remaining ones. Use the mini map to pick any other region.
+    The `New Deployment` dialog (from the Deployments tab or the sidebar) shows a simpler region table with only Location, Latency, and Select columns, listing all 42 regions with the fastest first. Select a region in the table or on the mini map.
 
 !!! tip "How Latency Is Measured"
 

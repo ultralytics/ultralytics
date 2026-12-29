@@ -20,6 +20,11 @@ from ultralytics.utils import LOGGER, DataExportMixin, SimpleClass, ops
 from ultralytics.utils.plotting import FONT, Annotator, colors, save_one_box
 
 
+def _index(data, idx):
+    """Keep torch masks boolean when indexing NumPy arrays, which read a one-element tensor as an integer."""
+    return data[idx.cpu().numpy() if isinstance(data, np.ndarray) and isinstance(idx, torch.Tensor) else idx]
+
+
 class BaseTensor(SimpleClass):
     """Base tensor class with additional methods for easy manipulation and device handling.
 
@@ -174,7 +179,7 @@ class BaseTensor(SimpleClass):
             >>> print(result.data)
             tensor([1, 2, 3])
         """
-        return self.__class__(self.data[idx], self.orig_shape)
+        return self.__class__(_index(self.data, idx), self.orig_shape)
 
 
 class _DenseResultTensor(BaseTensor):
@@ -186,8 +191,7 @@ class _DenseResultTensor(BaseTensor):
 
     def __getitem__(self, idx):
         """Return the intact map for any index selecting the one result, or an emptied map for an empty selection."""
-        idx = idx.cpu().numpy() if isinstance(idx, torch.Tensor) else idx  # NumPy reads a raw bool tensor as an int
-        empty = np.size(np.arange(len(self))[idx]) == 0  # bounds-checks idx of any type against the logical length
+        empty = np.size(_index(np.arange(len(self)), idx)) == 0  # bounds-check against the logical length
         return self.__class__(self.data[:0] if empty else self.data, self.orig_shape)
 
 
@@ -444,8 +448,7 @@ class Results(SimpleClass, DataExportMixin):
         r = self.new()
         if self.texts is not None:
             if fn == "__getitem__" and self.obb is not None:
-                idx = args[0].cpu().numpy() if isinstance(args[0], torch.Tensor) else args[0]
-                remap = {int(old): new for new, old in enumerate(np.atleast_1d(np.arange(len(self.obb))[idx]))}
+                remap = {int(old): i for i, old in enumerate(np.atleast_1d(_index(np.arange(len(self.obb)), args[0])))}
                 r.texts = [
                     {**t, "detection_index": remap[t["detection_index"]]}
                     for t in self.texts
@@ -1327,7 +1330,7 @@ class Masks(BaseTensor):
         if not hasattr(self, "local"):
             return super().__getitem__(idx)
         rois, masks, shape = self.local
-        return Masks((rois[idx].reshape(-1, 6), masks, shape), self.orig_shape)
+        return Masks((_index(rois, idx).reshape(-1, 6), masks, shape), self.orig_shape)
 
     def _segments(self) -> tuple[list[np.ndarray], tuple[int, int]]:
         """Return each mask's outline in mask pixels with the (height, width) of the frame the masks span."""

@@ -31,6 +31,7 @@ from ultralytics.utils import (
     SETTINGS_FILE,
     STR_OR_PATH,
     TESTS_RUNNING,
+    WINDOWS,
     YAML,
     IterableSimpleNamespace,
     checks,
@@ -1016,7 +1017,8 @@ def smart_value(v: str) -> Any:
         return False
     else:
         try:
-            return ast.literal_eval(v)
+            # Windows paths: backslashes are separators, not escapes, unless doubled after the first two characters
+            return ast.literal_eval(v.replace("\\", "\\\\") if WINDOWS and "\\\\" not in v[2:] else v)
         except Exception:
             name, _, attr = v.rpartition(".")
             if (module := sys.modules.get(name)) and attr.isupper():
@@ -1165,10 +1167,6 @@ def entrypoint(debug: str = "") -> None:
         from ultralytics import SAM
 
         model = SAM(model)
-    elif "yolo_nas" in stem:
-        from ultralytics import NAS
-
-        model = NAS(model)
     else:
         from ultralytics import YOLO, YOLOE, YOLOWorld
 

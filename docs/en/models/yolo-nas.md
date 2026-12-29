@@ -7,9 +7,13 @@ keywords: YOLO-NAS, Deci AI, object detection, deep learning, Neural Architectur
 
 # YOLO-NAS
 
-!!! warning "YOLO-NAS is no longer supported"
+!!! info "YOLO-NAS support ended with Ultralytics 8.4.265"
 
-    `ultralytics` 8.4.265 is the last version that runs YOLO-NAS. NVIDIA acquired [Deci](https://www.linkedin.com/company/deciai/), the creator of YOLO-NAS, in 2024, and the `super-gradients` package that the models need has had no release since April 2024. For new projects use [YOLO26](yolo26.md). To keep running an existing YOLO-NAS model, see [Run YOLO-NAS with Ultralytics 8.4.265](#run-yolo-nas-with-ultralytics-84265).
+    NVIDIA acquired [Deci](https://www.linkedin.com/company/deciai/), the creator of YOLO-NAS, in 2024, and the `super-gradients` package that the models need has had no release since April 2024. Newer `ultralytics` versions no longer include YOLO-NAS.
+
+    - **Starting a new project?** Use [YOLO26](yolo26.md). It is [more accurate and faster](#pretrained-models) than YOLO-NAS at every size, and you can train it on your own data.
+    - **Still running YOLO-NAS?** [Install Ultralytics 8.4.265](#run-yolo-nas-with-an-older-version) in a Python 3.10 environment.
+    - **Using an exported model?** ONNX and TorchScript files exported with 8.4.265 also run in newer versions, with `YOLO("yolo_nas_s.onnx")`.
 
 ## Overview
 
@@ -44,7 +48,7 @@ The accuracy column and the figure above show published results. We measured bat
 
 [YOLO26](yolo26.md) is more accurate and faster at every size. On the same GPU, YOLO26s reaches 48.6 mAP<sub>50-95</sub> at 0.592 ms, against 47.5 at 0.725 ms for YOLO-NAS S, and YOLO26m reaches 53.1 at 0.924 ms, against 52.22 at 1.473 ms for YOLO-NAS L.
 
-## Run YOLO-NAS with Ultralytics 8.4.265
+## Run YOLO-NAS with an Older Version
 
 YOLO-NAS models need the last supported `ultralytics` version and the `super-gradients` package, in a Python 3.10 environment:
 
@@ -54,7 +58,7 @@ pip install ultralytics==8.4.265 super-gradients "setuptools<81"
 
 !!! example
 
-    This example runs [validation](../modes/val.md) on the [COCO8](https://platform.ultralytics.com/ultralytics/datasets/coco8) dataset and [inference](../modes/predict.md) on an image. [Export](../modes/export.md) works too, and newer `ultralytics` versions still run the exported ONNX and TorchScript files with `YOLO("yolo_nas_s.onnx")`. Training was never supported.
+    This example runs [validation](../modes/val.md) on the [COCO8](https://platform.ultralytics.com/ultralytics/datasets/coco8) dataset and [inference](../modes/predict.md) on an image. [Export](../modes/export.md) works too. Training was never supported.
 
     === "Python"
 
@@ -130,7 +134,7 @@ We express our gratitude to Deci AI's [SuperGradients](https://github.com/Deci-A
 
 ### Is YOLO-NAS still supported by Ultralytics?
 
-No. `ultralytics` 8.4.265 is the last version with the `NAS` class. In newer versions `from ultralytics import NAS` fails. Existing projects can [stay on 8.4.265](#run-yolo-nas-with-ultralytics-84265), and the pretrained weights remain available for download in the [table above](#supported-tasks-and-modes).
+No. `ultralytics` 8.4.265 is the last version with the `NAS` class. In newer versions `from ultralytics import NAS` fails. Existing projects can [stay on 8.4.265](#run-yolo-nas-with-an-older-version), and the pretrained weights remain available for download in the [table above](#supported-tasks-and-modes).
 
 ### What should I use instead of YOLO-NAS?
 

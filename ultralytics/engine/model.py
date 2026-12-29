@@ -557,12 +557,12 @@ class Model(torch.nn.Module):
         args["quantize"] = QUANTIZE_ALIASES.get(str(q := args.get("quantize")).lower(), q)  # unset quantize is FP32
 
         current = self.predictor  # this call's predictor, whatever a concurrent call assigns to self.predictor
-        if getattr(current, "stream", False) and current._lock.locked() and "track" in {current.args.mode, args["mode"]}:
-            current = None  # an open stream keeps its predictor and trackers, so this call builds its own
         if (
             not current
             or (predictor and type(current) is not predictor)
             or any(getattr(current.args, k) != args[k] for k in PREDICTOR_SETUP_KEYS if k in args)
+            # an open stream keeps its predictor, and so its trackers
+            or (current._lock.locked() and current.stream and "track" in {current.args.mode, args["mode"]})
         ):
             current = (predictor or self._smart_load("predictor"))(overrides=args, _callbacks=self.callbacks)
             current.setup_model(model=self.model, verbose=is_cli and current.args.verbose)

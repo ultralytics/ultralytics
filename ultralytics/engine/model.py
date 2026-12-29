@@ -557,8 +557,8 @@ class Model(torch.nn.Module):
         args["quantize"] = QUANTIZE_ALIASES.get(str(q := args.get("quantize")).lower(), q)  # unset quantize is FP32
 
         current = self.predictor  # this call's predictor, whatever a concurrent call assigns to self.predictor
-        if current and "track" in {current.args.mode, args["mode"]} and getattr(current._stream(), "gi_frame", None):
-            current = None  # an unfinished stream keeps its predictor and trackers, so this call builds its own
+        if getattr(current, "stream", False) and current._lock.locked() and "track" in {current.args.mode, args["mode"]}:
+            current = None  # an open stream keeps its predictor and trackers, so this call builds its own
         if (
             not current
             or (predictor and type(current) is not predictor)
@@ -614,16 +614,21 @@ class Model(torch.nn.Module):
         Notes:
             - This method sets a default confidence threshold of 0.1 so trackers receive low-confidence detections.
             - The tracking mode is explicitly set in the keyword arguments.
-            - Each `stream=True` call keeps its own trackers until it ends, so one model can track several streams at once.
+            - Each open `stream=True` call has its own trackers, so one model can track several streams at once.
             - Batch size defaults to 1 for tracking in videos.
         """
         from ultralytics.trackers import register_tracker
 
-        register_tracker(self, persist)
         kwargs["conf"] = 0.1 if kwargs.get("conf") is None else kwargs["conf"]  # trackers need low-confidence input
         kwargs["batch"] = kwargs.get("batch") or 1  # batch-size 1 for tracking in videos
         kwargs["mode"] = "track"
-        return self.predict(source=source, stream=stream, **kwargs)
+
+        def run():
+            register_tracker(self, persist)
+            return self.predict(source=source, stream=stream, **kwargs)
+
+        # A stream runs this at its first frame, as only then is it known which earlier streams are still open
+        return (result for start in [run] for result in start()) if stream else run()
 
     def val(
         self,

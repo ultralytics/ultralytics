@@ -51,7 +51,6 @@ import os
 import platform
 import re
 import threading
-import weakref
 from concurrent.futures import ThreadPoolExecutor
 from copy import copy, deepcopy
 from pathlib import Path
@@ -207,7 +206,6 @@ class BasePredictor:
         self.callbacks = _callbacks or callbacks.get_default_callbacks()
         self.txt_path = None
         self._lock = threading.Lock()  # for automatic thread-safe inference
-        self._stream = lambda: None  # weak reference to the generator of the latest stream=True call
         callbacks.add_integration_callbacks(self)
 
     def _normalize_batch(self, im: torch.Tensor, non_blocking: bool = False) -> torch.Tensor:
@@ -376,11 +374,10 @@ class BasePredictor:
             (list[ultralytics.engine.results.Results] | generator): Results objects or generator of Results objects.
         """
         self.stream = stream
-        results = self.stream_inference(source, model, *args, **kwargs)
-        if not stream:
-            return list(results)  # merge list of Results into one
-        self._stream = weakref.ref(results)
-        return results
+        if stream:
+            return self.stream_inference(source, model, *args, **kwargs)
+        else:
+            return list(self.stream_inference(source, model, *args, **kwargs))  # merge list of Results into one
 
     def predict_cli(self, source=None, model=None, cfg=None):
         """Run prediction for the Command Line Interface (CLI).

@@ -718,10 +718,8 @@ class UltralyticsTracker:
                 if color is not None:
                     bg_color = color if trusted.all() else color[trusted]
             if keypoints is not None:
-                kp = to_np(keypoints)
-                if kp.ndim == 3 and min(kp.shape[1:3]) >= 3 and len(kp) == len(results.xyxy):
-                    kpts = kp[idx, :, :3].copy()
-                    kpts[~np.isfinite(kpts).all(-1)] = 0.0
+                kpts = to_np(keypoints)[idx, :, :3].copy()
+                kpts[~np.isfinite(kpts).all(-1)] = 0.0
         if classes is not None:
             selection = (label[:, None] == np.asarray(classes)).any(1)
             if not selection.all():

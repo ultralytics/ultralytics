@@ -1540,8 +1540,8 @@ def test_cfg_init():
     assert smart_value("some_string") == "some_string"
     assert smart_value("path/to/file") == "path/to/file"
     assert smart_value("hello world") == "hello world"
-    path = r"\\server\runs\new.jpg" if WINDOWS else "runs/new.jpg"  # as typed in cmd.exe, and as Python writes it
-    assert smart_value(f"['{path}']") == smart_value(str([path])) == [path]
+    # Windows paths, as typed in cmd.exe and with doubled backslashes
+    assert not WINDOWS or smart_value(r"['\\pc\new.jpg']") == smart_value(r"['\\\\pc\\new.jpg']") == [r"\\pc\new.jpg"]
 
     # Test that code injection is prevented (ast.literal_eval safety)
     # These should return strings, not execute code

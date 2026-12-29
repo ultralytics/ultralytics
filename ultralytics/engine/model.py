@@ -614,6 +614,7 @@ class Model(torch.nn.Module):
         Notes:
             - This method sets a default confidence threshold of 0.1 so trackers receive low-confidence detections.
             - The tracking mode is explicitly set in the keyword arguments.
+            - Each `stream=True` call keeps its own trackers until it ends, so one model can track several streams at once.
             - Batch size defaults to 1 for tracking in videos.
         """
         from ultralytics.trackers import register_tracker

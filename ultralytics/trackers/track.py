@@ -3,7 +3,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from copy import copy
 from functools import lru_cache, partial
-from weakref import proxy
 
 import numpy as np
 import torch
@@ -105,7 +104,7 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
                 cfg.model = "yolo26n-cls.pt"
         else:
 
-            def hook(module, input, output, predictor=proxy(predictor)):  # weak, so a finished stream frees its model
+            def hook(module, input, output):
                 if predictor.args.mode == "track" and module.feats:
                     predictor._feats = module.feats[0] if spatial else module.feats
                     if job := getattr(predictor, "_camera_job", None):

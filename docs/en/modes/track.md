@@ -474,7 +474,7 @@ With Segment and Pose models, TrackTrack skips loose-NMS detection recovery so m
 
 ### Persisting Tracks Loop
 
-When reading individual frames with [OpenCV](https://www.ultralytics.com/glossary/opencv), pass `persist=True` so the tracker carries IDs from one frame to the next. Use a separate model instance for each independent stream. When you pass the whole video to `model.track()`, it handles this for you.
+When reading individual frames with [OpenCV](https://www.ultralytics.com/glossary/opencv), pass `persist=True` so the tracker carries IDs from one frame to the next. Use a separate model instance for each source you read this way. When you pass the whole video to `model.track()`, it handles this for you.
 
 !!! example "Track consecutive frames with BoT-SORT"
 
@@ -536,7 +536,7 @@ Store the last 30 observed box centers for each track ID. As each object moves, 
 
 ### Multithreaded Tracking
 
-Load a model inside each worker so the two videos have independent trackers. This example saves each annotated video and counts distinct track IDs per source. An object that leaves and returns can receive a new ID, so this count can exceed the number of unique objects.
+One model can track several videos at once. Each `model.track()` call with `stream=True` keeps its own tracker and its own copy of the weights until it ends, so the calls can run in separate threads or take turns in one loop. This example saves each annotated video and counts distinct track IDs per source. An object that leaves and returns can receive a new ID, so this count can exceed the number of unique objects.
 
 !!! example "Track two videos in parallel"
 
@@ -545,9 +545,10 @@ Load a model inside each worker so the two videos have independent trackers. Thi
 
     from ultralytics import YOLO
 
+    model = YOLO("yolo26n.pt")
 
-    def track_video(source, weights):
-        model = YOLO(weights)  # Each video gets its own tracker
+
+    def track_video(source):
         seen = set()
         for result in model.track(source, stream=True, save=True):
             if result.boxes.is_track:
@@ -556,9 +557,8 @@ Load a model inside each worker so the two videos have independent trackers. Thi
 
 
     sources = ["entrance.mp4", "exit.mp4"]
-    models = ["yolo26n.pt", "yolo26n-seg.pt"]
     with ThreadPoolExecutor(max_workers=2) as pool:
-        for source, count in pool.map(track_video, sources, models):
+        for source, count in pool.map(track_video, sources):
             print(f"{source} assigned {count} track IDs")
     ```
 
@@ -584,7 +584,7 @@ Copy the [tracker YAML](#custom-tracker-configuration), leave `tracker_type` unc
 
 ### How can I run object tracking on multiple video streams simultaneously?
 
-Give each stream its own model and tracker so IDs stay independent. The [multithreaded example](#multithreaded-tracking) processes two videos at once and reports a separate count for each.
+Call `model.track(source, stream=True)` once for each stream. Every call keeps its own tracker, so IDs stay independent. The [multithreaded example](#multithreaded-tracking) processes two videos at once and reports a separate count for each.
 
 ### What are the real-world applications of multi-object tracking with Ultralytics YOLO?
 

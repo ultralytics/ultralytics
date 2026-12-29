@@ -1540,9 +1540,8 @@ def test_cfg_init():
     assert smart_value("some_string") == "some_string"
     assert smart_value("path/to/file") == "path/to/file"
     assert smart_value("hello world") == "hello world"
-    if WINDOWS:  # cmd.exe passes single quotes on
-        assert smart_value(r"['runs\train\new.jpg']") == [r"runs\train\new.jpg"]
-        assert smart_value(r"r'\\server\runs\new.jpg'") == r"\\server\runs\new.jpg"
+    path = r"\\server\runs\new.jpg" if WINDOWS else "runs/new.jpg"  # as typed in cmd.exe, and as Python writes it
+    assert smart_value(f"['{path}']") == smart_value(str([path])) == [path]
 
     # Test that code injection is prevented (ast.literal_eval safety)
     # These should return strings, not execute code

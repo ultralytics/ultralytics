@@ -1017,8 +1017,10 @@ def smart_value(v: str) -> Any:
         return False
     else:
         try:
-            # Windows paths: backslashes are separators, not escapes (r'...' values are already read that way)
-            return ast.literal_eval(v.replace("\\", "\\\\") if WINDOWS and not v.startswith(("r'", 'r"')) else v)
+            # Windows paths: backslashes are separators, not escapes, unless already doubled or in an r'...' string
+            return ast.literal_eval(
+                v.replace("\\", "\\\\") if WINDOWS and not re.search(r"""[^'"]\\\\|\br['"]""", v) else v
+            )
         except Exception:
             name, _, attr = v.rpartition(".")
             if (module := sys.modules.get(name)) and attr.isupper():

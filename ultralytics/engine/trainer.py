@@ -164,7 +164,7 @@ class BaseTrainer:
         init_seeds(self.args.seed + 1 + RANK, deterministic=self.args.deterministic)
 
         # Dirs
-        self.save_dir = get_save_dir(self.args)
+        self.save_dir = get_save_dir(self.args, mkdir=True)
         self.args.name = self.save_dir.name  # update name for loggers
         self.wdir = self.save_dir / "weights"  # weights dir
         if RANK in {-1, 0}:
@@ -1365,8 +1365,7 @@ class MultiTrainer:
             mode="train",
             exist_ok=self.args.get("exist_ok", False),
         )
-        self.save_dir = get_save_dir(sweep, name="multitrain")
-        self.save_dir.mkdir(parents=True, exist_ok=True)
+        self.save_dir = get_save_dir(sweep, name="multitrain", mkdir=True)
         model_name = Path(str(self.args.get("model") or "multitrain_base")).stem
         base_model = self.save_dir / f"{model_name}.pt" if self.trainer is None else None
         if base_model:
@@ -1397,8 +1396,7 @@ class MultiTrainer:
                         exist_ok=overrides.get("exist_ok", False),
                         save_dir=None,
                     )
-                    save_dir = get_save_dir(run)
-                    save_dir.mkdir(parents=True, exist_ok=True)
+                    save_dir = get_save_dir(run, mkdir=True)
                     run_name = save_dir.name
                     overrides["save_dir"] = str(save_dir)
                     if self.trainer is None:

@@ -177,7 +177,7 @@ class BasePredictor:
         if self.task:
             self.args.task = self.task
         self.args.mode = "track" if self.args.mode == "track" else "predict"  # keep track mode so tracker callbacks run
-        self.save_dir = get_save_dir(self.args)
+        self.save_dir = None  # picked by the first run, together with creating it
         if self.args.conf is None:
             self.args.conf = self.default_conf
         if self.args.iou is None:
@@ -475,7 +475,7 @@ class BasePredictor:
             if cfg is not None:  # this call's args and save_dir, set under the lock so concurrent calls keep their own
                 keys = ("project", "name", "save_dir", "exist_ok")  # args that set save_dir
                 if any(getattr(cfg, k, None) != getattr(self.args, k, None) for k in keys):
-                    self.save_dir = get_save_dir(cfg)
+                    self.save_dir = None
                 self.args = cfg
             if self.args.verbose:
                 LOGGER.info("")
@@ -501,7 +501,10 @@ class BasePredictor:
             self.setup_source(source if source is not None else self.args.source)
 
             # Check if save_dir/ label file exists
-            if self.args.save or self.args.save_txt or self.args.save_frames:
+            save = bool(self.args.save or self.args.save_txt or self.args.save_frames)
+            if self.save_dir is None:
+                self.save_dir = get_save_dir(self.args, mkdir=save)
+            if save:
                 (self.save_dir / "labels" if self.args.save_txt else self.save_dir).mkdir(parents=True, exist_ok=True)
 
             self.seen, self.speed, self.pixels, self.windows, self.batch, self._bases = 0, None, None, [], None, set()

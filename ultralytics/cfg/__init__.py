@@ -545,7 +545,7 @@ def check_cfg(cfg: dict, hard: bool = True) -> None:
                     cfg[k] = scheme
 
 
-def get_save_dir(args: SimpleNamespace, name: str | None = None) -> Path:
+def get_save_dir(args: SimpleNamespace, name: str | None = None, mkdir: bool = False) -> Path:
     """Return the directory path for saving outputs, derived from arguments or default settings.
 
     Args:
@@ -553,6 +553,7 @@ def get_save_dir(args: SimpleNamespace, name: str | None = None) -> Path:
             and 'save_dir'.
         name (str | None): Optional name for the output directory. If not provided, it defaults to 'args.name' or the
             'args.mode'.
+        mkdir (bool): Create the directory, so that parallel runs never share one. An 'args.save_dir' is used as is.
 
     Returns:
         (Path): Directory path where outputs should be saved.
@@ -575,8 +576,10 @@ def get_save_dir(args: SimpleNamespace, name: str | None = None) -> Path:
             if worker and TESTS_RUNNING:  # isolate parallel pytest-xdist workers
                 base = base / worker
             project = base / args.task / project
-        name = name or args.name or f"{args.mode}"
-        save_dir = increment_path(Path(project) / name, exist_ok=args.exist_ok if RANK in {-1, 0} else True)
+        path = Path(project) / (name or args.name or f"{args.mode}")
+        path = path.parent.resolve() / path.name  # '..' behind a missing folder hides existing runs on Linux and macOS
+        main = RANK in {-1, 0}  # other ranks follow the main process
+        save_dir = increment_path(path, exist_ok=args.exist_ok or not main, mkdir=mkdir and main)
 
     return Path(save_dir).resolve()  # resolve to display full path in console
 
@@ -922,8 +925,8 @@ def handle_yolo_solutions(args: list[str]) -> None:
                 solution.fps = fps
             if solution_name == "analytics":  # output frames are the chart canvas, not the source video
                 w, h = solution.size
-            save_dir = get_save_dir(SimpleNamespace(task="solutions", name="exp", exist_ok=False, project=None))
-            save_dir.mkdir(parents=True, exist_ok=True)  # create the output directory i.e. runs/solutions/exp
+            run = SimpleNamespace(task="solutions", name="exp", exist_ok=False, project=None)
+            save_dir = get_save_dir(run, mkdir=True)  # create the output directory i.e. runs/solutions/exp
             vw = cv2.VideoWriter(str(save_dir / f"{solution_name}.avi"), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
 
         try:  # Process video frames

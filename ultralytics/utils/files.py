@@ -117,7 +117,8 @@ def increment_path(path: str | Path, exist_ok: bool = False, sep: str = "-", mkd
         path (str | Path): Path to increment.
         exist_ok (bool, optional): If True, the path will not be incremented and returned as-is.
         sep (str, optional): Separator to use between the path and the incrementation number.
-        mkdir (bool, optional): Create a directory at the returned path if it does not exist.
+        mkdir (bool, optional): Create a directory at the returned path. Parallel calls never get the same one unless
+            `exist_ok` is True.
 
     Returns:
         (Path): Incremented path.
@@ -140,7 +141,7 @@ def increment_path(path: str | Path, exist_ok: bool = False, sep: str = "-", mkd
         ...     increment_path(results).name
         'results-2.txt'
     """
-    path = Path(path)  # os-agnostic
+    path = start = Path(path)  # os-agnostic
     if path.exists() and not exist_ok:
         path, suffix = (path.with_suffix(""), path.suffix) if path.is_file() else (path, "")
 
@@ -150,7 +151,12 @@ def increment_path(path: str | Path, exist_ok: bool = False, sep: str = "-", mkd
         path = Path(p)
 
     if mkdir:
-        path.mkdir(parents=True, exist_ok=True)  # make directory
+        try:
+            path.resolve().mkdir(parents=True, exist_ok=exist_ok)  # make directory, also behind a dangling link
+        except FileExistsError:
+            if exist_ok or not path.exists():  # a file is in the way
+                raise
+            return increment_path(start, sep=sep, mkdir=True)  # a parallel run took this path first
 
     return path
 

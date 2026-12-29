@@ -1293,6 +1293,14 @@ def test_results_update_probs():
     assert r.verbose() and r.summary(), "verbose()/summary() raise AttributeError on a raw Tensor probs"
 
 
+def test_separate_save_dirs(tmp_path):
+    """Test that runs one after another, here with '..' in project, and runs open together never share a directory."""
+    kwargs = {"source": SOURCE, "imgsz": 32, "save": True, "project": str(tmp_path / "missing" / ".." / "runs")}
+    runs = [YOLO(WEIGHTS_DIR / "yolo26n.pt").predict(**kwargs) for _ in range(2)]
+    runs += [YOLO(WEIGHTS_DIR / "yolo26n.pt").predict(**kwargs, stream=True) for _ in range(2)]
+    assert len({r.save_dir for run in runs for r in run}) == 4
+
+
 def test_labels_and_crops(tmp_path):
     """Test output from prediction args for saving YOLO detection labels and crops."""
     imgs = [SOURCE, ASSETS / "zidane.jpg"]

@@ -125,7 +125,7 @@ class Tuner:
             model = YOLO(self.args.model).model
         self.model = model
         self.args.exist_ok = self.args.resume  # resume w/ same tune_dir
-        self.tune_dir = get_save_dir(self.args, name=self.args.name or "tune")
+        self.tune_dir = get_save_dir(self.args, name=self.args.name or "tune", mkdir=True)
         self.args.name, self.args.exist_ok, self.args.resume = (None, False, False)  # reset to not affect training
         self.tune_file = self.tune_dir / "tune_results.ndjson"
         self.callbacks = _callbacks or callbacks.get_default_callbacks()

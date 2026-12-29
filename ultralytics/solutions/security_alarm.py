@@ -110,8 +110,8 @@ class SecurityAlarm(BaseSolution):
 
         # Send the email
         try:
-            # Log in again, as mail servers close a connection that sat idle since `authenticate`
-            self.authenticate(self.from_email, self._password, self.to_email)
+            if self._password:  # log in again, as mail servers close a connection that sat idle since `authenticate`
+                self.authenticate(self.from_email, self._password, self.to_email)
             self.server.send_message(message)
             self.email_sent = True
             LOGGER.info("Email sent successfully!")
@@ -147,7 +147,7 @@ class SecurityAlarm(BaseSolution):
 
         plot_im = annotator.result()
         total_det = len(self.clss)
-        if total_det >= self.records and not self.email_sent and self.from_email:
+        if total_det >= self.records and not self.email_sent and self.server:
             self.send_email(plot_im, total_det)
 
         self.display_output(plot_im)  # Display output with base class function

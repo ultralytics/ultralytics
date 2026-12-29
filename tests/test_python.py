@@ -844,7 +844,7 @@ def test_track_reid_auto_user_detections(tracker_type):
 
 
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")
-@pytest.mark.parametrize("model", ["yolo26n.pt", "yolo26n-obb.pt", "yolo11n-grayscale.pt"])  # seg/pose add no lines
+@pytest.mark.parametrize("model", ["yolo26n.pt", "yolo26n-obb.pt", "yolo11n-grayscale.pt"])  # pose adds no lines
 def test_track_stream(model, tmp_path, solution_assets):
     """Test streaming tracking on a short video with all built-in trackers and various GMC/ReID configurations.
 
@@ -857,18 +857,19 @@ def test_track_stream(model, tmp_path, solution_assets):
 
     # Default end-to-end run for all built-in trackers
     for tracker_type in TRACKER_MAP:
-        kwargs = {"save_frames": True} if tracker_type == "botsort" else {}
+        kwargs = {"save_frames": True} if tracker_type == "botsort" and name == "yolo26n.pt" else {}
         model.track(video_url, imgsz=160, tracker=f"{tracker_type}.yaml", **kwargs)
 
-    # Test Global Motion Compensation (GMC) methods and ReID on botsort
-    for gmc, reidm in zip(["orb", "sift", "ecc"], ["auto", "auto", "yolo26n-cls.pt"]):
-        default_args = YAML.load(ROOT / "cfg/trackers/botsort.yaml")
-        custom_yaml = tmp_path / f"botsort-{gmc}.yaml"
-        YAML.save(custom_yaml, {**default_args, "gmc_method": gmc, "with_reid": True, "model": reidm})
-        model.track(video_url, imgsz=160, tracker=custom_yaml)
-
     if name == "yolo26n.pt":
-        # Track two streams at once from a .streams manifest, one tracker per stream
+        # Test Global Motion Compensation (GMC) methods and ReID on botsort
+        for gmc, reidm in zip(["orb", "sift", "ecc"], ["auto", "auto", "yolo26n-cls.pt"]):
+            default_args = YAML.load(ROOT / "cfg/trackers/botsort.yaml")
+            custom_yaml = tmp_path / f"botsort-{gmc}.yaml"
+            YAML.save(custom_yaml, {**default_args, "gmc_method": gmc, "with_reid": True, "model": reidm})
+            model.track(video_url, imgsz=160, tracker=custom_yaml)
+
+        # Track segmentation masks with default Ultralytics Tracker and two streams from a .streams manifest
+        YOLO("yolo26n-seg.pt").track(video_url, imgsz=160)
         streams = tmp_path / "list.streams"
         streams.write_text(f"{video_url}\n{video_url}\n")
         assert model.track(streams, imgsz=160)

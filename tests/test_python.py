@@ -1151,9 +1151,8 @@ def test_results_save_txt_track_ids(tmp_path):
 
     boxes = torch.tensor([[0, 0, 8, 8, i, 0.75, 0] for i in (1000000, 1000001)])
     result = Results(np.zeros((8, 8, 3), dtype=np.uint8), path="im.jpg", names={0: "car"}, boxes=boxes)
-    labels = tmp_path / "labels.txt"
-    result.save_txt(labels, save_conf=True)
-    assert [row.split()[-1] for row in labels.read_text().splitlines()] == ["1000000", "1000001"]
+    result.save_txt(labels := tmp_path / "labels.txt", save_conf=True)
+    assert labels.read_text().splitlines() == ["0 0.5 0.5 1 1 0.75 1000000", "0 0.5 0.5 1 1 0.75 1000001"]
 
 
 def test_results_plot_without_boxes():

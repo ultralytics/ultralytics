@@ -1664,6 +1664,9 @@ def test_depth_dataset_ignores_unreadable_targets(tmp_path):
     assert sorted(ds._load_depth(i).max() for i in range(len(ds))) == [1.0, 1.5, 2.0]
     legacy_index = next(i for i, path in enumerate(ds.im_files) if Path(path).stem == "legacy")
     assert not ds._load_depth(legacy_index)[0, :3].any()
+    npy = images / "legacy.npy"
+    np.save(npy, legacy)  # an array of the user's own next to the image, not a cache of it
+    assert ds.load_image(legacy_index)[0].shape == (32, 32, 3) and np.load(npy).shape == (32, 32)
     assert (depth.parent / "train.cache").exists()  # scan results cached next to the depth maps
 
 

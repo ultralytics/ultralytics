@@ -664,8 +664,8 @@ class UltralyticsTracker:
             classes (list[int] | None): Classes to track. Every class still counts as crowd evidence.
             candidates (tuple | None): Boxes before NMS, input shape, IoU threshold and detection limit.
             conf_thresh (float): Detector confidence cutoff for starting or reporting a track.
-            mask_weights (torch.Tensor | np.ndarray | None): Optional per-box (N, 72) foreground weights on the
-                color sampling grid for segmentation or pose models.
+            mask_weights (torch.Tensor | np.ndarray | None): Optional per-box (N, 72) foreground weights on the color
+                sampling grid for segmentation or pose models.
             keypoints (torch.Tensor | np.ndarray | None): Optional per-box (N, K, 3) keypoint coordinates and
                 confidences in image pixels for pose models.
         """

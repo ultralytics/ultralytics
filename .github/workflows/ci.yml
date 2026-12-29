@@ -35,7 +35,7 @@ on:
         type: boolean
       amd-gpu:
         description: "Run AMD GPU"
-        default: false
+        default: true
         type: boolean
       raspberrypi:
         description: "Run Raspberry Pi"
@@ -484,8 +484,8 @@ jobs:
           use_oidc: true
 
   AMD_GPU:
-    # AMD machine offline, restore "github.event_name == 'schedule' ||" once it is back
-    if: github.repository == 'ultralytics/ultralytics' && github.event.inputs.amd-gpu == 'true'
+    # AMD machine is offline; remove "false &&" once it is back
+    if: false && github.repository == 'ultralytics/ultralytics' && (github.event_name == 'schedule' || github.event.inputs.amd-gpu == 'true')
     permissions:
       contents: read
       id-token: write

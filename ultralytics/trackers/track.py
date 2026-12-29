@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from copy import copy
 from functools import lru_cache, partial
+from weakref import proxy
 
 import numpy as np
 import torch
@@ -104,7 +105,7 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
                 cfg.model = "yolo26n-cls.pt"
         else:
 
-            def hook(module, input, output):
+            def hook(module, input, output, predictor=proxy(predictor)):  # weak, so a finished stream frees its model
                 if predictor.args.mode == "track" and module.feats:
                     predictor._feats = module.feats[0] if spatial else module.feats
                     if job := getattr(predictor, "_camera_job", None):
@@ -260,7 +261,8 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
 def register_tracker(model: object, persist: bool) -> None:
     """Register or refresh the tracking callbacks on the model for object tracking during prediction.
 
-    Any earlier registration is replaced in place, so repeat calls neither stack callbacks nor keep a stale `persist`.
+    Any earlier registration is replaced at its position, so repeat calls neither stack callbacks nor keep a stale
+    `persist`.
 
     Args:
         model (object): The model to register tracking callbacks on, exposing a `callbacks` event mapping.
@@ -272,14 +274,14 @@ def register_tracker(model: object, persist: bool) -> None:
         >>> model = YOLO("yolo26n.pt")
         >>> register_tracker(model, persist=True)
     """
+    callbacks = copy(model.callbacks)  # an unfinished stream keeps the callbacks, and so the persist, it started with
     for event, fn in (
         ("on_predict_start", on_predict_start),
         ("on_predict_batch_start", on_predict_batch_start),
         ("on_predict_postprocess_end", on_predict_postprocess_end),
     ):
-        callbacks = model.callbacks[event]
-        i = next((i for i, cb in enumerate(callbacks) if getattr(cb, "func", None) is fn), None)
-        if i is None:
-            model.add_callback(event, partial(fn, persist=persist))
-        else:
-            callbacks[i] = partial(fn, persist=persist)
+        new = partial(fn, persist=persist)
+        callbacks[event] = [new if getattr(cb, "func", None) is fn else cb for cb in callbacks[event]]
+        if new not in callbacks[event]:
+            callbacks[event].append(new)
+    model.callbacks = callbacks

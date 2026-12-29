@@ -557,6 +557,8 @@ class Model(torch.nn.Module):
         args["quantize"] = QUANTIZE_ALIASES.get(str(q := args.get("quantize")).lower(), q)  # unset quantize is FP32
 
         current = self.predictor  # this call's predictor, whatever a concurrent call assigns to self.predictor
+        if current and "track" in {current.args.mode, args["mode"]} and getattr(current._stream(), "gi_frame", None):
+            current = None  # an unfinished stream keeps its predictor and trackers, so this call builds its own
         if (
             not current
             or (predictor and type(current) is not predictor)
@@ -573,6 +575,7 @@ class Model(torch.nn.Module):
             }
             cfg = get_cfg(base_args, {**custom, **kwargs})
             cfg.show = cfg.show and checks.check_imshow(warn=True)
+            current.callbacks = self.callbacks
         cfg.prompts = prompts or {}  # FastSAM reads these per-call args, which its predictor applies under its lock
         if prompts and hasattr(current, "set_prompts"):  # SAM-type and YOLOE visual-prompt predictors
             current.set_prompts(prompts)

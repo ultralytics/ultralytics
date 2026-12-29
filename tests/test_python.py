@@ -1542,6 +1542,7 @@ def test_cfg_init():
     assert smart_value("hello world") == "hello world"
     if WINDOWS:  # cmd.exe passes single quotes on
         assert smart_value(r"['runs\train\new.jpg']") == [r"runs\train\new.jpg"]
+        assert smart_value(r"r'\\server\runs\new.jpg'") == r"\\server\runs\new.jpg"
 
     # Test that code injection is prevented (ast.literal_eval safety)
     # These should return strings, not execute code

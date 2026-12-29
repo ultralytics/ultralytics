@@ -2,7 +2,7 @@
 title: YOLO26 on NVIDIA DGX Spark
 comments: true
 description: Deploy Ultralytics YOLO26 on NVIDIA DGX Spark with Docker or a native install, export to TensorRT, and compare export format benchmarks on the GB10 system.
-keywords: Ultralytics, YOLO26, NVIDIA DGX Spark, AI deployment, performance benchmarks, deep learning, TensorRT, computer vision, GB10 Grace Blackwell
+keywords: Ultralytics, YOLO26, NVIDIA DGX Spark, AI deployment, performance benchmarks, deep learning, TensorRT, DeepStream, multi-stream inference, computer vision, GB10 Grace Blackwell
 ---
 
 # Quick Start Guide: NVIDIA DGX Spark with Ultralytics YOLO26
@@ -152,6 +152,23 @@ The [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) PyTor
         # Run inference with the exported model
         yolo predict model=yolo26n.engine source='https://ultralytics.com/images/bus.jpg'
         ```
+
+### Run Multi-Stream Inference with DeepStream
+
+To run YOLO26 on several video streams at once, combine TensorRT with the NVIDIA DeepStream SDK, which decodes the streams and batches their frames for inference. In the video below, four streams on DGX Spark reach a combined throughput of over 1,000 FPS, and eight streams run in real time.
+
+<p align="center">
+  <br>
+  <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/V_ZzZWugQ0I"
+    title="YouTube video player" frameborder="0"
+    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+    allowfullscreen>
+  </iframe>
+  <br>
+  <strong>Watch:</strong> How to Run Ultralytics YOLO26 Multi-Stream Inference on NVIDIA DGX Spark with DeepStream and TensorRT
+</p>
+
+For the stream and tiled display settings, see [MultiStream Setup](deepstream-nvidia-jetson.md#multistream-setup) in the DeepStream guide, which is written for and tested on NVIDIA Jetson devices.
 
 ## NVIDIA DGX Spark YOLO11 Benchmarks
 

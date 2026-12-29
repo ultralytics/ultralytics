@@ -908,7 +908,8 @@ class BaseTrainer:
             if RANK in {-1, 0}:
                 LOGGER.info("Resuming training DistillationModel from checkpoint weights")
             student_model = self.get_model(cfg=cfg, weights=weights.student_model, verbose=RANK in {-1, 0})
-            student_model.args = self.args
+            self.model = student_model
+            self.set_model_attributes()  # the loss reads the dataset attributes from the student, not from the wrapper
             # teacher is stripped from the checkpoint to save memory/disk; rebuild it from the distill_model path
             teacher_model = (
                 weights.teacher_model

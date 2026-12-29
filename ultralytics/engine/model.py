@@ -623,12 +623,11 @@ class Model(torch.nn.Module):
         kwargs["batch"] = kwargs.get("batch") or 1  # batch-size 1 for tracking in videos
         kwargs["mode"] = "track"
 
-        def run():
+        def run():  # a stream gets here at its first frame, when it is known which earlier streams are still open
             register_tracker(self, persist)
-            return self.predict(source=source, stream=stream, **kwargs)
+            yield from self.predict(source=source, stream=stream, **kwargs) or ()  # None from the CLI
 
-        # A stream runs this at its first frame, as only then is it known which earlier streams are still open
-        return (result for start in [run] for result in start()) if stream else run()
+        return run() if stream else list(run())
 
     def val(
         self,

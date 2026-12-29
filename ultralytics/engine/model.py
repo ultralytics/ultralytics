@@ -496,7 +496,7 @@ class Model(torch.nn.Module):
         """
         self._check_is_pytorch_model()
         model = unwrap_model(self.model)
-        if not isinstance(model, BaseModel):  # e.g. a super-gradients YOLO-NAS module, which has no layer list
+        if not isinstance(model, BaseModel):  # e.g. a torchvision classifier, which has no layer list
             raise TypeError(f"model='{type(model).__name__}' is not an Ultralytics model and cannot be embedded.")
         kwargs["embed"] = list(kwargs.get("embed") or (len(model.model) - 2,))
         return self.predict(source, stream, **kwargs)
@@ -561,6 +561,8 @@ class Model(torch.nn.Module):
             not current
             or (predictor and type(current) is not predictor)
             or any(getattr(current.args, k) != args[k] for k in PREDICTOR_SETUP_KEYS if k in args)
+            # an open stream keeps its predictor, and so its trackers
+            or (current._lock.locked() and current.stream and "track" in {current.args.mode, args["mode"]})
         ):
             current = (predictor or self._smart_load("predictor"))(overrides=args, _callbacks=self.callbacks)
             current.setup_model(model=self.model, verbose=is_cli and current.args.verbose)
@@ -573,6 +575,7 @@ class Model(torch.nn.Module):
             }
             cfg = get_cfg(base_args, {**custom, **kwargs})
             cfg.show = cfg.show and checks.check_imshow(warn=True)
+            current.callbacks = self.callbacks
         cfg.prompts = prompts or {}  # FastSAM reads these per-call args, which its predictor applies under its lock
         if prompts and hasattr(current, "set_prompts"):  # SAM-type and YOLOE visual-prompt predictors
             current.set_prompts(prompts)
@@ -611,15 +614,20 @@ class Model(torch.nn.Module):
         Notes:
             - This method sets a default confidence threshold of 0.1 so trackers receive low-confidence detections.
             - The tracking mode is explicitly set in the keyword arguments.
+            - Each open `stream=True` call has its own trackers, so one model can track several streams at once.
             - Batch size defaults to 1 for tracking in videos.
         """
         from ultralytics.trackers import register_tracker
 
-        register_tracker(self, persist)
         kwargs["conf"] = 0.1 if kwargs.get("conf") is None else kwargs["conf"]  # trackers need low-confidence input
         kwargs["batch"] = kwargs.get("batch") or 1  # batch-size 1 for tracking in videos
         kwargs["mode"] = "track"
-        return self.predict(source=source, stream=stream, **kwargs)
+
+        def run():  # a stream gets here at its first frame, when it is known which earlier streams are still open
+            register_tracker(self, persist)
+            yield from self.predict(source=source, stream=stream, **kwargs) or ()  # None from the CLI
+
+        return run() if stream else list(run())
 
     def val(
         self,

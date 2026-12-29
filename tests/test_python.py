@@ -842,21 +842,11 @@ def test_track_reid_auto_user_detections(tracker_type):
         tracks = tracker.update(Boxes(torch.tensor(detections), img.shape[:2]))
         assert previous[0, 6] == 0 and tracks[:, [4, 6, -1]].tolist() == [[previous[0, 4], 0, 0]]
 
-        # Keypoint similarity breaks ambiguous same-class crossing ties when with_reid is enabled.
-        tracker.reset()
-        kpts = np.array(
-            [[[110, 120, 0.9], [120, 140, 0.9], [130, 160, 0.9]], [[140, 120, 0.9], [150, 140, 0.9], [160, 160, 0.9]]],
-            np.float32,
-        )
-        pair = Boxes(torch.tensor([[100, 100, 160, 200, 0.95, 0], [115, 100, 175, 200, 0.95, 0]]), img.shape[:2])
-        ids_kp = tracker.update(pair, img, keypoints=kpts)[:, 4].tolist()
-        assert tracker.update(pair, img, keypoints=kpts)[:, 4].tolist() == ids_kp
-
 
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")
 @pytest.mark.parametrize(
-    "model", ["yolo26n.pt", "yolo26n-seg.pt", "yolo26n-pose.pt", "yolo26n-obb.pt", "yolo11n-grayscale.pt"]
-)
+    "model", ["yolo26n.pt", "yolo26n-seg.pt", "yolo26n-obb.pt", "yolo11n-grayscale.pt"]
+)  # pose adds no lines
 def test_track_stream(model, tmp_path, solution_assets):
     """Test streaming tracking on a short video with all built-in trackers and various GMC/ReID configurations.
 

@@ -32,23 +32,6 @@ def _mask_points(device: torch.device) -> torch.Tensor:
     return torch.tensor(pts, dtype=torch.float32, device=device)
 
 
-def _pose_weights(boxes: Boxes, kpts):
-    """Project visible keypoint centroid-to-joint rays onto the 12x6 color sampling grid."""
-    k = torch.as_tensor(kpts, dtype=torch.float32)[..., :3]
-    xyxy = torch.as_tensor(boxes.xyxy, device=k.device, dtype=torch.float32)
-    wh, ok, zero = (xyxy[:, 2:] - xyxy[:, :2]).clamp(min=1.0)[:, None], torch.isfinite(k).all(-1), k.new_zeros(1)
-    kxy = torch.where(ok[..., None], (k[..., :2] - xyxy[:, None, :2]) / wh, zero)
-    kv = torch.where(ok, k[..., 2], zero)
-    vis = kv > 0.35
-    w = kv * vis
-    c = (kxy * w[..., None]).sum(1, keepdim=True) / w.sum(1, keepdim=True).clamp(min=1e-6)[..., None]
-    ab, d = kxy - c, _mask_points(k.device)[None, None] - c[:, :, None]
-    ab2 = (ab * ab).sum(-1, keepdim=True).clamp(min=1e-6)[:, :, None]
-    r = d - ((d * ab[:, :, None]).sum(-1, keepdim=True) / ab2).clamp(0.0, 1.0) * ab[:, :, None]
-    out = (w[:, :, None] * torch.exp(-0.5 * (r[..., 0] ** 2 / 0.0196 + r[..., 1] ** 2 / 0.0064))).max(1)[0]
-    return torch.where(vis.sum(1, keepdim=True) >= 2, out, k.new_ones(1))
-
-
 # A mapping of tracker types to corresponding tracker classes
 TRACKER_MAP = {
     "ultralytics-tracker": UltralyticsTracker,
@@ -212,23 +195,17 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
             predictor.results[i] = result[keep]
             continue
         feats = getattr(result, "feats", None)
-        kpts = (
-            result.keypoints.data
-            if is_ultralytics and tracker.args.with_reid and result.keypoints is not None
-            else None
-        )
-        if kpts is not None and not (
-            len(src) and len(kpts) == len(src) and kpts.ndim == 3 and min(kpts.shape[1:3]) >= 3
-        ):
-            kpts = None
         mw = None
-        if is_ultralytics and tracker.args.with_reid:
-            if mp is not None and len(mp[1]) == len(src) and (mp[0].device.type != "mps" or _MPS_GRID_SAMPLE):
-                proto, coeffs, shape = mp
-                samples = predictor._sample_grid(proto, src.to(proto.device), shape, _mask_points(proto.device))
-                mw = torch.sigmoid(torch.einsum("cnk,nc->nk", samples, coeffs.float()))
-            elif kpts is not None:
-                mw = _pose_weights(src, kpts)
+        if (
+            is_ultralytics
+            and mp is not None
+            and len(mp[1]) == len(src)
+            and tracker.args.with_reid
+            and (mp[0].device.type != "mps" or _MPS_GRID_SAMPLE)
+        ):
+            proto, coeffs, shape = mp
+            samples = predictor._sample_grid(proto, src.to(proto.device), shape, _mask_points(proto.device))
+            mw = torch.sigmoid(torch.einsum("cnk,nc->nk", samples, coeffs.float()))
         ultralytics_boxes = is_ultralytics and not is_obb
         if (
             ultralytics_boxes
@@ -238,22 +215,12 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
             and feats.device == src.data.device
             and src.data.dtype == feats.dtype == torch.float32
             and (mw is None or mw.device == feats.device)
-            and (
-                kpts is None
-                or (isinstance(kpts, torch.Tensor) and kpts.device == feats.device and kpts.dtype == torch.float32)
-            )
         ):
-            # One device transfer for observations, appearance features, and optional mask/pose tensors.
-            w, fw, mww = src.data.shape[1], feats.shape[1], mw.shape[1] if mw is not None else 0
-            parts = [src.data, feats] + ([mw] if mw is not None else [])
-            if kpts is not None:
-                kshape = kpts.shape[1:]
-                parts.append(kpts.reshape(len(src), -1))
-            packed = torch.cat(parts, 1).cpu().numpy()
+            # One device transfer for observations, appearance features, and optional mask weights.
+            w, fw = src.data.shape[1], feats.shape[1]
+            packed = torch.cat((src.data, feats, mw) if mw is not None else (src.data, feats), 1).cpu().numpy()
             observations, feats = Boxes(packed[:, :w], src.orig_shape), packed[:, w : w + fw]
-            mw = packed[:, w + fw : w + fw + mww] if mww else None
-            if kpts is not None:
-                kpts = packed[:, w + fw + mww :].reshape(-1, *kshape)
+            mw = packed[:, w + fw :] if mw is not None else None
         else:
             observations = src.cpu().numpy()
         kwargs = {"feats": feats}
@@ -264,7 +231,6 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
             kwargs["classes"] = predictor.args.classes
             kwargs["conf_thresh"] = predictor.args.conf
             kwargs["mask_weights"] = mw
-            kwargs["keypoints"] = kpts
             if (raw := vars(result).pop("_candidates", None)) is not None:
                 kwargs["candidates"] = (*raw, predictor.args.iou, predictor.args.max_det)
             if prepared_camera is not None and prepared_camera[0] is result.orig_img:

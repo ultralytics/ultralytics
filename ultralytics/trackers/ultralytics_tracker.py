@@ -248,7 +248,7 @@ class UltralyticsTracker:
         return mean + gain * delta, (1 - gain) * var + gain * (spread + (1 - gain) * delta * delta)
 
     def _associate(
-        self, geometry, conf, label, features, extent, visibility, quadrants, pred, dt, obb=None, color=None, kpts=None
+        self, geometry, conf, label, features, extent, visibility, quadrants, pred, dt, obb=None, color=None
     ):
         """Score gated track-detection pairs on sparse 1D arrays and solve two-stage assignment."""
         d = self.data
@@ -345,12 +345,10 @@ class UltralyticsTracker:
             cue = (d["appearance"], features, self.background, self.between, d["has_feature"], 0.25)
         else:
             cue = None
-        has_kpts = kpts is not None and "kpts" in d
-        compete = amb_g | (np.bincount(gi, minlength=n)[gi] > 1) if (cue is not None or has_kpts) else None
         if cue is not None:
             # Isolated 1-to-1 non-missed pairs contribute exact 0 and are skipped.
             t_app, d_app, bg, var, has_app, w_cos = cue
-            if len(ci_idx := (compete & has_app[gi]).nonzero()[0]):
+            if len(ci_idx := ((amb_g | (np.bincount(gi, minlength=n)[gi] > 1)) & has_app[gi]).nonzero()[0]):
                 ci, cj = gi[ci_idx], gj[ci_idx]
                 inv_std = 1.0 / np.sqrt(np.maximum(var, np.float32(0.08 / d_app.shape[1])))
                 ti_u, dj_u = np.bincount(ci, minlength=n).nonzero()[0], np.bincount(cj, minlength=m).nonzero()[0]
@@ -365,22 +363,6 @@ class UltralyticsTracker:
                 s[ci_idx] += w_cos * (cos - np.maximum(high[cj], peak[ci]))
                 if has_mi and len(mc := missed[ci].nonzero()[0]):
                     s[ci_idx[mc]] += 0.50 * np.exp(-age[ci[mc]]) * np.maximum(0.0, cos[mc] - 0.30)
-        if has_kpts and len(ok := (compete & (age[gi] <= 0.25) & same_label[gi, gj]).nonzero()[0]):
-            oi, oj = gi[ok], gj[ok]
-            tk, dk = d["kpts"][oi], kpts[oj]
-            vw = (tk[..., 2] > 0.5) & (dk[..., 2] > 0.5)
-            w = tk[..., 2] * dk[..., 2] * vw
-            wsum = w.sum(1)
-            if (vp := (vw.sum(1) >= 3) & (wsum > 0.25)).any():
-                vi, vj, vk = oi[vp], oj[vp], ok[vp]
-                d2 = (tk[vp, :, 0] - dk[vp, :, 0]) ** 2 + (tk[vp, :, 1] - dk[vp, :, 1]) ** 2
-                # Uniform OKS sigma=0.07 in COCO/kpt_iou convention: 2 * (2 * 0.07)^2 = 0.0392.
-                scale = np.float32(0.0392) * np.maximum(extent[vi, 0] * extent[vi, 1], 16.0)[:, None]
-                oks = (w[vp] * np.exp(-d2 / scale)).sum(1) / wsum[vp]
-                oh, op = np.zeros(m, np.float32), np.zeros(n, np.float32)
-                np.maximum.at(oh, vj, oks)
-                np.maximum.at(op, vi, oks)
-                s[vk] += 0.35 * np.exp(-age[vi] / 0.35) * (oks - np.maximum(oh[vj], op[vi]))
         s -= (0.25 + 0.1 * self.density) * np.maximum(0.0, 0.6 - conf_j)
         # Prefer motion along the last observed heading, with less weight after a gap or at low speed.
         if len(hd := (amb_g & (s > 0.14)).nonzero()[0]):
@@ -650,7 +632,6 @@ class UltralyticsTracker:
         candidates=None,
         conf_thresh: float = 0.0,
         mask_weights=None,
-        keypoints=None,
     ) -> np.ndarray:
         """Advance the posterior and return confirmed observations in Ultralytics tracker format.
 
@@ -664,10 +645,8 @@ class UltralyticsTracker:
             classes (list[int] | None): Classes to track. Every class still counts as crowd evidence.
             candidates (tuple | None): Boxes before NMS, input shape, IoU threshold and detection limit.
             conf_thresh (float): Detector confidence cutoff for starting or reporting a track.
-            mask_weights (torch.Tensor | np.ndarray | None): Optional per-box (N, 72) foreground weights on the color
-                sampling grid for segmentation or pose models.
-            keypoints (torch.Tensor | np.ndarray | None): Optional per-box (N, K, 3) keypoint coordinates and
-                confidences in image pixels for pose models.
+            mask_weights (torch.Tensor | np.ndarray | None): Optional per-box (N, 72) foreground mask weights on the
+                color sampling grid for segmentation models.
         """
         self.time += dt
         self.removed_stracks_frame = []
@@ -704,22 +683,21 @@ class UltralyticsTracker:
         scene = conf, label, size, weight, votes, mass
         selection = slice(None)
         trusted = conf >= self.args.track_low_thresh
-        to_np = lambda x: x.detach().float().cpu().numpy() if hasattr(x, "detach") else np.asarray(x, np.float32)
-        features = background_features = color = bg_color = kpts = None
+        features = background_features = color = bg_color = None
         if self.args.with_reid and len(idx):
+            to_f32 = lambda x: (
+                x.detach().float().cpu().numpy() if hasattr(x, "detach") else np.asarray(x, np.float32)
+            )[idx]
             if feats is not None:
-                f = to_np(feats)[idx]
+                f = to_f32(feats)
                 if f.shape[1] > 64 and f.shape[1] % 64 == 0:
                     f = np.einsum("ijk->ij", f.reshape(len(f), 64, -1))
                 features = _l2_normalize(f)
                 background_features = features if trusted.all() else features[trusted]
             if img is not None and not rotated:
-                color = _color_features(img, boxes, weights=None if mask_weights is None else to_np(mask_weights)[idx])
+                color = _color_features(img, boxes, weights=None if mask_weights is None else to_f32(mask_weights))
                 if color is not None:
                     bg_color = color if trusted.all() else color[trusted]
-            if keypoints is not None:
-                kpts = to_np(keypoints)[idx, :, :3].copy()
-                kpts[~np.isfinite(kpts).all(-1)] = 0.0
         if classes is not None:
             selection = (label[:, None] == np.asarray(classes)).any(1)
             if not selection.all():
@@ -729,8 +707,6 @@ class UltralyticsTracker:
                     features = features[selection]
                 if color is not None:
                     color = color[selection]
-                if kpts is not None:
-                    kpts = kpts[selection]
         obb = source[idx].astype(np.float32, copy=False) if rotated else None
         state = np.concatenate((boxes[:, :2] + size * 0.5, np.log(size)), 1)
         geometry = boxes, state, size
@@ -752,25 +728,17 @@ class UltralyticsTracker:
         if color is not None and count and "color" not in d:
             d["color"] = np.zeros((count, color.shape[1]), np.float32)
             d["has_color"] = np.zeros(count, bool)
-        if kpts is not None and count and ("kpts" not in d or d["kpts"].shape[1] != kpts.shape[1]):
-            d["kpts"] = np.zeros((count, kpts.shape[1], 3), np.float32)
         warp = camera_warp
         if warp is None:
             warp = self.camera._apply_retained_sparseoptflow(img) if img is not None else np.eye(2, 3, dtype=np.float32)
         self.pose[:2] = warp @ self.pose
         quadrants = None
-        prev_center = d["state"][:, :2].copy() if (count and "kpts" in d) else None
         if count:
             if motion_prior is None:
                 extent = self._predict(warp, dt)
             else:
                 state_prior, extent = motion_prior
                 d.update(state_prior)
-            if prev_center is not None:
-                d["kpts"][..., :2] = (d["kpts"][..., :2] - prev_center[:, None]) @ warp[:, :2].T + d["state"][
-                    :, None, :2
-                ]
-                d["kpts"][..., 2] *= np.float32(math.exp(-dt / 0.35))
             if len(idx):
                 center = d["state"][:, :2]
                 half = extent * 0.5
@@ -779,7 +747,7 @@ class UltralyticsTracker:
                 if features is not None and features.shape[1] % 4 == 0 and not rotated:
                     quadrants = self._quadrant_visibility(*visibility)
                 match = self._associate(
-                    geometry, conf, label, features, extent, visibility, quadrants, pred, dt, obb, color, kpts
+                    geometry, conf, label, features, extent, visibility, quadrants, pred, dt, obb=obb, color=color
                 )
             d["missed"] += 1
         if background_features is not None and len(background_features):
@@ -808,9 +776,6 @@ class UltralyticsTracker:
             self._update_matches(obs, k, reliable, geometry, conf, visibility, dt, pred, features, quadrants, color)
             if rotated:
                 d["obb"][k] = obb[obs, 2:5]
-            if kpts is not None and reliable.any():
-                kr, ob = k[reliable], obs[reliable]
-                d["kpts"][kr] = np.where((kpts[ob, :, 2] > 0.5)[..., None], kpts[ob], d["kpts"][kr])
         reportable = trusted & (conf > conf_thresh)
         birth = np.flatnonzero((match == -1) & reportable & start)
         if len(birth):
@@ -854,10 +819,6 @@ class UltralyticsTracker:
             elif "color" in d:
                 new["color"] = np.zeros((n, d["color"].shape[1]), np.float32)
                 new["has_color"] = np.zeros(n, bool)
-            if kpts is not None:
-                new["kpts"] = kpts[birth]
-            elif "kpts" in d:
-                new["kpts"] = np.zeros((n, d["kpts"].shape[1], 3), np.float32)
             d.update({k: np.concatenate((d[k], v)) if count else v for k, v in new.items()})
             self.next_id += n
             match[birth] = np.arange(count, count + n)

@@ -193,7 +193,7 @@ Each algorithm exposes additional knobs on top of the shared parameters. See the
 
 ### Enabling Re-Identification (ReID)
 
-[ReID](https://www.ultralytics.com/glossary/object-re-identification-re-id) is enabled by default for Ultralytics Tracker using native YOLO features, image HSV color appearance, and pose keypoint cues. For BoT-SORT, Deep OC-SORT, and TrackTrack, enable it with `with_reid: True` in the tracker config file.
+[ReID](https://www.ultralytics.com/glossary/object-re-identification-re-id) is enabled by default for Ultralytics Tracker using native YOLO features and image HSV color appearance. For BoT-SORT, Deep OC-SORT, and TrackTrack, enable it with `with_reid: True` in the tracker config file.
 
 **ReID model options for BoT-SORT, Deep OC-SORT, and TrackTrack:**
 
@@ -392,7 +392,7 @@ With OBB models, OCR uses the Kalman-predicted oriented box because an oriented 
 
 ### Ultralytics Tracker
 
-On compatible PyTorch YOLO models, and on models [exported with `embed=1`](export.md#feature-map-outputs), [Ultralytics Tracker](https://arxiv.org/abs/2612.14102) combines quadrant features from the detector's finest feature map with lightweight 3-strip HSV color histograms sampled from the image for axis-aligned boxes (segmentation models weight the sampled pixels by each instance's mask prototypes except with tiled inference; pose models with three or more confidence-scored keypoints weight sampled pixels along centroid-to-keypoint rays and add a short-horizon keypoint similarity cue for ambiguous same-class matches; OBB models use ProbIoU geometry and native detector features). Scene-whitened color matching activates once a frame contains at least two trusted detections. It updates appearance statistics online and grows motion and appearance uncertainty during a gap. Detection scores and established tracks continuously influence the confidence required to confirm tracks in the current scene.
+On compatible PyTorch YOLO models, and on models [exported with `embed=1`](export.md#feature-map-outputs), [Ultralytics Tracker](https://arxiv.org/abs/2612.14102) combines quadrant features from the detector's finest feature map with lightweight 3-strip HSV color histograms sampled from the image for axis-aligned boxes (segmentation models weight the sampled pixels by each instance's mask prototypes except with tiled inference; OBB models use ProbIoU geometry and native detector features). Scene-whitened color matching activates once a frame contains at least two trusted detections. It updates appearance statistics online and grows motion and appearance uncertainty during a gap. Detection scores and established tracks continuously influence the confidence required to confirm tracks in the current scene.
 
 Ultralytics Tracker matches observations to existing tracks before starting new ones. A strong detection can get an ID on its first frame. Weaker detections need consistent evidence over time. Lost identities expire after ten seconds by default. Independent still images return detections without IDs. For a live track, `tracker.estimate(track_id, time)` also exposes box and appearance estimates during a gap, including marginal variances. It can interpolate the most recently closed gap after observations resume.
 

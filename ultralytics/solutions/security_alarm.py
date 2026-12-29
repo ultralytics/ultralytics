@@ -1,6 +1,5 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
-from contextlib import contextmanager
 from typing import Any
 
 from ultralytics.solutions.solutions import BaseSolution, SolutionAnnotator, SolutionResults
@@ -18,6 +17,7 @@ class SecurityAlarm(BaseSolution):
     Attributes:
         email_sent (bool): Flag to track if an email has already been sent for the current event.
         records (int): Threshold for the number of detected objects to trigger an alert.
+        server (smtplib.SMTP): SMTP server connection for sending email alerts.
         to_email (str): Recipient's email address for alerts.
         from_email (str): Sender's email address for alerts.
 
@@ -43,25 +43,15 @@ class SecurityAlarm(BaseSolution):
         super().__init__(**kwargs)
         self.email_sent = False
         self.records = self.CFG["records"]
+        self.server = None
         self.to_email = ""
         self.from_email = ""
         self._password = ""
 
-    @staticmethod
-    @contextmanager
-    def _connect(from_email: str, password: str):
-        """Yield a logged-in SMTP connection that is closed on exit."""
-        import smtplib
-
-        with smtplib.SMTP("smtp.gmail.com", 587, timeout=30) as server:
-            server.starttls()
-            server.login(from_email, password)
-            yield server
-
     def authenticate(self, from_email: str, password: str, to_email: str) -> None:
         """Authenticate the email server for sending alert notifications.
 
-        This method logs in to the SMTP server to check the provided credentials, then stores them for sending alerts.
+        This method initializes a secure connection with the SMTP server and logs in using the provided credentials.
 
         Args:
             from_email (str): Sender's email address.
@@ -72,8 +62,11 @@ class SecurityAlarm(BaseSolution):
             >>> alarm = SecurityAlarm()
             >>> alarm.authenticate("sender@example.com", "password123", "recipient@example.com")
         """
-        with self._connect(from_email, password):
-            pass
+        import smtplib
+
+        self.server = smtplib.SMTP("smtp.gmail.com", 587, timeout=30)
+        self.server.starttls()
+        self.server.login(from_email, password)
         self.to_email = to_email
         self.from_email = from_email
         self._password = password
@@ -117,10 +110,11 @@ class SecurityAlarm(BaseSolution):
 
         # Send the email
         try:
-            with self._connect(self.from_email, self._password) as server:
-                server.send_message(message)
-                self.email_sent = True  # set before closing, as a failed close must not resend the email
-                LOGGER.info("Email sent successfully!")
+            # Log in again, as mail servers close a connection that sat idle since `authenticate`
+            self.authenticate(self.from_email, self._password, self.to_email)
+            self.server.send_message(message)
+            self.email_sent = True
+            LOGGER.info("Email sent successfully!")
         except Exception as e:
             LOGGER.error(f"Failed to send email: {e}")
 

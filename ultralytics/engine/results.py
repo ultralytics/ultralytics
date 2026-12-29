@@ -847,7 +847,7 @@ class Results(SimpleClass, DataExportMixin):
             classes, confs = boxes.cls.tolist(), boxes.conf.tolist()
             ids = boxes.id.tolist() if boxes.is_track else None
             for j in range(len(coords)):
-                c, conf, id = int(classes[j]), confs[j], int(ids[j]) if ids is not None else None
+                c, conf = int(classes[j]), confs[j]
                 line = (c, *coords[j])
                 if segments is not None:
                     seg = segments[j]
@@ -856,8 +856,9 @@ class Results(SimpleClass, DataExportMixin):
                     line = (c, *seg.reshape(-1))  # mask.xyn is (n, 2); flatten to match the other row formats
                 if kpts is not None:
                     line += (*keypoints[j],)
-                line += (conf,) * save_conf + (() if id is None else (id,))
-                texts.append(("%g " * len(line)).rstrip() % line)
+                line += (conf,) * save_conf
+                text = ("%g " * len(line)).rstrip() % line
+                texts.append(f"{text} {int(ids[j])}" if ids is not None else text)
 
         if texts:
             Path(txt_file).parent.mkdir(parents=True, exist_ok=True)  # make directory

@@ -228,7 +228,7 @@ def _format_prediction_annotations(image_path, metadata, class_label_map=None, c
         (dict | None): Formatted prediction annotations or None if no predictions exist.
     """
     stem = image_path.stem
-    image_id = int(stem) if stem.isnumeric() else stem
+    image_id = int(stem) if stem.isdecimal() else stem
 
     predictions = metadata.get(image_id)
     if not predictions:

@@ -221,6 +221,7 @@ class LoadStreams:
                         self.new_frame.notify()
             else:
                 time.sleep(0.01)  # wait until the buffer has room
+        cap.release()
 
     def close(self):
         """Terminate stream loader, stop threads, and release video capture resources."""
@@ -228,8 +229,8 @@ class LoadStreams:
         for thread in self.threads:
             if thread is not None and thread.is_alive():
                 thread.join(timeout=5)  # Add timeout
-        for cap in self.caps:  # Iterate through the stored VideoCapture objects
-            if cap is None:
+        for thread, cap in zip(self.threads, self.caps):  # Iterate through the stored VideoCapture objects
+            if cap is None or (thread is not None and thread.is_alive()):  # a running reader releases its own capture
                 continue
             try:
                 cap.release()  # release video capture
@@ -249,11 +250,11 @@ class LoadStreams:
         for i in range(self.bs):
             with self.new_frame:  # wait until a frame is available in each buffer, waking as soon as one is stored
                 while not self.imgs[i] and self.threads[i].is_alive():
-                    if not self.new_frame.wait(1 / min(self.fps)):
-                        if self.lost[i]:  # send blank frames so that the other streams keep running
+                    if self.lost[i]:  # blank frame after one frame interval, so that the other streams keep running
+                        if not self.new_frame.wait_for(lambda i=i: self.imgs[i], 1 / min(self.fps)):
                             self.imgs[i].append((np.zeros(self.shape[i], dtype=np.uint8), self.frame_indices[i]))
-                        else:
-                            LOGGER.warning(f"Waiting for stream {i}")
+                    elif not self.new_frame.wait(1 / min(self.fps)):
+                        LOGGER.warning(f"Waiting for stream {i}")
                 frame = self.imgs[i].pop(0) if self.imgs[i] else None  # unbuffered readers store only the latest
             if frame is None:  # the reader stopped
                 self.close()  # outside the lock, which the reader threads being joined may need

@@ -496,7 +496,7 @@ class Model(torch.nn.Module):
         """
         self._check_is_pytorch_model()
         model = unwrap_model(self.model)
-        if not isinstance(model, BaseModel):  # e.g. a super-gradients YOLO-NAS module, which has no layer list
+        if not isinstance(model, BaseModel):  # e.g. a torchvision classifier, which has no layer list
             raise TypeError(f"model='{type(model).__name__}' is not an Ultralytics model and cannot be embedded.")
         kwargs["embed"] = list(kwargs.get("embed") or (len(model.model) - 2,))
         return self.predict(source, stream, **kwargs)

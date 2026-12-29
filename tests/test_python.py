@@ -855,9 +855,8 @@ def test_track_stream(model, tmp_path, solution_assets):
     video_url = solution_assets("track_video")
     name, model = model, YOLO(model)
 
-    # Default end-to-end run for all built-in trackers (grayscale only adds GMC/color paths on ultralytics + botsort)
-    trackers = ("ultralytics-tracker", "botsort") if name == "yolo11n-grayscale.pt" else TRACKER_MAP
-    for tracker_type in trackers:
+    # Default end-to-end run for all built-in trackers
+    for tracker_type in TRACKER_MAP:
         kwargs = {"save_frames": True} if tracker_type == "botsort" and name == "yolo26n.pt" else {}
         model.track(video_url, imgsz=160, tracker=f"{tracker_type}.yaml", **kwargs)
 

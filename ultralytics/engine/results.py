@@ -8,7 +8,6 @@ Usage: See https://docs.ultralytics.com/modes/predict
 from __future__ import annotations
 
 from bisect import bisect_left
-from copy import deepcopy
 from functools import cached_property
 from pathlib import Path
 from typing import Any
@@ -606,8 +605,9 @@ class Results(SimpleClass, DataExportMixin):
         pred_probs, show_probs = self.probs, probs
         if pred_boxes is not None and (show_boxes or (pred_masks and show_masks)):
             pred_boxes = pred_boxes.cpu()  # one host transfer avoids per-box GPU syncs in the color and label loops
+        img = self.orig_img if img is None else img
         annotator = Annotator(
-            deepcopy(self.orig_img if img is None else img),
+            img.clone() if isinstance(img, torch.Tensor) else img.copy(),
             line_width,
             font_size,
             font,

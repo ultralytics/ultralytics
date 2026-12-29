@@ -1668,8 +1668,8 @@ def test_depth_dataset_ignores_unreadable_targets(tmp_path):
 
 
 def test_dataset_keeps_user_npy_files(tmp_path):
-    """Test a *.npy next to an image that is not its cache, e.g. a depth map, is only replaced with cache='disk'."""
-    from ultralytics.data import YOLODataset
+    """Test a *.npy next to an image that is not its cache is only replaced with cache='disk', a depth target never."""
+    from ultralytics.data.dataset import DepthDataset, YOLODataset
 
     cv2.imwrite(str(tmp_path / "a.jpg"), np.zeros((32, 32, 3), np.uint8))
     npy = tmp_path / "a.npy"
@@ -1680,6 +1680,12 @@ def test_dataset_keeps_user_npy_files(tmp_path):
             dataset = YOLODataset(str(tmp_path), imgsz=32, cache=cache, augment=False, data={"names": {0: "a"}})
             assert dataset.load_image(0)[0].shape == (32, 32, 3)
             assert (npy.read_bytes() == saved) is (cache is False)
+
+    np.save(npy, np.ones((32, 32), np.float32))
+    os.utime(npy, (1, 1))  # older than the image, as a cache to refresh would be
+    saved = npy.read_bytes()
+    sample = DepthDataset(str(tmp_path), imgsz=32, cache="disk", augment=False, data={"names": {0: "depth"}})[0]
+    assert npy.read_bytes() == saved and sample["img"].max() == 0 and sample["depth"].min() == 1
 
 
 def test_utils_init():

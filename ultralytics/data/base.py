@@ -59,7 +59,7 @@ class BaseDataset(Dataset):
         ims (list): List of loaded images.
         im_hw0 (list): List of original image dimensions (h, w).
         im_hw (list): List of resized image dimensions (h, w).
-        npy_files (list[Path]): List of numpy file paths.
+        npy_files (list[Path | None]): List of numpy file paths, None where that file is a depth target.
         cache (str | None): Cache setting ('ram', 'disk', or None for no caching).
         transforms (callable): Image transformation function.
         batch_shapes (np.ndarray): Batch shapes for rectangular training.
@@ -205,7 +205,8 @@ class BaseDataset(Dataset):
         self.ims, self.im_hw0, self.im_hw = [None] * self.ni, [None] * self.ni, [None] * self.ni
         # image.npy caches persist across runs and versions: renaming, moving, or invalidating them orphans every
         # existing user cache and forces a full recache, so keep this exact naming
-        self.npy_files = [Path(f).with_suffix(".npy") for f in self.im_files]
+        targets = set(getattr(self, "depth_files", ()))  # a depth map next to its image is not a cache of that image
+        self.npy_files = [None if str(p := Path(f).with_suffix(".npy")) in targets else p for f in self.im_files]
         self.cache = cache.lower() if isinstance(cache, str) else "ram" if cache is True else None
         if self.cache == "ram" and self.check_cache_ram():
             if hyp.deterministic:
@@ -290,7 +291,7 @@ class BaseDataset(Dataset):
                 return self.source_images[self.labels[i]["source_index"]]
             if self._source_image[0] == f:
                 return self._source_image[1]
-        if fn.exists() and (self.cache == "disk" or fn.stat().st_mtime >= Path(f).stat().st_mtime):
+        if fn and fn.exists() and (self.cache == "disk" or fn.stat().st_mtime >= Path(f).stat().st_mtime):
             try:
                 im = np.load(fn)
                 npy_channels = im.shape[-1] if im.ndim >= 3 else 1
@@ -393,7 +394,7 @@ class BaseDataset(Dataset):
             pbar = TQDM(zip(indices, results), total=len(indices), disable=LOCAL_RANK > 0)
             for i, x in pbar:
                 if self.cache == "disk":
-                    b += self.npy_files[i].stat().st_size if self.npy_files[i].exists() else 0  # failed writes unlink
+                    b += f.stat().st_size if (f := self.npy_files[i]) and f.exists() else 0  # failed writes unlink
                 else:  # 'ram'
                     self.ims[i], self.im_hw0[i], self.im_hw[i] = x  # im, hw_orig, hw_resized = load_image(self, i)
                     b += self.ims[i].nbytes
@@ -405,7 +406,7 @@ class BaseDataset(Dataset):
     def cache_images_to_disk(self, i: int) -> None:
         """Save an image as an *.npy file for faster loading."""
         f = self.npy_files[i]
-        if not f.exists() or f.stat().st_mtime < Path(self.im_files[i]).stat().st_mtime:  # missing or stale
+        if f and (not f.exists() or f.stat().st_mtime < Path(self.im_files[i]).stat().st_mtime):  # missing or stale
             try:
                 _replace_image(
                     f, lambda tmp: np.save(tmp, imread(self.im_files[i], flags=self.cv2_flag), allow_pickle=False)

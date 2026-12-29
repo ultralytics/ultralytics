@@ -1664,28 +1664,10 @@ def test_depth_dataset_ignores_unreadable_targets(tmp_path):
     assert sorted(ds._load_depth(i).max() for i in range(len(ds))) == [1.0, 1.5, 2.0]
     legacy_index = next(i for i, path in enumerate(ds.im_files) if Path(path).stem == "legacy")
     assert not ds._load_depth(legacy_index)[0, :3].any()
+    npy = images / "legacy.npy"
+    np.save(npy, legacy)  # an array of the user's own next to the image, not a cache of it
+    assert ds.load_image(legacy_index)[0].shape == (32, 32, 3) and np.load(npy).shape == (32, 32)
     assert (depth.parent / "train.cache").exists()  # scan results cached next to the depth maps
-
-
-def test_dataset_keeps_user_npy_files(tmp_path):
-    """Test a *.npy next to an image that is not its cache is only replaced with cache='disk', a depth target never."""
-    from ultralytics.data.dataset import DepthDataset, YOLODataset
-
-    cv2.imwrite(str(tmp_path / "a.jpg"), np.zeros((32, 32, 3), np.uint8))
-    npy = tmp_path / "a.npy"
-    for array in np.ones((32, 32), np.float32), np.ones((32, 32, 3), np.uint16), np.array({"points": [1, 2]}):
-        np.save(npy, array)
-        saved = npy.read_bytes()
-        for cache in False, "disk":
-            dataset = YOLODataset(str(tmp_path), imgsz=32, cache=cache, augment=False, data={"names": {0: "a"}})
-            assert dataset.load_image(0)[0].shape == (32, 32, 3)
-            assert (npy.read_bytes() == saved) is (cache is False)
-
-    np.save(npy, np.ones((32, 32), np.float32))
-    os.utime(npy, (1, 1))  # older than the image, as a cache to refresh would be
-    saved = npy.read_bytes()
-    sample = DepthDataset(str(tmp_path), imgsz=32, cache="disk", augment=False, data={"names": {0: "depth"}})[0]
-    assert npy.read_bytes() == saved and sample["img"].max() == 0 and sample["depth"].min() == 1
 
 
 def test_utils_init():

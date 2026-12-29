@@ -374,6 +374,7 @@ class UltralyticsTracker:
             if (vp := (vw.sum(1) >= 3) & (wsum > 0.25)).any():
                 vi, vj, vk = oi[vp], oj[vp], ok[vp]
                 d2 = (tk[vp, :, 0] - dk[vp, :, 0]) ** 2 + (tk[vp, :, 1] - dk[vp, :, 1]) ** 2
+                # Uniform OKS sigma=0.07 in COCO/kpt_iou convention: 2 * (2 * 0.07)^2 = 0.0392.
                 scale = np.float32(0.0392) * np.maximum(extent[vi, 0] * extent[vi, 1], 16.0)[:, None]
                 oks = (w[vp] * np.exp(-d2 / scale)).sum(1) / wsum[vp]
                 oh, op = np.zeros(m, np.float32), np.zeros(n, np.float32)
@@ -716,11 +717,11 @@ class UltralyticsTracker:
                 color = _color_features(img, boxes, weights=None if mask_weights is None else to_np(mask_weights)[idx])
                 if color is not None:
                     bg_color = color if trusted.all() else color[trusted]
-        if keypoints is not None and len(idx):
-            kp = to_np(keypoints)
-            if kp.ndim == 3 and min(kp.shape[1:3]) >= 3 and len(kp) == len(results.xyxy):
-                kpts = kp[idx, :, :3].copy()
-                kpts[~np.isfinite(kpts).all(-1)] = 0.0
+            if keypoints is not None:
+                kp = to_np(keypoints)
+                if kp.ndim == 3 and min(kp.shape[1:3]) >= 3 and len(kp) == len(results.xyxy):
+                    kpts = kp[idx, :, :3].copy()
+                    kpts[~np.isfinite(kpts).all(-1)] = 0.0
         if classes is not None:
             selection = (label[:, None] == np.asarray(classes)).any(1)
             if not selection.all():

@@ -212,7 +212,11 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
             predictor.results[i] = result[keep]
             continue
         feats = getattr(result, "feats", None)
-        kpts = result.keypoints.data if is_ultralytics and result.keypoints is not None else None
+        kpts = (
+            result.keypoints.data
+            if is_ultralytics and tracker.args.with_reid and result.keypoints is not None
+            else None
+        )
         if kpts is not None and not (
             len(src) and len(kpts) == len(src) and kpts.ndim == 3 and min(kpts.shape[1:3]) >= 3
         ):

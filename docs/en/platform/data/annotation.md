@@ -676,6 +676,7 @@ The annotation editor maintains a full undo/redo history:
 History tracks:
 
 - Adding annotations (single and batch)
+- Adding Smart annotations, where one undo removes a saved SAM mask or every label a prediction added, even after you switch to `Draw`
 - Editing annotations (move, resize, rotate)
 - Deleting annotations (single and batch)
 - Changing classes (single and batch)

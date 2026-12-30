@@ -6,7 +6,7 @@ keywords: YOLO models, thread-safe, Python threading, model inference, concurren
 
 # Thread-Safe Inference with YOLO Models
 
-To run [Ultralytics YOLO](https://www.ultralytics.com) [inference](../modes/predict.md) safely across Python threads, instantiate a separate `YOLO` model inside each thread instead of sharing one instance across them. Sharing a single model causes race conditions that corrupt its internal state and produce unpredictable results, because Python's `threading` module runs the threads concurrently against the same object. This guide explains why sharing fails, shows the safe per-thread pattern, and covers the `ThreadingLocked` decorator for cases where you must share an instance.
+To run [Ultralytics YOLO](https://www.ultralytics.com) [inference](../modes/predict.md) safely across Python threads, instantiate a separate `YOLO` model inside each thread instead of sharing one instance across them. Sharing a single model can cause race conditions that corrupt its internal state and produce unpredictable results, because Python's `threading` module runs the threads concurrently against the same object. This guide explains why sharing fails, shows the safe per-thread pattern, and covers the `ThreadingLocked` decorator for cases where you must share an instance.
 
 Jump to [why sharing a model fails](#the-danger-of-shared-model-instances), the [thread-safe pattern](#thread-safe-inference), or the [`ThreadingLocked` decorator](#using-the-threadinglocked-decorator).
 
@@ -60,11 +60,11 @@ Thread(target=predict, args=("image1.jpg",)).start()
 Thread(target=predict, args=("image2.jpg",)).start()
 ```
 
-In the example above, both threads share `shared_model`. Each `predict` call keeps its own arguments such as `conf`, `iou` and `imgsz`, but calls that use the same predictor run one at a time behind its lock, so the threads gain little parallelism. Tracking with `stream=True` is the exception: every open stream keeps its own predictor and tracker, so [one model can track several videos](../modes/track.md#multithreaded-tracking). Other state that lives on the instance, such as the tracks of a frame-by-frame `persist=True` loop, YOLOE `set_classes` vocabularies, or SAM, FastSAM and YOLOE prompts, is still shared by every thread, so give each thread its own instance for those.
+In the example above, both threads share `shared_model`. Each `predict` call keeps its own arguments such as `conf`, `iou` and `imgsz`, but calls that use the same predictor run one at a time behind its lock, so the threads gain little parallelism. Tracking with `stream=True` is the exception from Ultralytics 8.4.266: every open stream keeps its own predictor and tracker, so [one model can track several videos](../modes/track.md#multithreaded-tracking). Other state that lives on the instance, such as the tracks of a frame-by-frame `persist=True` loop, YOLOE `set_classes` vocabularies, or SAM, FastSAM and YOLOE prompts, is still shared by every thread, so give each thread its own instance for those.
 
 ### Safe Example: A Dedicated Instance per Thread
 
-Multiple separate model instances are fine as long as each thread owns its instance and never shares it with another thread. It does not matter that the instances below are created before the threads start — the only unsafe pattern is sharing one instance across threads:
+Multiple separate model instances are fine as long as each thread owns its instance. It does not matter that the instances below are created before the threads start — the pattern to avoid is sharing one instance across threads, except for [tracking with `stream=True`](../modes/track.md#multithreaded-tracking):
 
 ```python
 # Safe: each thread uses its own dedicated model instance
@@ -150,7 +150,7 @@ The `ThreadingLocked` decorator is particularly useful when you need to share a 
 
 ## Conclusion
 
-When using YOLO models with Python's `threading`, give each thread its own dedicated model instance and never share one instance across threads. Instantiating the model inside the thread that uses it is the simplest way to guarantee this, avoiding race conditions and keeping your inference tasks reliable.
+When using YOLO models with Python's `threading`, give each thread its own dedicated model instance, unless you are [tracking several videos with `stream=True`](../modes/track.md#multithreaded-tracking). Instantiating the model inside the thread that uses it is the simplest way to guarantee this, avoiding race conditions and keeping your inference tasks reliable.
 
 For more advanced scenarios and to further optimize your multi-threaded inference performance, consider using process-based parallelism with [multiprocessing](https://docs.python.org/3/library/multiprocessing.html) or leveraging a task queue with dedicated worker processes.
 

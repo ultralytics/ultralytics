@@ -89,7 +89,7 @@ Select **Get started** to finish signup and claim your welcome credits.
 
 ## Home Dashboard
 
-After signing in, you will be directed to the Home page of Ultralytics Platform, which provides a welcome card with workspace stats, an overview video, quick access to datasets, projects, and storage, and a recent activity feed. Once you finish the Nav Tour, in a workspace where you can create content, a strip above the welcome card announces what's new, currently [Ultralytics VLM1.1](data/annotation.md#ultralytics-vlm1), and stays hidden in that browser once you close it.
+After signing in, you will be directed to the Home page of Ultralytics Platform, which shows your workspace stats, datasets, projects, storage, and recent activity on cards you can [rearrange or hide](#customize-the-home-page). A strip across the top of Platform announces what's new, currently [Ultralytics VLM](data/annotation.md#ultralytics-vlm1), and stays hidden in that browser once you close it.
 
 ![Ultralytics Platform Home Dashboard Welcome Card](https://cdn.ul.run/i/platform-home-dashboard-welcome-card.avif)
 
@@ -136,15 +136,25 @@ Each stat links to the matching workspace view:
 
 ### Quick Actions
 
-Below the welcome card, the dashboard shows three cards:
+Alongside the welcome card, the Home page shows these cards:
 
 - **Datasets**: Create a new dataset or drop images, videos, or dataset files to upload. Shows your recent datasets.
 - **Projects**: Create a new project or drop `.pt` model files to upload. Shows your recent projects.
 - **Storage**: Overview of your storage usage (datasets, models, exports) with plan limits.
+- **Get Started**: A quickstart video.
+- **Latest from the Blog**: Recent articles from the Ultralytics blog.
+- **Detection Leaderboard**: A chart of accuracy against latency for models that annotate detection datasets.
+- **Recent Activity**: Your latest datasets, projects, and deployments with their status and last update time. A dataset still processing an upload shows **Running**, and one whose processing failed shows **Failed**.
 
-A **Recent Activity** table at the bottom shows your latest datasets, projects, and deployments with their status and
-last update time. A dataset still processing an upload shows **Running**, and one whose processing failed shows
-**Failed**.
+### Customize the Home Page
+
+On a desktop-size window, move the pointer near a card's top-left or bottom-right corner to show its controls:
+
+- **Move**: Drag the grip at the top left.
+- **Resize**: Drag the bottom-right corner. Touch devices can't resize cards.
+- **Hide**: Click the **X** at the top left, then **Undo** in the message if you change your mind.
+
+At any window size, click **Customize** at the top of the page to show or hide cards under **Card Visibility**, or select **Reset Layout** to bring back every card in its original place and size. Your layout is saved in that browser.
 
 ### Global Search
 

@@ -485,7 +485,7 @@ Store the last 30 observed box centers for each track ID. As each object moves, 
 
 ### Multithreaded Tracking
 
-One model can track several videos at once. Each `model.track()` call with `stream=True` keeps its own tracker and its own copy of the weights until it ends, so the calls can run in separate threads or take turns in one loop. This example saves each annotated video and counts distinct track IDs per source. An object that leaves and returns can receive a new ID, so this count can exceed the number of unique objects.
+From Ultralytics 8.4.266, one model can track several videos at once. Each `model.track()` call with `stream=True` keeps its own tracker and its own copy of the weights until it ends, so the calls can run in separate threads or take turns in one loop. This example saves each annotated video and counts distinct track IDs per source. An object that leaves and returns can receive a new ID, so this count can exceed the number of unique objects.
 
 !!! example "Track two videos in parallel"
 

@@ -1420,6 +1420,11 @@ class Exporter:
                 ov_model.set_rt_info("fit_to_window_letterbox", ["model_info", "resize_type"])
 
             ov.save_model(ov_model, file, compress_to_fp16=self.args.quantize == 16)
+            # Keep the sampling points of deformable attention in FP32, as BF16 shifts them. OpenVINO>=2026.5 reads this
+            # mark, which its Python API cannot set
+            layer = 'type="GridSample" version="opset9">'
+            info = '<rt_info><attribute name="DisablePrecisionConversion" version="0" value="f32:bf16" /></rt_info>'
+            Path(file).write_text(Path(file).read_text("utf-8").replace(layer, layer + info), "utf-8")
             YAML.save(Path(file).parent / "metadata.yaml", self.metadata)  # add metadata.yaml
 
         calibration_dataset = None

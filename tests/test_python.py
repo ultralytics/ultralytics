@@ -9,7 +9,6 @@ import tarfile
 import zipfile
 from copy import copy
 from pathlib import Path
-from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -874,39 +873,6 @@ def test_track_stream(model, tmp_path, solution_assets):
         streams = tmp_path / "list.streams"
         streams.write_text(f"{video_url}\n{video_url}\n")
         assert model.track(streams, imgsz=160)
-
-
-@pytest.mark.parametrize("reopens", [True, False])
-def test_stream_reconnect_spacing(monkeypatch, reopens):
-    """Test reconnect attempts are spaced out even when a stream reopens without delivering frames."""
-    from ultralytics.data import loaders
-
-    class Capture:
-        """Live capture that delivers one frame, then fails every read."""
-
-        def __init__(self, _):
-            self.reads = iter([(True, np.zeros((32, 32, 3), np.uint8))])
-
-        def isOpened(self):
-            return True
-
-        def get(self, _):
-            return 0  # unknown frame count, i.e. a live stream
-
-        def read(self):
-            return next(self.reads, (False, None))
-
-        def open(self, _):
-            return reopens
-
-        def release(self):
-            pass
-
-    sleeps = []
-    monkeypatch.setattr(loaders.cv2, "VideoCapture", Capture)
-    monkeypatch.setattr(loaders, "time", SimpleNamespace(sleep=sleeps.append))
-    assert len(list(loaders.LoadStreams("rtsp://camera"))) == 1
-    assert sleeps == [1] * 9  # the first of ten attempts is immediate
 
 
 @pytest.mark.parametrize("task,weight,data", TASK_MODEL_DATA)

@@ -215,7 +215,8 @@ class LoadStreams:
                     LOGGER.warning(f"Stream {i} unresponsive, reconnecting (attempt {self.retries[i]})")
                     if self.retries[i] > 1:
                         time.sleep(1)  # space attempts even when the stream reopens but has no frames yet
-                    cap.open(stream)
+                    if self.running:  # close() may have been called during the pause
+                        cap.open(stream)
                     continue
                 self.retries[i] = 0
                 if self.cv2_flag == cv2.IMREAD_GRAYSCALE:

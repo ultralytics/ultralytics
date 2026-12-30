@@ -798,7 +798,7 @@ class ModelEMA:
         - https://www.tensorflow.org/api_docs/python/tf/train/ExponentialMovingAverage
     """
 
-    def __init__(self, model, decay=0.9999, updates=0):
+    def __init__(self, model, decay=0.9999, *, updates=0):
         """Initialize EMA for 'model' with given arguments.
 
         Args:
@@ -811,7 +811,7 @@ class ModelEMA:
             # DistillationModel: strip the teacher so the EMA does not carry a full duplicate copy.
             self.ema.teacher_model = None
         self.updates = updates  # number of EMA updates
-        self.decay = lambda x: min(decay, (x - 1) / (x + 16))  # average over about the last 1/17 of all updates so far
+        self.decay = lambda x: min(decay, max(0.0, (x - 1) / (x + 16)))  # average over the last ~1/17 of updates
         for p in self.ema.parameters():
             p.requires_grad_(False)
         self.enabled = True

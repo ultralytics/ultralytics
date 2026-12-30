@@ -210,6 +210,7 @@ class LoadStreams:
                 if not success or im is None:
                     if not self.running or self.retries[i] >= (10 if math.isinf(f) else 1):
                         break
+                    n -= 1  # retry this sample without advancing the tracker clock or skipping frames on reopen
                     self.retries[i] += 1
                     LOGGER.warning(f"Stream {i} unresponsive, reconnecting (attempt {self.retries[i]})")
                     if not cap.open(stream):

@@ -127,24 +127,15 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 
 ### INT8 Quantization
 
-For checkpoints not trained with [quantization-aware training](../guides/quantization-aware-training.md), `quantize=8` applies ONNX Runtime static [quantization](https://www.ultralytics.com/glossary/model-quantization) to `Conv`, `Gemm`, and `MatMul` nodes only. All other nodes stay in float, including the ops that assemble `output0`: box coordinates (pixels) and class scores (0 to 1) share that tensor, so a single INT8 scale for it would round every class score to zero. The head's output layers, the bare `Conv` nodes outside its `Conv` blocks such as `/model.23/cv3.0/cv3.0.2/Conv` and DFL, also stay in float, as in TensorRT and QAT exports. Weights are quantized per channel at opset 13 and above. Exclude the same nodes and set `per_channel=True` if you run `quantize_static` on an exported FP32 model yourself:
+For checkpoints not trained with [quantization-aware training](../guides/quantization-aware-training.md), `quantize=8` applies ONNX Runtime static [quantization](https://www.ultralytics.com/glossary/model-quantization) to `Conv`, `Gemm`, and `MatMul` nodes only. All other nodes stay in float, including the ops that assemble `output0`: box coordinates (pixels) and class scores (0 to 1) share that tensor, so a single INT8 scale for it would round every class score to zero. The head's output layers, the bare `Conv` nodes outside its `Conv` blocks such as `/model.23/cv3.0/cv3.0.2/Conv` and DFL, also stay in float, as in TensorRT and QAT exports. Weights are quantized per channel at opset 13 and above. The input range of each SiLU ends at -6, because SiLU maps everything below that to about 0. To quantize an exported FP32 model with your own calibration images, call the same function:
 
 ```python
-import onnx
-from onnxruntime.quantization import quantize_static
+from ultralytics.utils.export.onnx import onnx_int8_quantize
 
-from ultralytics.utils.export.engine import head_output_pattern
-
-model = "yolo26n.onnx"
-graph = onnx.load(model).graph
-head = head_output_pattern(graph)
-exclude = [n.name for n in graph.node if n.op_type not in {"Conv", "Gemm", "MatMul"} or head.match(n.name)]
-quantize_static(model, "yolo26n_int8.onnx", calibration_reader, nodes_to_exclude=exclude, per_channel=True)
+onnx_int8_quantize("yolo26n.onnx", "yolo26n_int8.onnx", dataset=images, transform_fn=lambda x: x)
 ```
 
-For RT-DETR, also pass `extra_options={"OpTypesToExcludeOutputQuantization": ["MatMul"]}`. Its linear layers export as `MatMul` and `Add`, and an INT8 range between the two would ignore the bias.
-
-Here `calibration_reader` is an `onnxruntime.quantization.CalibrationDataReader` that yields `{"images": array}` with the batch size of the model, preprocessed as for inference: letterboxed to the export size (resized and center-cropped for classification), RGB, NCHW, `float32` in 0-1.
+Here `images` is a list of arrays with the batch size of the model, preprocessed as for inference: letterboxed to the export size (resized and center-cropped for classification), RGB, NCHW, `float32` in 0-1.
 
 An INT8 model keeps the input and output types of the FP32 model, so inference code written for the FP32 model runs it unchanged. INT8 makes the file three to four times smaller than FP32, but it ran slower than FP32 with ONNX Runtime on the GPU and the CPU in the [benchmarks](#fp32-fp16-and-int8-with-onnx-runtime). Measure latency on your target hardware before you choose a precision. If INT8 loses too much accuracy, [fine-tune the checkpoint with `quantize=8`](../guides/quantization-aware-training.md) and export it again.
 

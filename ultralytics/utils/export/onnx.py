@@ -221,6 +221,9 @@ def onnx_int8_quantize(
     # Linear layers of RT-DETR export as MatMul and Add, and a range between the two would ignore the bias
     weights = {x.name for x in model.graph.initializer}
     linear = any(n.op_type == "MatMul" and n.input[1] in weights for n in model.graph.node)
+    # SiLU maps every input below -6 to about 0, so end the range there to keep the INT8 levels for the other values
+    sigmoid = {(n.input[0], n.output[0]) for n in model.graph.node if n.op_type == "Sigmoid"}
+    silu = [n.input[0] for n in model.graph.node if n.op_type == "Mul" and tuple(n.input) in sigmoid]
     del model
 
     LOGGER.info(f"{prefix} quantizing INT8 with ONNX Runtime...")
@@ -230,7 +233,10 @@ def onnx_int8_quantize(
         onnx_calibration_reader(dataset, transform_fn, input_name),
         nodes_to_exclude=[] if whole_graph else exclude,
         per_channel=per_channel,
-        extra_options={"OpTypesToExcludeOutputQuantization": ["MatMul"]} if linear else {},
+        extra_options={
+            "OpTypesToExcludeOutputQuantization": ["MatMul"] if linear else [],
+            "TensorQuantOverrides": {x: [{"rmin": np.float32(-6)}] for x in silu},
+        },
     )
     return str(output_file)
 

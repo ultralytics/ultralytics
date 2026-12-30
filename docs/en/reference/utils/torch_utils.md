@@ -20,6 +20,10 @@ keywords: Ultralytics, torch utils, model optimization, device selection, infere
 
 <br><br><hr><br>
 
+## ::: ultralytics.utils.torch_utils._torch_file
+
+<br><br><hr><br>
+
 ## ::: ultralytics.utils.torch_utils.get_torch_device_backend
 
 <br><br><hr><br>

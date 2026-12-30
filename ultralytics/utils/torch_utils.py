@@ -9,7 +9,7 @@ import math
 import os
 import random
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
@@ -40,7 +40,7 @@ from ultralytics.utils import (
     cpu_threads,
     torch_distributed_zero_first,  # noqa: F401, other modules import it from here
 )
-from ultralytics.utils.checks import check_version
+from ultralytics.utils.checks import check_version, is_ascii
 from ultralytics.utils.cpu import CPUInfo
 from ultralytics.utils.patches import torch_load
 
@@ -73,6 +73,11 @@ if WINDOWS and check_version(TORCH_VERSION, "==2.4.0"):  # reject version 2.4.0 
         "Known issue with torch==2.4.0 on Windows with CPU, recommend upgrading to torch>=2.4.1 to resolve "
         "https://github.com/ultralytics/ultralytics/issues/15049"
     )
+
+
+def _torch_file(path: str | Path, mode: str = "rb"):
+    """Open non-ASCII Windows paths in Python. Else pass the path so TorchScript streams instead of buffering the file."""
+    return open(path, mode) if WINDOWS and not is_ascii(path) else nullcontext(path)
 
 
 def get_torch_device_backend(device: torch.device | str):

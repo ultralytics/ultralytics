@@ -2543,7 +2543,12 @@ def test_load_yolo_dota_whitespace_lines(tmp_path):
 
 
 def test_ocr(tmp_path):
-    """Test native YOLO26-OCR inference, line grouping, checkpoint metadata, and JSON export with yolo26n-ocr.pt."""
+    """Test native YOLO26-OCR inference, line grouping, document blocks, checkpoint metadata, and JSON/Markdown export."""
+    import csv
+    import io
+
+    from ultralytics.engine.results import Results
+    from ultralytics.models.yolo.document import _FormulaNet, _reading_order, _TableNet
     from ultralytics.models.yolo.ocr import OCRPredictor
 
     polygons = np.array(
@@ -2554,15 +2559,121 @@ def test_ocr(tmp_path):
         ]
     )
     assert OCRPredictor.lines(polygons) == [[1, 2], [0]]
+    assert _reading_order(
+        [[0, 0, 100, 50], [120, 0, 220, 50], [0, 60, 100, 110], [120, 60, 220, 110]], 12.0, frozenset()
+    ) == [0, 2, 1, 3]
+    assert _reading_order(
+        [[100, 10, 120, 100], [100, 110, 120, 200], [50, 10, 70, 100], [50, 110, 70, 200]], 15.0, frozenset(), True
+    ) == [0, 1, 2, 3]
+    assert _reading_order(
+        [
+            [10, 10, 90, 30],
+            [130, 10, 210, 30],
+            [10, 50, 90, 70],
+            [130, 50, 210, 70],
+            [10, 90, 90, 110],
+            [130, 90, 210, 110],
+        ],
+        20.0,
+        frozenset(),
+    ) == [0, 1, 2, 3, 4, 5]
+    assert _reading_order([[20, 10, 200, 140], [10, 90, 200, 180]], 16.0, frozenset()) == [0, 1]
+    valid_tex = r"\left( \sum_{\substack{i=1 \\ j=1}} x_{ij} \right)"
+    assert _FormulaNet._balance_latex(valid_tex) == valid_tex
+    assert (
+        _FormulaNet._balance_latex(r"\frac{1}{\begin{matrix} a \\ b") == r"\frac{1}{\begin{matrix} a \\ b \end{matrix}}"
+    )
+    assert _FormulaNet._balance_latex(r"\left( x \right") == r"\left( x \right."
+    assert r"\right. & \left." in _FormulaNet._balance_latex(r"\left( a \\& b \right)")
+    assert _FormulaNet._balance_latex(r"\text{a \times b}") == r"a \times b"
+    assert _FormulaNet._balance_latex(r"\text{cost \$5}") == r"\text{cost \$5}"
+    assert _FormulaNet._balance_latex(r"\text{R \& D}") == r"\text{R \& D}"
+    assert _FormulaNet._balance_latex(r"\frac{a+b}") == r"\frac{a+b}{}"
+    assert _FormulaNet._balance_latex(r"\binom{n} & x") == r"\begin{aligned} \binom{n}{} & x \end{aligned}"
+    assert _FormulaNet._balance_latex(r"X_n \overset{p}\rightarrow X") == r"X_n \overset{p}\rightarrow X"
+    assert _FormulaNet._balance_latex(r"\frac \\ x") == r"\begin{aligned} \frac{}{} \\ x \end{aligned}"
+    assert _FormulaNet._balance_latex(r"\bm{x} \coloneqq \mathscr{F}") == r"\boldsymbol{x} := \mathcal{F}"
+    assert _FormulaNet._balance_latex(r"x^2+y^3") == r"x^2+y^3" and _FormulaNet._balance_latex(r"x^2^3") == r"x^2{}^3"
+    assert _FormulaNet._balance_latex(r"x_j^a_k \mathrm") == r"x_j^a{}_k"
+    nested_cases = r"f=\begin{cases} \begin{pmatrix} 1 & 2 \end{pmatrix} & x>0 \\ 0 & x<0 \end{cases}"
+    assert _FormulaNet._balance_latex(nested_cases) == nested_cases
+    rtl_words = [
+        {"text": "مرحبا", "polygon": [[40, 10], [48, 10], [48, 13], [40, 13]]},
+        {"text": "بكم", "polygon": [[30, 10], [38, 10], [38, 13], [30, 13]]},
+    ]
+    rtl_ordered = OCRPredictor._order_texts(rtl_words, np.array([w["polygon"] for w in rtl_words], dtype=np.float32))
+    assert (
+        "مرحبا بكم"
+        in _TableNet._render_table([[(0, 0, 1, 1)]], [0.0, 1.0], [0.0, 1.0], (0.0, 0.0, 60.0, 20.0), rtl_ordered)[0]
+    )
+
+    blocks = [
+        {
+            "id": 0,
+            "type": "title",
+            "confidence": 0.95,
+            "bbox": [10.0, 10.0, 90.0, 30.0],
+            "text": "Report",
+            "html": None,
+            "level": 1,
+            "parent": None,
+        },
+        {
+            "id": 1,
+            "type": "formula",
+            "confidence": 0.9,
+            "bbox": [10.0, 40.0, 90.0, 60.0],
+            "text": "E = mc^2",
+            "html": None,
+            "level": None,
+            "parent": None,
+        },
+        {
+            "id": 2,
+            "type": "table",
+            "confidence": 0.88,
+            "bbox": [10.0, 70.0, 90.0, 95.0],
+            "text": "| A | B |\n| --- | --- |\n| 1 | 2 |",
+            "html": "<table><tr><td>A</td><td>B</td></tr></table>",
+            "level": None,
+            "parent": None,
+        },
+        {
+            "id": 3,
+            "type": "page_footer",
+            "confidence": 0.8,
+            "bbox": [10.0, 96.0, 90.0, 100.0],
+            "text": "1",
+            "html": None,
+            "level": None,
+            "parent": None,
+        },
+    ]
+    doc_res = Results(
+        np.zeros((100, 100, 3), dtype=np.uint8),
+        path="doc.png",
+        names={0: "text"},
+        obb=torch.zeros((2, 7)),
+        blocks=blocks,
+    )
+    assert doc_res.cpu().blocks is blocks and doc_res[:1].blocks is None
+    assert len(list(csv.DictReader(io.StringIO(doc_res.to_csv())))) == len(blocks)
+    assert all(0.0 <= v <= 1.0 for row in doc_res.summary(normalize=True) for v in row["bbox"])
+    md = doc_res.to_markdown()
+    assert "# Report" in md and "$$\nE = mc^2\n$$" in md and "| A | B |" in md and "\n1" not in md
+    from ultralytics.models.yolo.document import blocks_to_markdown
+
+    assert blocks_to_markdown([{"type": "title", "text": "A\n\nB"}]) == "# A\n\n# B"
+    assert blocks_to_markdown([{"type": "caption", "text": "Fig 1\n\nSource"}]) == "*Fig 1*\n\n*Source*"
 
     model = YOLO(WEIGHTS_DIR / "yolo26n-ocr.pt")
     assert model.task == "ocr"
     assert model.ckpt.get("format") == "yolo26-ocr-v1"
-    assert not ({"detector", "detail_stem", "p2_lin", "head"} & model.ckpt.keys())
+    assert not ({"detector", "detail_stem", "p2_lin", "head", "document"} & model.ckpt.keys())
     saved = tmp_path / "ocr.pt"
     model.save(saved)
     assert YOLO(saved).ckpt.get("format") == "yolo26-ocr-v1"
     result = model(SOURCE, imgsz=320, verbose=False)[0]
-    assert result.texts is not None and result.obb is not None
+    assert result.texts is not None and result.obb is not None and result.blocks is None
     assert result.plot().shape == result.orig_img.shape
-    assert result.to_json()
+    assert result.to_json() and isinstance(result.to_markdown(), str)

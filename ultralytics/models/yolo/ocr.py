@@ -38,6 +38,13 @@ def _is_rtl(text: str) -> bool:
     return any(0x0600 <= ord(c) <= 0x06FF for c in text)
 
 
+def _half_sd(sd: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+    """Convert state dict tensors to contiguous FP16 CPU format."""
+    return {
+        k: (v.detach().cpu().half() if v.is_floating_point() else v.detach().cpu()).contiguous() for k, v in sd.items()
+    }
+
+
 def _hw_bf16_cpu() -> bool:
     """Return True when the host CPU has hardware BF16 instructions (Intel AMX or AVX-512 BF16)."""
     return (
@@ -221,6 +228,11 @@ class OCRModel(nn.Module):
         self.det = _DetNet(det, stem, ckpt["p2_lin"].float()).eval()
         self.head = _Head(ckpt["head"], ckpt.get("attn_heads")).float().eval()
         self.head.load_state_dict(ckpt["head"])
+        self.document = None
+        if "document" in ckpt:
+            from ultralytics.models.yolo.document import DocumentParser
+
+            self.document = DocumentParser(ckpt["document"], self.det).eval()
         self.vocab, self.yaml, self.pt_path = list(ckpt["vocab"]), ckpt["yaml"], pt_path
         self.stride = torch.tensor([32.0])
         self.args = {**DEFAULT_CFG_DICT, "task": "ocr", "imgsz": int(ckpt.get("imgsz", 1920))}
@@ -234,25 +246,21 @@ class OCRModel(nn.Module):
 
     def state_dict_ckpt(self) -> dict[str, Any]:
         """Return native `yolo26-ocr-v1` weight tensors in FP16 CPU format for `Model.save()`."""
-
-        def _half(sd: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
-            return {
-                k: (v.detach().cpu().half() if v.is_floating_point() else v.detach().cpu()).contiguous()
-                for k, v in sd.items()
-            }
-
-        return {
+        out = {
             "task": "ocr",
             "format": "yolo26-ocr-v1",
             "imgsz": int(self.args.get("imgsz", 1920)),
             "attn_heads": self.head.temporal[0].nh,
             "yaml": self.yaml,
             "vocab": list(self.vocab),
-            "detector": _half(self.det.det.state_dict()),
-            "detail_stem": _half(self.det.stem.state_dict()),
+            "detector": _half_sd(self.det.det.state_dict()),
+            "detail_stem": _half_sd(self.det.stem.state_dict()),
             "p2_lin": self.det.p2_lin.weight.detach().cpu().half().contiguous(),
-            "head": _half(self.head.state_dict()),
+            "head": _half_sd(self.head.state_dict()),
         }
+        if self.document is not None:
+            out["document"] = self.document.state_dict_ckpt()
+        return out
 
     def export(
         self,
@@ -264,6 +272,8 @@ class OCRModel(nn.Module):
         **kwargs: Any,
     ) -> Path:
         """Export this `.pt` OCR model to a presaved OpenVINO directory or single-file TensorRT `.engine`."""
+        if self.document is not None:
+            raise NotImplementedError("Export is not yet supported for document-parsing OCR checkpoints.")
         fmt = format.lower().strip()
         if bad := {
             k: v
@@ -874,5 +884,9 @@ class OCRPredictor(BasePredictor):
                 )
                 obb = torch.cat([xywhr, dconfs], dim=-1)
 
-            results.append(Results(orig_img, path=img_path, names=self.model.names, obb=obb, texts=texts))
+            doc = getattr(getattr(self.model, "model", None), "document", None)
+            blocks = doc.parse(orig_img, texts, self.model.model.det, self.lines) if doc is not None else None
+            results.append(
+                Results(orig_img, path=img_path, names=self.model.names, obb=obb, texts=texts, blocks=blocks)
+            )
         return results

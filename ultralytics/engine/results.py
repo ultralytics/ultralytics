@@ -219,6 +219,7 @@ class Results(SimpleClass, DataExportMixin):
         keypoints (Keypoints | None): Detected keypoints.
         obb (OBB | None): Oriented bounding boxes.
         texts (list[dict] | None): Per-word OCR records with text, confidence, polygon, line, and detection index.
+        blocks (list[dict] | None): Reading-order document blocks (headings, paragraphs, tables, formulas, figures).
         semantic_mask (SemanticMask | None): Semantic segmentation class map.
         depth (DepthMap | None): Per-pixel depth map.
         speed (dict): Dictionary containing inference speed information.
@@ -244,6 +245,7 @@ class Results(SimpleClass, DataExportMixin):
         to_df: Return detection results as a built-in table.
         to_json: Convert detection results to JSON format.
         to_csv: Convert detection results to a CSV format.
+        to_markdown: Convert document or OCR results to Markdown format.
 
     Examples:
         >>> results = model("path/to/image.jpg")
@@ -268,6 +270,7 @@ class Results(SimpleClass, DataExportMixin):
         semantic_mask: torch.Tensor | None = None,
         depth: torch.Tensor | None = None,
         texts: list[dict[str, Any]] | None = None,
+        blocks: list[dict[str, Any]] | None = None,
     ) -> None:
         """Initialize the Results class for storing and manipulating inference results.
 
@@ -285,6 +288,7 @@ class Results(SimpleClass, DataExportMixin):
             semantic_mask (torch.Tensor | None): A 2D tensor of class IDs for semantic segmentation results.
             depth (torch.Tensor | None): A 2D float tensor of per-pixel depth values (H, W).
             texts (list[dict[str, Any]] | None): Ordered OCR word records with text, confidence, line, and polygon.
+            blocks (list[dict[str, Any]] | None): Ordered document parsing blocks with type, bbox, text, and HTML.
 
         Notes:
             For the default pose model, keypoint indices for human body pose estimation are:
@@ -303,6 +307,7 @@ class Results(SimpleClass, DataExportMixin):
         self.semantic_mask = SemanticMask(semantic_mask, self.orig_shape) if semantic_mask is not None else None
         self.depth = DepthMap(depth, self.orig_shape) if depth is not None else None
         self.texts = texts
+        self.blocks = blocks
         self.speed = speed if speed is not None else {"preprocess": None, "inference": None, "postprocess": None}
         self.names = names
         self.colors = None
@@ -455,6 +460,8 @@ class Results(SimpleClass, DataExportMixin):
                 ]
             elif fn != "__getitem__":
                 r.texts = self.texts
+        if self.blocks is not None and fn != "__getitem__":
+            r.blocks = self.blocks
         for k in self._keys:
             v = getattr(self, k)
             if v is None:
@@ -935,6 +942,26 @@ class Results(SimpleClass, DataExportMixin):
         """
         # Create list of detection dictionaries
         results = []
+        if self.blocks is not None:
+            h, w = self.orig_shape if normalize else (1, 1)
+            return [
+                {
+                    "id": b["id"],
+                    "type": b["type"],
+                    "confidence": round(b["confidence"], decimals),
+                    "bbox": [
+                        round(b["bbox"][0] / w, decimals),
+                        round(b["bbox"][1] / h, decimals),
+                        round(b["bbox"][2] / w, decimals),
+                        round(b["bbox"][3] / h, decimals),
+                    ],
+                    "text": b["text"],
+                    "html": b["html"],
+                    "level": b["level"],
+                    "parent": b["parent"],
+                }
+                for b in self.blocks
+            ]
         if self.texts is not None:
             h, w = self.orig_shape if normalize else (1, 1)
             return [
@@ -1020,6 +1047,27 @@ class Results(SimpleClass, DataExportMixin):
             results.append(result)
 
         return results
+
+    def to_markdown(self) -> str:
+        """Convert document parsing blocks or OCR text lines to a Markdown string.
+
+        Returns:
+            (str): Formatted Markdown representation of the page, or empty string when no text or blocks exist.
+
+        Examples:
+            >>> results = model("document.pdf")
+            >>> print(results[0].to_markdown())
+        """
+        if self.blocks is not None:
+            from ultralytics.models.yolo.document import blocks_to_markdown
+
+            return blocks_to_markdown(self.blocks)
+        if self.texts is not None:
+            lines: dict[int, list[str]] = {}
+            for t in self.texts:
+                lines.setdefault(int(t.get("line", 0)), []).append(t["text"])
+            return "\n".join(" ".join(ws) for _, ws in sorted(lines.items()))
+        return ""
 
 
 class Boxes(BaseTensor):

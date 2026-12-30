@@ -65,6 +65,22 @@ def test_settings_migration(tmp_path: Path, api_key: str) -> None:
     assert "neptune" not in settings
 
 
+def test_settings_unreadable(tmp_path: Path) -> None:
+    """Verify a settings file with a JSON mistake is kept until it is fixed, and a BOM is accepted."""
+    from ultralytics.utils import SettingsManager
+
+    settings_file = tmp_path / "settings.json"
+    SettingsManager(settings_file).update(datasets_dir="D:/datasets")
+    fixed = settings_file.read_text(encoding="utf-8")
+    broken = fixed.replace("D:/datasets", r"D:\datasets")  # a pasted Windows path is not valid JSON
+    settings_file.write_text(broken, encoding="utf-8")
+    SettingsManager(settings_file)["sync"] = False
+    assert settings_file.read_text(encoding="utf-8") == broken
+
+    settings_file.write_text(fixed, encoding="utf-8-sig")
+    assert SettingsManager(settings_file)["datasets_dir"] == "D:/datasets"
+
+
 def test_cli_imports_defer_torchvision() -> None:
     """Verify startup imports do not load torchvision or SAM3 geometry."""
     code = (

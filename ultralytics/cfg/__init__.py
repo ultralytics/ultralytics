@@ -768,8 +768,10 @@ def handle_yolo_login(args: list[str]) -> None:
             for obtaining one are logged.
 
     Raises:
-        SystemExit: If the API key is invalid or the authentication request fails.
+        SystemExit: If the settings file is unreadable, the API key is invalid or the authentication request fails.
     """
+    if SETTINGS.unreadable:
+        raise SystemExit(f"Fix {SETTINGS_FILE} or run 'yolo settings reset' first")
     if args[0] == "logout":
         SETTINGS["api_key"] = ""
         LOGGER.info("Logged out ✅. To log in again, use 'yolo login API_KEY'.")
@@ -824,6 +826,8 @@ def handle_yolo_settings(args: list[str]) -> None:
                 SETTINGS_FILE.unlink()  # delete the settings file
                 SETTINGS.reset()  # create new settings
                 LOGGER.info("Settings reset successfully")  # inform the user that settings have been reset
+            elif SETTINGS.unreadable:
+                raise ValueError(f"fix {SETTINGS_FILE} or run 'yolo settings reset' first")
             else:  # save a new setting
                 new = dict(parse_key_value_pair(a) for a in args)
                 check_dict_alignment(SETTINGS, new)

@@ -1564,10 +1564,9 @@ class JSONDict(dict):
     Attributes:
         file_path (Path): The path to the JSON file used for persistence.
         lock (threading.Lock): A lock object to ensure thread-safe operations.
-        unreadable (bool): Whether the existing file failed to load, which blocks saving over it.
+        load_error (str | None): The error message if the file could not be loaded.
 
     Methods:
-        _load: Load the data from the JSON file into the dictionary.
         _save: Save the current state of the dictionary to the JSON file.
         __setitem__: Store a key-value pair and persist it to disk.
         __delitem__: Remove an item and update the persistent storage.
@@ -1589,26 +1588,19 @@ class JSONDict(dict):
         super().__init__()
         self.file_path = Path(file_path)
         self.lock = Lock()
-        self._load()
-
-    def _load(self):
-        """Load the data from the JSON file into the dictionary."""
-        self.unreadable = False
+        self.load_error = None
         try:
-            text = self.file_path.read_text(encoding="utf-8-sig")  # Windows editors may add a BOM
-            if text.strip():
-                super().update(json.loads(text))
+            text = self.file_path.read_text(encoding="utf-8")
+            super().update(json.loads(text) if text.strip() else {})
         except FileNotFoundError:
             pass
         except Exception as e:
-            self.unreadable = True  # keep the file, it may only need a small fix
-            LOGGER.error(f"Error reading from {self.file_path}: {e}")
+            super().clear()
+            self.load_error = f"Error reading from {self.file_path}: {e}"
+            LOGGER.error(self.load_error)
 
     def _save(self):
         """Atomically save the current state of the dictionary to the JSON file."""
-        if self.unreadable:
-            LOGGER.error(f"Not saved, {self.file_path} could not be read and is left unchanged")
-            return
         tmp = None
         try:
             self.file_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1661,7 +1653,6 @@ class JSONDict(dict):
         with self.lock:
             super().clear()
             super().update(data)
-            self.unreadable = False  # replacing all entries does not depend on the old contents
             self._save()
 
 
@@ -1744,11 +1735,12 @@ class SettingsManager(JSONDict):
         with torch_distributed_zero_first(LOCAL_RANK):
             super().__init__(self.file)
 
-            if self:
+            if self.load_error:
+                self.load_error = f"Fix {self.file} or run 'yolo settings reset' to save settings."
+                LOGGER.warning(f"Using defaults in memory with sync disabled. {self.load_error}")
+                dict.update(self, self.defaults, sync=False)
+            elif self:
                 self._validate_settings()
-            elif self.unreadable:
-                dict.update(self, self.defaults)
-                LOGGER.warning("Using default settings. If the file is damaged, fix it or run 'yolo settings reset'.")
             else:
                 LOGGER.info(f"Creating new Ultralytics Settings v{version} file ✅ {self.help_msg}")
                 self.reset()
@@ -1804,8 +1796,16 @@ class SettingsManager(JSONDict):
                 )
         super().update(kwargs)
 
+    def _save(self):
+        """Keep updates in memory when the saved settings could not be loaded."""
+        if self.load_error:
+            LOGGER.error(self.load_error)
+        else:
+            super()._save()
+
     def reset(self):
         """Reset the settings to default and save them."""
+        self.load_error = None
         self._replace(self.defaults)
 
 

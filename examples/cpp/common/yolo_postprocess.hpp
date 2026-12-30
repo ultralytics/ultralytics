@@ -93,13 +93,7 @@ inline Task InferTask(const std::vector<std::vector<int64_t>>& shapes, int num_l
 
 // ---- Post-processing --------------------------------------------------------
 
-// Grid predictions and end-to-end OBB rows store center x, center y, width and height.
-inline cv::Rect2f CenterBox(const float* p, int stride, float inv) {
-    const float w = p[2 * stride], h = p[3 * stride];
-    return {(p[0] - w * 0.5f) * inv, (p[stride] - h * 0.5f) * inv, w * inv, h * inv};
-}
-
-// Decode the shared box fields once. Read task-specific channels only for surviving predictions.
+// Read task-specific channels only for surviving predictions.
 template <typename Extra>
 inline std::vector<Result> DecodeBoxes(const float* data, const std::vector<int64_t>& shape, float scale,
                                        float conf_thr, float iou_thr, Task task, int tail, Extra extra) {
@@ -109,7 +103,20 @@ inline std::vector<Result> DecodeBoxes(const float* data, const std::vector<int6
     const int cols = static_cast<int>(shape[2]);
     const float inv = 1.0f / scale;
 
-    if (rows > cols) {  // end-to-end [1, 1000, 6 + extras], already NMS'd
+    const bool end2end = rows > cols;
+    const int stride = end2end ? 1 : cols;
+    auto read_box = [=](const float* p) -> cv::Rect2f {
+        if (end2end && task != Task::Obb)
+            return {p[0] * inv, p[1] * inv, (p[2] - p[0]) * inv, (p[3] - p[1]) * inv};
+        const float w = p[2 * stride], h = p[3 * stride];
+        const cv::Size2f size(w * inv, h * inv);
+        // Keep OBB scaling before subtraction. Reordering it can move a pixel boundary and change NMS.
+        if (task == Task::Obb)
+            return {{p[0] * inv - size.width * 0.5f, p[stride] * inv - size.height * 0.5f}, size};
+        return {{(p[0] - w * 0.5f) * inv, (p[stride] - h * 0.5f) * inv}, size};
+    };
+
+    if (end2end) {  // end-to-end [1, 1000, 6 + extras], already NMS'd
         if (cols < 6 + tail) return results;
         for (int i = 0; i < rows; ++i) {
             const float* p = data + i * cols;
@@ -117,8 +124,7 @@ inline std::vector<Result> DecodeBoxes(const float* data, const std::vector<int6
             Result& r = results.emplace_back();
             r.class_id = static_cast<int>(std::lround(p[5]));
             r.confidence = p[4];
-            r.box = task == Task::Obb ? CenterBox(p, 1, inv)
-                                      : cv::Rect2f(p[0] * inv, p[1] * inv, (p[2] - p[0]) * inv, (p[3] - p[1]) * inv);
+            r.box = read_box(p);
             extra(r, p + 6, 1, cols - 6);
         }
         return results;
@@ -140,7 +146,7 @@ inline std::vector<Result> DecodeBoxes(const float* data, const std::vector<int6
         }
         if (score < conf_thr) continue;
         // Keep the existing pixel boxes for NMS so subpixel output does not change which predictions survive.
-        const cv::Rect2f box = CenterBox(data + i, cols, inv);
+        const cv::Rect2f box = read_box(data + i);
         boxes.emplace_back(static_cast<int>(box.x), static_cast<int>(box.y),
                            static_cast<int>(box.width), static_cast<int>(box.height));
         confidences.push_back(score);
@@ -155,7 +161,7 @@ inline std::vector<Result> DecodeBoxes(const float* data, const std::vector<int6
         r.class_id = class_ids[idx];
         r.confidence = confidences[idx];
         const float* p = data + anchors[idx];
-        r.box = CenterBox(p, cols, inv);
+        r.box = read_box(p);
         if (extras) extra(r, p + (4 + nc) * cols, cols, extras);
     }
     return results;

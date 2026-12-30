@@ -852,7 +852,7 @@ class Results(SimpleClass, DataExportMixin):
                         continue
                     row = row.reshape(-1).tolist()
                 if kpts is not None:
-                    row.extend(keypoints[j])
+                    row = row + keypoints[j]
                 if confs is not None:
                     row.append(confs[j])
                 line = (classes[j], *row, ids[j]) if ids is not None else (classes[j], *row)
@@ -861,7 +861,7 @@ class Results(SimpleClass, DataExportMixin):
         if texts:
             Path(txt_file).parent.mkdir(parents=True, exist_ok=True)  # make directory
             with open(txt_file, "a", encoding="utf-8") as f:
-                f.write("\n".join(texts) + "\n")
+                f.writelines(text + "\n" for text in texts)
 
         return str(txt_file)
 

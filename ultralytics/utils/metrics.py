@@ -707,7 +707,7 @@ class ConfusionMatrix(DataExportMixin):
             if self.task in {"classify", "semantic"}
             else [*list(self.names.values()), "background"]
         )
-        clean_names, seen = [], set()
+        clean_names, seen = [], {"predicted"}  # reserve the row label column in each exported record
         for name in names:
             clean_name = "".join(c if f"_{c}".isidentifier() else "_" for c in name)  # include combining marks
             original_clean = clean_name

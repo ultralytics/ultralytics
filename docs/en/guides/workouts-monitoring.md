@@ -160,7 +160,7 @@ with closing(model("path/to/video.mp4", stream=True, verbose=False)) as results:
 cv2.destroyAllWindows()
 ```
 
-The numbers match people to their readings within each frame. Angles are in degrees in the 2D image, so they depend on the camera viewpoint. The example skips zero-length limbs and keypoints with confidence below 0.5. Use `0` for a webcam and press **q** to quit.
+The numbers match people to their readings within each frame. Angles are in degrees in the 2D image, so they depend on the camera viewpoint. The example skips an angle if either limb has zero length or any of the three keypoints has a confidence score below 0.5. Use `0` for a webcam and press **q** to quit.
 
 ### What are the benefits of using Ultralytics YOLO26 for workout monitoring?
 

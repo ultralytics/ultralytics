@@ -117,127 +117,50 @@ Additionally, the following visualization settings can be applied:
 {% from "macros/visualization-args.md" import param_table %}
 {{ param_table(["show", "show_labels"]) }}
 
-## Measure Multiple Joint Angles
+## FAQ
 
-`AIGym` counts repetitions using three keypoints per person. To see both elbows, hips and knees at once, reuse the [pose keypoints](../tasks/pose.md#predict) from a single prediction per frame. In each [COCO triplet](#keypoints-map), the middle point is the joint. For example, `[5, 7, 9]` measures the left elbow and adding one to each index gives the right elbow.
+### How do I monitor my workouts using Ultralytics YOLO26?
 
-This example uses Pillow 10.1 or later for the labels. The arcs show the angles in the 2D image, so changing the camera viewpoint can change the measurements.
+Use the [workout example](#monitor-workouts-with-yolo26) to count repetitions with `AIGym`. Choose three [keypoints](#keypoints-map) for your exercise. The middle keypoint is the joint you want to measure.
+
+### How can I display several joint angles without counting repetitions?
+
+Reuse the [pose keypoints](../tasks/pose.md#predict) from one prediction per frame. For example, `[5, 7, 9]` measures the left elbow using the shoulder, elbow, and wrist. Add one to each index for the right side.
 
 ```python
 from contextlib import closing
-from itertools import product
-from math import atan2, degrees
 
 import cv2
-import numpy as np
-from PIL import Image, ImageDraw, ImageFont
 
 from ultralytics import YOLO
 from ultralytics.solutions.solutions import SolutionAnnotator
 
-joints = {"Elbow": [5, 7, 9], "Hip": [5, 11, 13], "Knee": [11, 13, 15]}
-sides = {"L": (91, 232, 255), "R": (255, 189, 79)}
-caption, number = ImageFont.load_default(12), ImageFont.load_default(26)
-
-
-def draw_angles(result):
-    """Draw each person's joint angles on a video frame."""
-    frame = result.orig_img.copy()
-    height, width = frame.shape[:2]
-    labels = []
-    poses = result.keypoints.data
-    anchors = poses[poses[:, :, 2] >= 0.5, :2]
-    for box, person in zip(result.boxes.xywh, poses):
-        cx, cy, w, h = map(int, box)
-        shoulders = 1 if person[5, 0] >= person[6, 0] else -1
-        for i, (side, color) in enumerate(sides.items()):
-            direction, ink = 1 - 2 * i, color[::-1]  # OpenCV uses BGR
-            for row, (name, indices) in enumerate(joints.items()):
-                points = person[[j + i for j in indices]]  # Right-side COCO indices follow left-side indices
-                if points[:, 2].min() < 0.5:
-                    continue
-                a, b, c = points[:, :2]
-                if (a == b).all() or (b == c).all():
-                    continue
-                angle = SolutionAnnotator.estimate_pose_angle(a, b, c)
-                center = tuple(b.astype(int))
-                start, end = (degrees(atan2(dy, dx)) for dx, dy in (a - b, c - b))
-                sweep = (end - start + 180) % 360 - 180  # Draw the smaller arc
-                cv2.polylines(frame, [points[:, :2].astype(np.int32)], False, ink, 1, cv2.LINE_AA)
-                cv2.ellipse(frame, center, (16, 16), 0, start, start + sweep, ink, 2, cv2.LINE_AA)
-
-                if w > h:  # Place labels above and below horizontal poses
-                    facing = 1 if person[5, 0] > person[15, 0] else -1
-                    x = cx + (1 - row) * max(100, w * 2 // 5) * facing
-                    y = cy - direction * (h // 2 + 58)
-                else:
-                    x = cx + direction * (w // 2 + 70) * shoulders
-                    y = cy + (row - 1) * max(68, h // 5)
-                x, y = max(50, min(x, width - 50)), max(38, min(y, height - 38))
-                for dx, dy in product((0, -48, 48, -96, 96), (0, -32, 32, -64, 64, -96, 96)):
-                    u, v = x + dx, y + dy
-                    if not (46 <= u < width - 46 and 28 <= v < height - 28):
-                        continue
-                    if np.any(np.all(np.abs(anchors - (u, v)) < (48, 30), axis=1)):
-                        continue
-                    if all(abs(u - px) >= 94 or abs(v - py) >= 60 for px, py, *_ in labels):
-                        cv2.line(frame, center, (u, v), ink, 1, cv2.LINE_AA)
-                        labels.append((u, v, side, name, angle, color))
-                        break
-                cv2.circle(frame, center, 6, (24, 19, 14), -1, cv2.LINE_AA)
-                cv2.circle(frame, center, 4, ink, -1, cv2.LINE_AA)
-                cv2.circle(frame, center, 2, (255, 255, 255), -1, cv2.LINE_AA)
-
-    image = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-    draw = ImageDraw.Draw(image, "RGBA")
-    for x, y, side, name, angle, color in labels:
-        draw.rounded_rectangle((x - 45, y - 27, x + 45, y + 27), 10, (8, 16, 27, 235), color)
-        draw.text((x, y - 13), f"{side}  {name.upper()}", color, caption, anchor="mm")
-        draw.text((x, y + 7), f"{angle:.0f}°", "white", number, anchor="mm")
-    return cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2BGR)
-
-
 model = YOLO("yolo26n-pose.pt")
+joints = {"Elbow": [5, 7, 9], "Hip": [5, 11, 13], "Knee": [11, 13, 15]}
+
 with closing(model("path/to/video.mp4", stream=True, verbose=False)) as results:
     for result in results:
-        cv2.imshow("Joint Angles", draw_angles(result.cpu().numpy()))
+        result = result.numpy()
+        annotator = SolutionAnnotator(result.orig_img)
+        angles = {}
+        for i, (box, person) in enumerate(zip(result.boxes.xyxy, result.keypoints.data), start=1):
+            annotator.box_label(box, str(i))
+            annotator.kpts(person)
+            for offset, side in enumerate(("L", "R")):
+                for name, indices in joints.items():
+                    points = person[[j + offset for j in indices]]
+                    a, b, c = points[:, :2]
+                    if points[:, 2].min() < 0.5 or (a == b).all() or (b == c).all():
+                        continue
+                    angles[f"{i} {side} {name}"] = f"{annotator.estimate_pose_angle(a, b, c):.0f}"
+        annotator.display_analytics(annotator.im, angles, (255, 255, 255), (104, 31, 17), 3)
+        cv2.imshow("Joint angles", annotator.result())
         if cv2.waitKey(1) & 0xFF == ord("q"):
             break
 cv2.destroyAllWindows()
 ```
 
-For a webcam, replace `"path/to/video.mp4"` with `0`. Press **q** to quit. Cyan marks the person's left side and amber marks the right. The example skips a measurement if a limb has zero length or any of its three keypoints has a confidence below 0.5. It omits a label if it cannot fit near the person without covering another label or a visible keypoint.
-
-## FAQ
-
-### How do I monitor my workouts using Ultralytics YOLO26?
-
-To monitor your workouts using Ultralytics YOLO26, you can utilize the [pose estimation capabilities](../tasks/pose.md) to track and analyze key body landmarks and joints in real time. This allows you to receive instant feedback on your exercise form, count repetitions, and measure performance metrics. You can start by using the provided example code for push-ups, pull-ups, or ab workouts as shown:
-
-```python
-import cv2
-
-from ultralytics import solutions
-
-cap = cv2.VideoCapture("path/to/video.mp4")
-assert cap.isOpened(), "Error reading video file"
-
-gym = solutions.AIGym(
-    line_width=2,
-    show=True,
-    kpts=[6, 8, 10],
-)
-
-while cap.isOpened():
-    success, im0 = cap.read()
-    if not success:
-        print("Video frame is empty or processing is complete.")
-        break
-    results = gym(im0)
-
-cap.release()
-cv2.destroyAllWindows()
-```
+The numbers match people to their readings within each frame. Angles are in degrees in the 2D image, so they depend on the camera viewpoint. The example skips zero-length limbs and keypoints with confidence below 0.5. Use `0` for a webcam and press **q** to quit.
 
 ### What are the benefits of using Ultralytics YOLO26 for workout monitoring?
 

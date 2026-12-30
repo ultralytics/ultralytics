@@ -1245,9 +1245,12 @@ class Exporter:
         b, g = self.args.batch, torch.Generator().manual_seed(0)  # a private generator leaves the global RNG untouched
         order = torch.randperm(n, generator=g).tolist()
         sampler = [order[i % n] for i in range(max(n - n % b, b))]
-        collate = getattr(dataset, "collate_fn", torch.utils.data.dataloader.default_collate)
         return InfiniteDataLoader(
-            dataset, b, sampler=sampler, generator=g, collate_fn=lambda x: {"img": collate(x)["img"].float() / 255}
+            dataset,
+            b,
+            sampler=sampler,
+            generator=g,
+            collate_fn=lambda x: {"img": dataset.collate_fn(x)["img"].float() / 255},
         )
 
     def _int8_calibration_images(self, prefix=""):

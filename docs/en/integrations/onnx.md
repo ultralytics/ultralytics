@@ -278,9 +278,9 @@ The tables below compare PyTorch with FP32, FP16, and INT8 ONNX models of every 
     | Model   | PyTorch | ONNX FP32 | ONNX FP16 | ONNX INT8 |
     | ------- | ------- | --------- | --------- | --------- |
     | YOLO26n | 40.8    | 40.9      | 40.9      | 39.6      |
-    | YOLO26s | 48.6    | 48.5      | 48.5      | 47.4      |
-    | YOLO26m | 53.1    | 53.2      | 53.2      | 52.2      |
-    | YOLO26l | 55.0    | 54.9      | 54.8      | 53.9      |
+    | YOLO26s | 48.6    | 48.5      | 48.5      | 47.3      |
+    | YOLO26m | 53.1    | 53.2      | 53.2      | 52.1      |
+    | YOLO26l | 55.0    | 54.9      | 54.8      | 53.7      |
     | YOLO26x | 57.5    | 57.5      | 57.4      | 56.8      |
 
 === "Size"

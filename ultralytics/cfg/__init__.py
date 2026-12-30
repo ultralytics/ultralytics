@@ -553,7 +553,7 @@ def get_save_dir(args: SimpleNamespace, name: str | None = None, mkdir: bool = F
             and 'save_dir'.
         name (str | None): Optional name for the output directory. If not provided, it defaults to 'args.name' or the
             'args.mode'.
-        mkdir (bool): Create the directory, so that parallel runs never share one. An 'args.save_dir' is used as is.
+        mkdir (bool): Create the directory, reserving a unique name unless reuse is requested.
 
     Returns:
         (Path): Directory path where outputs should be saved.
@@ -564,11 +564,11 @@ def get_save_dir(args: SimpleNamespace, name: str | None = None, mkdir: bool = F
         >>> get_save_dir(args).parts[-3:]
         ('detect', 'my_project', 'exp')
     """
-    if getattr(args, "save_dir", None):
-        save_dir = args.save_dir
-    else:
-        from ultralytics.utils.files import increment_path
+    from ultralytics.utils.files import increment_path
 
+    if getattr(args, "save_dir", None):
+        path, exist_ok = Path(args.save_dir), True
+    else:
         project = args.project or ""
         if not Path(project).is_absolute():
             base = ROOT.parent / "tests/tmp/runs" if TESTS_RUNNING else Path(SETTINGS["runs_dir"])
@@ -577,11 +577,9 @@ def get_save_dir(args: SimpleNamespace, name: str | None = None, mkdir: bool = F
                 base = base / worker
             project = base / args.task / project
         path = Path(project) / (name or args.name or f"{args.mode}")
-        path = path.parent.resolve() / path.name  # '..' behind a missing folder hides existing runs on Linux and macOS
-        main = RANK in {-1, 0}  # other ranks follow the main process
-        save_dir = increment_path(path, exist_ok=args.exist_ok or not main, mkdir=mkdir and main)
-
-    return Path(save_dir).resolve()  # resolve to display full path in console
+        exist_ok = args.exist_ok or RANK not in {-1, 0}
+    path = path.parent.resolve() / path.name  # '..' behind a missing folder can hide existing runs
+    return increment_path(path, exist_ok=exist_ok, mkdir=mkdir).resolve()
 
 
 def _handle_deprecation(custom: dict) -> dict:

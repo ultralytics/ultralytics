@@ -483,7 +483,6 @@ class Tuner:
         from ultralytics.engine.trainer import MultiTrainer
 
         t0 = time.time()
-        self.tune_dir.mkdir(parents=True, exist_ok=True)
         (self.tune_dir / "weights").mkdir(parents=True, exist_ok=True)
         best_save_dirs = {}
         n_successful = 0  # iters with real training metrics in this invocation (excludes resumed/MongoDB rows)

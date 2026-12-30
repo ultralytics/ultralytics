@@ -613,8 +613,8 @@ def crop_mask(masks: torch.Tensor, boxes: torch.Tensor) -> torch.Tensor:
         boxes = boxes.to(masks.device)
     _, h, w = masks.shape
     x1, y1, x2, y2 = torch.chunk(boxes[:, :, None], 4, 1)  # each shape (n,1,1)
-    r = torch.arange(w, device=masks.device, dtype=x1.dtype)[None, None, :]  # columns (1,1,w)
-    c = torch.arange(h, device=masks.device, dtype=x1.dtype)[None, :, None]  # rows (1,h,1)
+    r = torch.arange(w, device=masks.device, dtype=torch.float32)[None, None, :] + 0.5  # column centers (1,1,w)
+    c = torch.arange(h, device=masks.device, dtype=torch.float32)[None, :, None] + 0.5  # row centers (1,h,1)
     # Apply the column and row masks separately and in place: the box region is separable, so this avoids ever
     # materializing the full (n, h, w) boolean grid the combined product would build, and has no per-mask Python loop.
     cols, rows = (r >= x1) * (r < x2), (c >= y1) * (c < y2)  # columns and rows inside the box
@@ -667,7 +667,7 @@ def process_mask(protos, masks_in, bboxes, shape, upsample: bool = False):
         width_ratio = mw / shape[1]
         height_ratio = mh / shape[0]
         ratios = torch.tensor([[width_ratio, height_ratio, width_ratio, height_ratio]], device=bboxes.device)
-        bboxes = bboxes * ratios - 0.5  # scale boxes to prototype resolution, -0.5 to crop at the pixel centers
+        bboxes = bboxes * ratios  # scale boxes to prototype resolution
     # Binarize before cropping so crop_mask runs on uint8 instead of float32, as in process_mask_native
     return crop_mask(masks.gt_(0.0).byte(), bboxes)
 
@@ -731,7 +731,7 @@ def process_mask_local(protos, masks_in, bboxes, shape):
     fy = ((torch.arange(h, device=dev) + 0.5) * (ch / h) + top).clamp_(max(top + e, 2), top + ch - e) / 4 - 0.5
     ix, iy = fx.long(), fy.long()
     fx, fy = fx - ix, fy - iy  # interpolation weights
-    x1, y1, x2, y2 = clip_boxes(bboxes.ceil().long(), shape).unbind(1)  # x1 <= column < x2
+    x1, y1, x2, y2 = clip_boxes((bboxes.float() - 0.5).ceil().long(), shape).unbind(1)  # column centers inside box
     bw, bh = (x2 - x1).clamp_(min=0), (y2 - y1).clamp_(min=0)
     area = bw * bh
     order = area.argsort()  # similar boxes share a padded batch

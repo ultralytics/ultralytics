@@ -360,7 +360,7 @@ def on_pretrain_routine_start(trainer):
     if isinstance(source, str) and source.startswith("ul://"):
         train_args = {**train_args, "data": source}
     data = {
-        "startId": uuid.uuid4().hex,  # same on every retry of this request, so Platform never mixes two runs
+        "startId": uuid.uuid4().hex,  # identifies this start, SDK retries repeat it
         "trainArgs": train_args,
         "epochs": trainer.epochs,
         "device": str(trainer.device),
@@ -602,9 +602,8 @@ def teardown(trainer):
     if ctx := getattr(trainer, "platform", None):
         ctx["console_logger"].stop_capture()
         if ctx["model_id"] and not trainer.args.resume and not hasattr(trainer, "data"):
-            _executor.submit(
-                _send, "training_failed", {"error": traceback.format_exc(chain=False)}, None, None, ctx["model_id"]
-            )
+            error = re.sub(r"\?\S+=\S+", "", traceback.format_exc(chain=False))  # drop URL queries, which can hold keys
+            _executor.submit(_send, "training_failed", {"error": error}, None, None, ctx["model_id"])
 
 
 callbacks = {

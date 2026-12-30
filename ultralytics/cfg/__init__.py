@@ -28,7 +28,6 @@ from ultralytics.utils import (
     RANK,
     ROOT,
     SETTINGS,
-    SETTINGS_FILE,
     STR_OR_PATH,
     TESTS_RUNNING,
     WINDOWS,
@@ -760,6 +759,12 @@ def merge_equals_args(args: list[str]) -> list[str]:
     return new_args
 
 
+def _require_settings():
+    """Require a readable settings file before changing saved settings or credentials."""
+    if SETTINGS.load_error:
+        raise SystemExit(SETTINGS.load_error)
+
+
 def handle_yolo_login(args: list[str]) -> None:
     """Log in to Ultralytics Platform with an API key or remove the saved key.
 
@@ -768,16 +773,16 @@ def handle_yolo_login(args: list[str]) -> None:
             for obtaining one are logged.
 
     Raises:
-        SystemExit: If the API key is invalid or the authentication request fails.
+        SystemExit: If settings are unreadable, the API key is invalid or the authentication request fails.
     """
+    if args[0] != "logout" and len(args) < 2:
+        LOGGER.info(f"Get an API key from {PLATFORM_URL}/settings?tab=api-keys and then run 'yolo login API_KEY'.")
+        return
+
+    _require_settings()
     if args[0] == "logout":
         SETTINGS["api_key"] = ""
         LOGGER.info("Logged out ✅. To log in again, use 'yolo login API_KEY'.")
-        return
-
-    api_key_url = f"{PLATFORM_URL}/settings?tab=api-keys"
-    if len(args) < 2:
-        LOGGER.info(f"Get an API key from {api_key_url} and then run 'yolo login API_KEY'.")
         return
 
     from ultralytics import APIConnectionError, APIError, Platform
@@ -810,7 +815,7 @@ def handle_yolo_settings(args: list[str]) -> None:
 
     Notes:
         - If no arguments are provided, the function will display the current settings.
-        - The 'reset' command will delete the existing settings file and create new default settings.
+        - The 'reset' command restores the default settings.
         - Other arguments are treated as key-value pairs to update specific settings.
         - The function will check for alignment between the provided settings and the existing ones.
         - After processing, the updated settings will be displayed.
@@ -821,12 +826,11 @@ def handle_yolo_settings(args: list[str]) -> None:
     try:
         if any(args):
             if args[0] == "reset":
-                SETTINGS_FILE.unlink()  # delete the settings file
-                SETTINGS.reset()  # create new settings
-                LOGGER.info("Settings reset successfully")  # inform the user that settings have been reset
+                SETTINGS.reset()
             else:  # save a new setting
                 new = dict(parse_key_value_pair(a) for a in args)
                 check_dict_alignment(SETTINGS, new)
+                _require_settings()
                 SETTINGS.update(new)
                 for k, v in new.items():
                     LOGGER.info(f"✅ Updated '{k}={v}'")

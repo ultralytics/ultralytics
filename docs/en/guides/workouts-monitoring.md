@@ -117,6 +117,58 @@ Additionally, the following visualization settings can be applied:
 {% from "macros/visualization-args.md" import param_table %}
 {{ param_table(["show", "show_labels"]) }}
 
+## Measure Multiple Joint Angles
+
+`AIGym` counts repetitions using one set of three keypoints per person. To display elbow, hip, and knee angles together, reuse the [pose keypoints](../tasks/pose.md#predict) from a single prediction per frame. Each pair below lists the person's left side first, then the right. The middle [keypoint index](#keypoints-map) in each triplet identifies the joint to measure.
+
+```python
+from contextlib import closing
+
+import cv2
+
+from ultralytics import YOLO
+from ultralytics.solutions.solutions import SolutionAnnotator
+
+model = YOLO("yolo26n-pose.pt")
+joints = [
+    [[5, 7, 9], [6, 8, 10]],  # Elbows
+    [[5, 11, 13], [6, 12, 14]],  # Hips
+    [[11, 13, 15], [12, 14, 16]],  # Knees
+]
+
+with closing(model("path/to/video.mp4", stream=True, verbose=False)) as results:
+    for result in results:
+        annotator = SolutionAnnotator(result.orig_img, line_width=2)
+        height, width = result.orig_shape
+        centers = []
+        for person in result.keypoints.data.cpu().numpy():
+            annotator.kpts(person, conf_thres=0.5)
+            for pair in joints:
+                for side, points in zip("LR", person[pair]):
+                    if points[:, 2].min() < 0.5:
+                        continue
+                    a, b, c = points[:, :2]
+                    if (a == b).all() or (b == c).all():
+                        continue  # A zero-length limb has no defined angle
+                    angle = annotator.estimate_pose_angle(a, b, c)
+                    x, y = min(max(int(b[0]), 28), width - 28), int(b[1])
+                    # Allow 56 x 28 pixels per label and stack nearby labels in side views
+                    for cy in (y, y - 28, y + 28, y - 56, y + 56):
+                        fits = 14 <= cy <= height - 14
+                        if fits and all(abs(x - u) >= 56 or abs(cy - v) >= 28 for u, v in centers):
+                            centers.append((x, cy))
+                            color = (104, 31, 17) if side == "L" else (82, 88, 0)
+                            annotator.adaptive_label((x, cy, x, cy), f"{side} {angle:.0f}", color=color)
+                            break
+
+        cv2.imshow("Joint Angles (Degrees)", annotator.result())
+        if cv2.waitKey(1) & 0xFF == ord("q"):
+            break
+cv2.destroyAllWindows()
+```
+
+For a webcam, replace `"path/to/video.mp4"` with `0`. Press **q** to quit. Each label shows an angle in degrees in the 2D image, so the camera viewpoint affects the measurement. The example omits a label if any keypoint in the triplet has a confidence below 0.5, a limb has zero length, or there is no room near the joint.
+
 ## FAQ
 
 ### How do I monitor my workouts using Ultralytics YOLO26?

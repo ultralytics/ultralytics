@@ -916,6 +916,11 @@ def convert_torch2numpy_batch(batch: torch.Tensor) -> np.ndarray:
     return (batch.permute(0, 2, 3, 1) * 255).clamp_(0, 255).byte().contiguous().cpu().numpy()  # copy only uint8
 
 
+def image_id(stem: str) -> int | str:
+    """Convert decimal filename stems to integer image IDs and preserve all other stems in prediction JSON."""
+    return int(stem) if stem.isdecimal() else stem
+
+
 def clean_str(s):
     """Clean a string by replacing special characters with '_' character.
 

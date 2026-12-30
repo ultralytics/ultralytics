@@ -573,7 +573,7 @@ class DetectionValidator(BaseValidator):
     def _coco_predictions(self, predn, pbatch):
         """Build the original-image detections used by JSON export and official COCO box matching."""
         path = Path(pbatch["im_file"])
-        image_id = int(path.stem) if path.stem.isnumeric() else path.stem
+        image_id = ops.image_id(path.stem)
         boxes = ops.xyxy2xywh(predn["bboxes"])
         boxes[:, :2] -= boxes[:, 2:] / 2  # preserve the exported coordinates used by the reference evaluator
         return [

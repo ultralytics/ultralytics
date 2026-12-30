@@ -1066,8 +1066,8 @@ class Exporter:
             from ultralytics.utils.export.executorch import executorch_wrapper
 
             model = executorch_wrapper(model)
-        # SiLU maps inputs below -6 to about 0, so limit them there to keep the INT8 levels for the other values. Only
-        # for quantizers that round before SiLU and whose exports then drop this limit, so no op is added at inference
+        # SiLU maps inputs below -6 to about 0, so limit them there to keep the INT8 levels for the other values. These
+        # formats round before SiLU and drop the limit once quantized, so it adds no op at inference
         limit = self.args.quantize == 8 and not self.qat and fmt in {"onnx", "stedgeai", "litert", "nxp", "edgetpu"}
         for m in model.modules():
             if limit and isinstance(m, torch.nn.SiLU):
@@ -1201,7 +1201,7 @@ class Exporter:
     def get_int8_calibration_dataloader(self, prefix=""):
         """Build and return a dataloader for calibration of INT8 models.
 
-        Images are emitted as uint8 [0, 255] at the export input shape. Classification images are resized and
+        Images are emitted as float32 RGB in 0-1 at the export input shape. Classification images are resized and
         center-cropped to the exact export (height, width) like classify inference, so rectangular `imgsz` exports
         calibrate on rectangular inputs; other tasks reuse their validation dataset transforms. Platform and NDJSON
         datasets are converted locally with the requested calibration fractions.
@@ -1225,7 +1225,7 @@ class Exporter:
 
             data = check_cls_dataset(cfg.data, split=cfg.split)
             dataset = ClassificationDataset(data[cfg.split], args=cfg, augment=False, prefix=cfg.split, data=data)
-            # INT8 backends divide images by 255, so keep the classify_transforms resize and center crop but emit uint8
+            # Keep the classify_transforms resize and center crop but emit uint8 like the other tasks
             dataset.torch_transforms = T.Compose([*dataset.torch_transforms.transforms[:2], T.PILToTensor()])
         else:
             data = check_det_dataset(cfg.data, split=cfg.split)
@@ -1245,17 +1245,18 @@ class Exporter:
         b, g = self.args.batch, torch.Generator().manual_seed(0)  # a private generator leaves the global RNG untouched
         order = torch.randperm(n, generator=g).tolist()
         sampler = [order[i % n] for i in range(max(n - n % b, b))]
+        collate = getattr(dataset, "collate_fn", torch.utils.data.dataloader.default_collate)
         return InfiniteDataLoader(
-            dataset, b, sampler=sampler, generator=g, collate_fn=getattr(dataset, "collate_fn", None)
+            dataset, b, sampler=sampler, generator=g, collate_fn=lambda x: {"img": collate(x)["img"].float() / 255}
         )
 
     def _int8_calibration_images(self, prefix=""):
-        """Collect calibration batches directly into one BHWC float32 array."""
+        """Collect calibration batches directly into one BHWC float32 array in 0-1."""
         loader = self.get_int8_calibration_dataloader(prefix)
         images = np.empty((len(loader) * loader.batch_size, *self.imgsz, self.im.shape[1]), dtype=np.float32)
         for i, batch in enumerate(loader):
             images[i * loader.batch_size : (i + 1) * loader.batch_size] = (
-                torch.nn.functional.interpolate(batch["img"].float(), size=self.imgsz).permute(0, 2, 3, 1).numpy()
+                torch.nn.functional.interpolate(batch["img"], size=self.imgsz).permute(0, 2, 3, 1).numpy()
             )
         return images
 
@@ -1394,7 +1395,6 @@ class Exporter:
                 source,
                 f_int8,
                 self.get_int8_calibration_dataloader(prefix),
-                self._transform_fn,
                 prefix=prefix,
             )
             source.unlink(missing_ok=True)
@@ -1413,7 +1413,7 @@ class Exporter:
 
         calibration_dataset = None
         if self.args.quantize == 8:
-            calibration_dataset = map(self._transform_fn, self.get_int8_calibration_dataloader(prefix))
+            calibration_dataset = (batch["img"].numpy() for batch in self.get_int8_calibration_dataloader(prefix))
 
         ov_model = torch2openvino(
             model=NMSModel(self.model, self.args) if self.args.nms else self.model,
@@ -1603,7 +1603,7 @@ class Exporter:
             prepare_qat(
                 self.model,
                 loader,
-                lambda batch: batch["img"].to(self.device).float() / 255,
+                lambda batch: batch["img"].to(self.device),
                 batches=max(512 // loader.batch_size, 1),  # NVIDIA recommends at least 500 images
                 # In INT8, `one2one_cv3` lets duplicate boxes through and SM 12.1 GPUs (GB10) break HGBlock's `sc`
                 exclude=(".one2one_cv3.", *[".sc."] * (torch.cuda.get_device_capability(self.device) == (12, 1))),
@@ -1683,7 +1683,6 @@ class Exporter:
             model=self.model,
             output_dir=output_dir,
             calibration_dataset=self.get_int8_calibration_dataloader(prefix),
-            transform_fn=self._transform_fn,
             model_name=self.file.stem,
             metadata=self.metadata,
             prefix=prefix,
@@ -1889,7 +1888,6 @@ class Exporter:
                 onnx_file=f_onnx,
                 output_file=str(self.file.with_name(f"{self.file.stem}_qnn.onnx")),
                 dataset=None if self.args.quantize == 16 else self.get_int8_calibration_dataloader(prefix),
-                transform_fn=self._transform_fn,
                 name=self.args.name,
                 metadata=self.metadata,
                 prefix=prefix,
@@ -1909,7 +1907,6 @@ class Exporter:
             dataset=self.get_int8_calibration_dataloader(prefix),  # validate data before writing ONNX
             onnx_file=self.export_onnx(),
             output_dir=self.file.parent / f"{self.file.stem}_xilinx_model",
-            transform_fn=self._transform_fn,
             name=self.args.name,
             prefix=prefix,
         )
@@ -1924,7 +1921,7 @@ class Exporter:
             from ultralytics.utils.export.onnx import onnx_int8_quantize
 
             calibration = self.get_int8_calibration_dataloader(prefix)
-            onnx_int8_quantize(f, f, calibration, self._transform_fn, prefix=prefix, whole_graph=True)
+            onnx_int8_quantize(f, f, calibration, prefix=prefix, whole_graph=True)
         return f
 
     @try_export
@@ -1936,6 +1933,7 @@ class Exporter:
             raise ImportError("Hailo export requires the Hailo Dataflow Compiler.") from e
 
         calibration_images = self._int8_calibration_images(prefix)  # fixed set, every DFC pass must see the same images
+        calibration_images *= 255  # the model script normalizes them on the chip
         calibration_size = len(calibration_images)
         if calibration_size < 1024:
             LOGGER.warning(
@@ -2082,13 +2080,6 @@ class Exporter:
 
         with zipfile.ZipFile(file, "a", zipfile.ZIP_DEFLATED) as zf:
             zf.writestr("metadata.json", json.dumps(self.metadata, indent=2))
-
-    def _transform_fn(self, data_item) -> np.ndarray:
-        """Quantization preprocessing transform for INT8 calibration (Axelera, OpenVINO, ONNX, QNN)."""
-        data_item: torch.Tensor = data_item["img"] if isinstance(data_item, dict) else data_item
-        assert data_item.dtype == torch.uint8, "Input image must be uint8 for the quantization preprocessing"
-        im = data_item.numpy().astype(np.float32) / 255.0  # uint8 to float32 and 0 - 255 to 0.0 - 1.0
-        return im[None] if im.ndim == 3 else im
 
     def add_callback(self, event: str, callback):
         """Append the given callback to the specified event."""

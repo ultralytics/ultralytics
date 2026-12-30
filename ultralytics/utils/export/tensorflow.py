@@ -19,7 +19,7 @@ from ultralytics.utils.checks import (
     parse_requirements,
 )
 from ultralytics.utils.downloads import safe_download
-from ultralytics.utils.export.litert import drop_int8_limits
+from ultralytics.utils.export.litert import _drop_int8_limits
 from ultralytics.utils.export.onnx import add_onnx_metadata
 from ultralytics.utils.tal import make_anchors
 
@@ -549,7 +549,7 @@ def onnx2saved_model(
         output_dir (Path | str): Output directory path for the SavedModel.
         quantize (int | str | None): Precision scheme, 8 to also write the full-integer INT8 TFLite model that the Edge
             TPU compiler reads.
-        images (np.ndarray | None, optional): Calibration images for INT8 quantization in BHWC format, 0-255.
+        images (np.ndarray | None, optional): Calibration images for INT8 quantization in BHWC format, 0-1.
         cuda (bool, optional): True if exporting on a CUDA device; keeps GPUs visible to TensorFlow, which are otherwise
             hidden so CPU exports never touch GPU memory. Defaults to False.
         prefix (str, optional): Logging prefix. Defaults to "".
@@ -583,11 +583,10 @@ def onnx2saved_model(
         converter = tf.lite.TFLiteConverter.from_concrete_functions([function], model)
         converter.optimizations = [tf.lite.Optimize.DEFAULT]
         converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
-        converter.representative_dataset = lambda: ([x[None].astype(np.float32, copy=False) / 255] for x in images)
+        converter.representative_dataset = lambda: ([x[None]] for x in images)
         converter.inference_input_type = converter.inference_output_type = tf.int8
-        (output_dir / f"{Path(onnx_file).stem}_full_integer_quant.tflite").write_bytes(
-            drop_int8_limits(converter.convert(), flatbuffer_utils)
-        )
+        tflite = _drop_int8_limits(converter.convert(), flatbuffer_utils)
+        (output_dir / f"{Path(onnx_file).stem}_full_integer_quant.tflite").write_bytes(tflite)
     return function
 
 

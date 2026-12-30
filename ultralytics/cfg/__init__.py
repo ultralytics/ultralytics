@@ -545,7 +545,7 @@ def check_cfg(cfg: dict, hard: bool = True) -> None:
                     cfg[k] = scheme
 
 
-def get_save_dir(args: SimpleNamespace, name: str | None = None) -> Path:
+def get_save_dir(args: SimpleNamespace, name: str | None = None, mkdir: bool = False) -> Path:
     """Return the directory path for saving outputs, derived from arguments or default settings.
 
     Args:
@@ -553,6 +553,7 @@ def get_save_dir(args: SimpleNamespace, name: str | None = None) -> Path:
             and 'save_dir'.
         name (str | None): Optional name for the output directory. If not provided, it defaults to 'args.name' or the
             'args.mode'.
+        mkdir (bool): Create the directory, reserving a unique name unless reuse is requested.
 
     Returns:
         (Path): Directory path where outputs should be saved.
@@ -563,11 +564,11 @@ def get_save_dir(args: SimpleNamespace, name: str | None = None) -> Path:
         >>> get_save_dir(args).parts[-3:]
         ('detect', 'my_project', 'exp')
     """
-    if getattr(args, "save_dir", None):
-        save_dir = args.save_dir
-    else:
-        from ultralytics.utils.files import increment_path
+    from ultralytics.utils.files import increment_path
 
+    if getattr(args, "save_dir", None):
+        path, exist_ok = Path(args.save_dir), True
+    else:
         project = args.project or ""
         if not Path(project).is_absolute():
             base = ROOT.parent / "tests/tmp/runs" if TESTS_RUNNING else Path(SETTINGS["runs_dir"])
@@ -575,10 +576,10 @@ def get_save_dir(args: SimpleNamespace, name: str | None = None) -> Path:
             if worker and TESTS_RUNNING:  # isolate parallel pytest-xdist workers
                 base = base / worker
             project = base / args.task / project
-        name = name or args.name or f"{args.mode}"
-        save_dir = increment_path(Path(project) / name, exist_ok=args.exist_ok if RANK in {-1, 0} else True)
-
-    return Path(save_dir).resolve()  # resolve to display full path in console
+        path = Path(project) / (name or args.name or f"{args.mode}")
+        exist_ok = args.exist_ok or RANK not in {-1, 0}
+    path = path.parent.resolve() / path.name  # '..' behind a missing folder can hide existing runs
+    return increment_path(path, exist_ok=exist_ok, mkdir=mkdir).resolve()
 
 
 def _handle_deprecation(custom: dict) -> dict:
@@ -922,8 +923,8 @@ def handle_yolo_solutions(args: list[str]) -> None:
                 solution.fps = fps
             if solution_name == "analytics":  # output frames are the chart canvas, not the source video
                 w, h = solution.size
-            save_dir = get_save_dir(SimpleNamespace(task="solutions", name="exp", exist_ok=False, project=None))
-            save_dir.mkdir(parents=True, exist_ok=True)  # create the output directory i.e. runs/solutions/exp
+            run = SimpleNamespace(task="solutions", name="exp", exist_ok=False, project=None)
+            save_dir = get_save_dir(run, mkdir=True)  # create the output directory i.e. runs/solutions/exp
             vw = cv2.VideoWriter(str(save_dir / f"{solution_name}.avi"), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
 
         try:  # Process video frames

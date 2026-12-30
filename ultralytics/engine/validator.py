@@ -150,7 +150,7 @@ class BaseValidator:
         self.metrics = self.metrics_cls() if self.metrics_cls else None
         self.speed = {"preprocess": 0.0, "inference": 0.0, "loss": 0.0, "postprocess": 0.0}
 
-        self.save_dir = save_dir or get_save_dir(self.args)
+        self.save_dir = save_dir or get_save_dir(self.args, mkdir=True)
         (self.save_dir / "labels" if self.args.save_txt else self.save_dir).mkdir(parents=True, exist_ok=True)
         if self.args.conf is None:
             self.args.conf = 0.01 if self.args.task == "obb" else 0.001  # reduce OBB val memory usage

@@ -284,7 +284,7 @@ def run_ray_tune(
     if "data" not in train_args:
         LOGGER.warning(f'Data not provided, using default "data={data}".')
     cfg = get_cfg(DEFAULT_CFG, {**train_args, "task": task, "exist_ok": train_args.pop("resume", False)})
-    tune_dir = get_save_dir(cfg, name=base_name)  # runs/{task}/{name}, resume w/ same dir
+    tune_dir = get_save_dir(cfg, name=base_name, mkdir=True)  # runs/{task}/{name}, resume w/ same dir
     restore = tune.Tuner.can_restore(tune_dir)
     metric = TASK2METRIC[task]
     if not restore:
@@ -310,7 +310,6 @@ def run_ray_tune(
         scheduler = ASHAScheduler(grace_period=min(grace_period, max_t), **kwargs)
 
     # Create the Ray Tune hyperparameter search tuner
-    tune_dir.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("RAY_CHDIR_TO_TRIAL_DIR", "0")  # trials resolve relative runs_dir and data as in the caller
     if restore:
         LOGGER.info(f"{colorstr('Tuner: ')} Resuming tuning run {tune_dir}...")

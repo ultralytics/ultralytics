@@ -164,7 +164,7 @@ class BaseTrainer:
         init_seeds(self.args.seed + 1 + RANK, deterministic=self.args.deterministic)
 
         # Dirs
-        self.save_dir = get_save_dir(self.args)
+        self.save_dir = get_save_dir(self.args, mkdir=RANK in {-1, 0})
         self.args.name = self.save_dir.name  # update name for loggers
         self.wdir = self.save_dir / "weights"  # weights dir
         if RANK in {-1, 0}:
@@ -1365,8 +1365,8 @@ class MultiTrainer:
             mode="train",
             exist_ok=self.args.get("exist_ok", False),
         )
-        self.save_dir = get_save_dir(sweep, name="multitrain")
-        self.save_dir.mkdir(parents=True, exist_ok=True)
+        self.save_dir = get_save_dir(sweep, name="multitrain", mkdir=True)
+        sweep.project = str(self.save_dir)  # nest per-dataset runs inside the sweep directory
         model_name = Path(str(self.args.get("model") or "multitrain_base")).stem
         base_model = self.save_dir / f"{model_name}.pt" if self.trainer is None else None
         if base_model:
@@ -1382,25 +1382,16 @@ class MultiTrainer:
                 name = Path(os.path.abspath(path.parent)).name if path.stem == "data" and parent else path.stem
                 run_name = name
                 try:
+                    save_dir = get_save_dir(sweep, name=name, mkdir=True)
+                    run_name = save_dir.name
                     overrides = {
                         **self.args,
                         "data": data,
-                        "project": str(self.save_dir),  # nest per-dataset runs inside the sweep directory
+                        "project": sweep.project,
                         "name": name,
                         "resume": False,
+                        "save_dir": str(save_dir),
                     }
-                    run = SimpleNamespace(
-                        project=overrides["project"],
-                        name=overrides["name"],
-                        task=overrides.get("task"),
-                        mode="train",
-                        exist_ok=overrides.get("exist_ok", False),
-                        save_dir=None,
-                    )
-                    save_dir = get_save_dir(run)
-                    save_dir.mkdir(parents=True, exist_ok=True)
-                    run_name = save_dir.name
-                    overrides["save_dir"] = str(save_dir)
                     if self.trainer is None:
                         overrides["model"] = str(base_model)
                         overrides.pop("cfg", None)  # already merged here; the CLI would re-apply the file

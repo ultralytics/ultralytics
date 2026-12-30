@@ -503,7 +503,7 @@ class BasePredictor:
             save = self.args.save or self.args.save_txt or self.args.save_frames or self.args.save_crop
             if (save or self.args.visualize) and self._output_dir is None:
                 self._output_dir = get_save_dir(self.args, mkdir=True)
-            elif self.args.save:
+            elif self.args.save or self.args.save_frames:
                 self._output_dir.mkdir(parents=True, exist_ok=True)  # a previous run's output may have been removed
             self.save_dir = self._output_dir or self.save_dir or get_save_dir(self.args)
             if self.args.save_txt:

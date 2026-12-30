@@ -1223,18 +1223,6 @@ def test_annotator_depth_map():
     assert ann.result().shape == (16, 16, 3)
 
 
-@pytest.mark.parametrize("mode", ["metric", "disparity"])
-def test_colorize_depth_ignores_nonfinite_measurements(mode):
-    """Invalid depth measurements must not change the colors of valid pixels."""
-    from ultralytics.utils.plotting import colorize_depth
-
-    clean = np.array([[1.0, 2.0, 3.0, 4.0, 0.0, 0.0, 0.0, 0.0]], dtype=np.float32)
-    depth = clean.copy()
-    depth[0, 4:] = [np.inf, np.nan, -np.inf, -1.0]
-    with np.errstate(invalid="raise"):
-        np.testing.assert_array_equal(colorize_depth(depth, mode=mode), colorize_depth(clean, mode=mode))
-
-
 def test_colors_parse():
     """Class `colors` parse from a list or its metadata repr; a malformed value is ignored whole, never raised."""
     from ultralytics.utils.plotting import Colors

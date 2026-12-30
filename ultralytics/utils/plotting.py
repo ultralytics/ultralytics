@@ -269,7 +269,7 @@ def colorize_depth(
     """
     d = np.asarray(depth, dtype=np.float32)
     valid = np.isfinite(d) & (d > 0)
-    v = np.where(valid, 1.0 / np.where(valid, d, 1.0), 0.0) if mode == "disparity" else d
+    v = np.divide(1.0, d, out=np.zeros_like(d), where=valid) if mode == "disparity" else d
     if vmin is None or vmax is None:
         pool = v[valid]
         if mode == "disparity":  # ~64k evenly spaced valid values estimate the percentiles, also for sparse maps
@@ -282,9 +282,8 @@ def colorize_depth(
         vmax = vmin + 1e-6
     dn = np.clip((v - vmin) / (vmax - vmin), 0.0, 1.0)
     dn[~valid] = 0
-    idx = (dn * 255).astype(np.uint8)
-    lut = _SPECTRAL_LUT if cmap == "spectral" else None
-    color = cv2.applyColorMap(idx, lut) if lut is not None else cv2.applyColorMap(idx, _DEPTH_CMAPS[cmap])  # BGR
+    lut = _SPECTRAL_LUT if cmap == "spectral" else _DEPTH_CMAPS[cmap]
+    color = cv2.applyColorMap((dn * 255).astype(np.uint8), lut)  # BGR
     color[~valid] = 0
     return color
 

@@ -1023,15 +1023,15 @@ class BaseTrainer:
         values = (self.epoch + 1, time.time() - self.train_time_start, *metrics.values())
         self.csv.parent.mkdir(parents=True, exist_ok=True)  # ensure parent directory exists
         header = "" if self.csv.exists() else ",".join(("epoch", "time", *map(str, metrics))) + os.linesep
+        line = (header + ("%.6g," * len(values) % values).rstrip(",") + os.linesep).encode()
         resume = self.epoch == self.start_epoch > 0 and not header
         with self.csv.open("r+b" if resume else "ab") as f:
-            if resume:  # Overwrite rerun epochs only when the first replacement row is ready.
-                f.readline()  # header
-                for row in f:
-                    if not row.isspace() and float(row.partition(b",")[0]) > self.epoch:
-                        f.seek(-len(row), os.SEEK_CUR)
-                        break
-            f.write((header + ("%.6g," * len(values) % values).rstrip(",") + os.linesep).encode())
+            if resume:  # Older resumes appended duplicate epochs. Keep the last row for each completed epoch.
+                start = len(f.readline())  # preserve the header
+                history = {float(row.partition(b",")[0]): row for row in f if not row.isspace()}
+                f.seek(start)
+                f.writelines(history[i] for i in sorted(history) if i <= self.epoch)
+            f.write(line)
             if resume:
                 f.truncate()
 

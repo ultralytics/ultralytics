@@ -1,5 +1,6 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
+import cv2
 import numpy as np
 import torch
 
@@ -111,9 +112,16 @@ class YOLOEVPDetectPredictor(DetectionPredictor):
             bboxes[..., 1::2] += top
         elif masks is not None:
             # Resize and process masks
-            resized_masks = super().pre_transform(masks)
-            masks = np.stack(resized_masks)  # (N, H, W)
-            masks[masks == 114] = 0  # Reset padding values to 0
+            letterbox = self._letterbox(same_shapes=dst_shape != tuple(self.imgsz))
+            if src_shape == dst_shape:
+                letterbox.new_shape, letterbox.auto = dst_shape, False
+            letterbox.padding_value, letterbox.interpolation = 0, cv2.INTER_NEAREST
+            masks = np.stack(
+                [
+                    m if m.shape == dst_shape else letterbox(image=np.asarray(m, dtype=np.float32)).squeeze(-1)
+                    for m in masks
+                ]
+            )  # (N, H, W)
         else:
             raise ValueError("Please provide valid bboxes or masks")
 

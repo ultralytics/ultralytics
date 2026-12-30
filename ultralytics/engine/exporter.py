@@ -1085,13 +1085,14 @@ class Exporter:
                 m.dynamic = self.args.dynamic
                 m.export = True
                 m.format = self.args.format
-                # Clamp max_det to available queries/anchors (required for TensorRT compatibility)
-                available = (
-                    m.num_queries
-                    if isinstance(m, RTDETRDecoder)
-                    else sum(int(self.imgsz[0] / s) * int(self.imgsz[1] / s) for s in model.stride.tolist())
-                )
-                m.max_det = min(self.args.max_det, available)
+                m.max_det = self.args.max_det
+                if isinstance(m, RTDETRDecoder):
+                    m.max_det = min(m.max_det, m.num_queries)
+                elif m.dynamic and fmt == "onnx" and m.end2end:
+                    m.max_det = torch.tensor(m.max_det)  # keep the runtime anchor count in the traced TopK limit
+                else:
+                    anchors = sum(int(self.imgsz[0] / s) * int(self.imgsz[1] / s) for s in model.stride.tolist())
+                    m.max_det = min(m.max_det, anchors)
                 m.agnostic_nms = self.args.agnostic_nms
                 # CoreML detect keeps IOSDetectModel's own xywh handling; segment/pose route through
                 # NMSModel like every other format, which expects xyxy boxes.

@@ -287,7 +287,7 @@ class Detect(nn.Module):
             index (torch.Tensor): Anchor indices of the top-k detections with shape (batch_size, k).
         """
         anchors, nc = scores.shape[1:]  # i.e. shape(16,8400,80)
-        k = min(max_det, anchors)
+        k = max_det.clamp(max=anchors) if isinstance(max_det, torch.Tensor) else min(max_det, anchors)
         if self.agnostic_nms:
             scores, labels = scores.max(dim=-1)
             scores, index = self._grouped_topk(scores, k, 1)

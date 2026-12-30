@@ -67,7 +67,7 @@ def test_export_torchscript_missing_names(model_name, nc, tmp_path):
 @pytest.mark.parametrize("nms", [None, False])
 def test_export_onnx(nms, isolated_model):
     """Test YOLO model export to ONNX format with dynamic axes."""
-    file = YOLO(isolated_model).export(format="onnx", dynamic=True, imgsz=32, nms=nms)
+    file = YOLO(isolated_model).export(format="onnx", dynamic=True, imgsz=64, nms=nms)
     YOLO(file)(SOURCE, imgsz=32)  # exported model inference
 
 

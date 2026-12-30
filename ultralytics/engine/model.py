@@ -537,8 +537,8 @@ class Model(torch.nn.Module):
         Notes:
             - If 'source' is not provided, it defaults to the ASSETS directory (or a sample image for OBB) with a
               warning.
-            - The method reuses the predictor unless a setup argument or the predictor class changes, or another
-              stream is still using it. Each open stream needs its own predictor and model memory.
+            - With `stream=True`, predictor setup runs on the first iteration. The predictor is reused unless its
+              setup arguments or class change, or another stream is still using it.
             - For SAM-type models and YOLOE visual prompts, 'prompts' can be passed as a keyword argument.
         """
         if source is None:
@@ -556,33 +556,30 @@ class Model(torch.nn.Module):
         args["quantize"] = QUANTIZE_ALIASES.get(str(q := args.get("quantize")).lower(), q)  # unset quantize is FP32
 
         current, callbacks = self.predictor, self.callbacks
-
-        def setup(cls):
-            p = cls(overrides=args, _callbacks=callbacks)
-            if self.predictor and self.predictor.model is self.model:  # SAM changes device and input size in place
-                self.model = deepcopy(self.model)
-            p.setup_model(model=self.model, verbose=is_cli and p.args.verbose)
-            self.predictor = p
-            return p, p.args
-
-        if (
-            not current
-            or (predictor and type(current) is not predictor)
-            or any(getattr(current.args, k) != args[k] for k in PREDICTOR_SETUP_KEYS if k in args)
-        ):
-            current, cfg = setup(predictor or self._smart_load("predictor"))
-            callbacks = current.callbacks
-        else:
-            setup_args = {k: getattr(current.args, k) for k in PREDICTOR_SETUP_KEYS}
-            args = {**setup_args, **args}
-            cfg = get_cfg({**DEFAULT_CFG_DICT, **self.overrides, **setup_args}, {**custom, **kwargs})
-            cfg.show = cfg.show and checks.check_imshow(warn=True)
+        cls = predictor or (type(current) if current else self._smart_load("predictor"))
+        setup_args = {k: getattr(current.args, k) for k in PREDICTOR_SETUP_KEYS} if current else {}
+        cfg = get_cfg({**DEFAULT_CFG_DICT, **self.overrides, **setup_args}, {**custom, **kwargs})
 
         def run():
             nonlocal current, cfg
-            if current._lock.locked() and current.stream:
-                current, cfg = setup(type(current))
+            cached = self.predictor
+            shared = cached and cached.model is self.model  # SAM changes device and input size in place
+            if not current or shared:  # keep a predictor with its own model, e.g. a YOLOE reference image
+                current = cached
+            busy = current and current._lock.locked() and current.stream
+            if (
+                not current
+                or busy
+                or type(current) is not cls
+                or any(getattr(current.args, k) != args[k] for k in PREDICTOR_SETUP_KEYS if k in args)
+            ):
+                if busy and shared:
+                    self.model = deepcopy(self.model)
+                current = cls(overrides={**setup_args, **args} if busy else args, _callbacks=callbacks)
+                current.setup_model(model=self.model, verbose=is_cli and current.args.verbose)
+                self.predictor, cfg = current, current.args
             else:
+                cfg.show = cfg.show and checks.check_imshow(warn=True)
                 current.callbacks = callbacks  # each tracking call keeps its own persist
             cfg.prompts = prompts or {}  # FastSAM reads these under the predictor lock
             if prompts and hasattr(current, "set_prompts"):

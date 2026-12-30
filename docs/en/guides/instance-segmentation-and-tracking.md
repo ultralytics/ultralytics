@@ -11,7 +11,7 @@ keywords: instance segmentation, tracking, YOLO26, Ultralytics, object detection
 
 [Instance segmentation](https://www.ultralytics.com/glossary/instance-segmentation) is a computer vision task that involves identifying and outlining individual objects in an image at the pixel level. Unlike [semantic segmentation](https://www.ultralytics.com/glossary/semantic-segmentation) which only classifies pixels by category, instance segmentation uniquely labels and precisely delineates each object instance, making it crucial for applications requiring detailed spatial understanding like medical imaging, autonomous driving, and industrial automation.
 
-[Ultralytics YOLO26](https://github.com/ultralytics/ultralytics/) delineates object boundaries precisely while keeping the speed and efficiency YOLO models are known for.
+[Ultralytics YOLO26](https://github.com/ultralytics/ultralytics) delineates object boundaries precisely while keeping the speed and efficiency YOLO models are known for.
 
 There are two types of instance segmentation tracking available in the Ultralytics package:
 

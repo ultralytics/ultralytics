@@ -9,7 +9,7 @@ keywords: workouts monitoring, Ultralytics YOLO26, pose estimation, fitness trac
 
 [![Count exercise repetitions in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-monitor-workouts-using-ultralytics-yolo.ipynb)
 
-Monitoring workouts through [pose estimation](https://www.ultralytics.com/glossary/pose-estimation) with [Ultralytics YOLO26](https://github.com/ultralytics/ultralytics/) improves exercise assessment by accurately tracking key body landmarks and joints in real time. This technology provides instant feedback on exercise form, tracks workout routines, and measures performance metrics, optimizing training sessions for users and trainers alike.
+Monitoring workouts through [pose estimation](https://www.ultralytics.com/glossary/pose-estimation) with [Ultralytics YOLO26](https://github.com/ultralytics/ultralytics) improves exercise assessment by accurately tracking key body landmarks and joints in real time. This technology provides instant feedback on exercise form, tracks workout routines, and measures performance metrics, optimizing training sessions for users and trainers alike.
 
 <p align="center">
   <br>

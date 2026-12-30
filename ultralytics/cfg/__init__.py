@@ -827,7 +827,6 @@ def handle_yolo_settings(args: list[str]) -> None:
         if any(args):
             if args[0] == "reset":
                 SETTINGS.reset()
-                LOGGER.info("Settings reset successfully")
             else:  # save a new setting
                 new = dict(parse_key_value_pair(a) for a in args)
                 check_dict_alignment(SETTINGS, new)

@@ -19,6 +19,7 @@ from ultralytics.utils.checks import (
     parse_requirements,
 )
 from ultralytics.utils.downloads import safe_download
+from ultralytics.utils.export.litert import drop_int8_limits
 from ultralytics.utils.export.onnx import add_onnx_metadata
 from ultralytics.utils.tal import make_anchors
 
@@ -559,6 +560,7 @@ def onnx2saved_model(
     check_tf_requirements()
     import torchvision  # noqa (import before TensorFlow, whose LLVM options clash with triton's)
     import tensorflow as tf
+    from tensorflow.lite.tools import flatbuffer_utils
 
     if not cuda:
         with contextlib.suppress(Exception):  # fails only if TF GPUs are already initialized by earlier user code
@@ -583,7 +585,9 @@ def onnx2saved_model(
         converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
         converter.representative_dataset = lambda: ([x[None].astype(np.float32, copy=False) / 255] for x in images)
         converter.inference_input_type = converter.inference_output_type = tf.int8
-        (output_dir / f"{Path(onnx_file).stem}_full_integer_quant.tflite").write_bytes(converter.convert())
+        (output_dir / f"{Path(onnx_file).stem}_full_integer_quant.tflite").write_bytes(
+            drop_int8_limits(converter.convert(), flatbuffer_utils)
+        )
     return function
 
 

@@ -1066,7 +1066,12 @@ class Exporter:
             from ultralytics.utils.export.executorch import executorch_wrapper
 
             model = executorch_wrapper(model)
+        # SiLU maps inputs below -6 to about 0, so limit them there to keep the INT8 levels for the other values. Only
+        # for quantizers that round before SiLU and whose exports then drop this limit, so no op is added at inference
+        limit = self.args.quantize == 8 and not self.qat and fmt in {"onnx", "stedgeai", "litert", "nxp", "edgetpu"}
         for m in model.modules():
+            if limit and isinstance(m, torch.nn.SiLU):
+                m.register_forward_pre_hook(lambda _, x: x[0].clamp(min=-6))
             if isinstance(m, SPPF):
                 m.export = True
             if isinstance(m, Attention) and fmt == "coreml" and self.args.format != "mlmodel":

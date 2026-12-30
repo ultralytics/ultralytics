@@ -59,6 +59,30 @@ def _litert_obb_decode_bboxes(bboxes: torch.Tensor, anchors: torch.Tensor, angle
     return torch.cat([torch.cat([xf * cos - yf * sin, xf * sin + yf * cos], dim=1) + anchors, lt + rb], dim=1)
 
 
+def drop_int8_limits(model: bytes, utils) -> bytes:
+    """Remove every MAXIMUM with the lowest INT8 value from a quantized TFLite model, since it changes nothing.
+
+    Args:
+        model (bytes): TFLite model.
+        utils (ModuleType): TFLite flatbuffer_utils module, from either ai_edge_litert or tensorflow.
+
+    Returns:
+        (bytes): TFLite model without these ops.
+    """
+    m, schema = utils.read_model_from_bytearray(model), utils.schema_fb
+    maximum = {i for i, c in enumerate(m.operatorCodes) if c.builtinCode == schema.BuiltinOperator.MAXIMUM}
+    for g in m.subgraphs:
+        source = {}  # output of each removed op to its input
+        for op in g.operators:
+            op.inputs = [source.get(i, i) for i in op.inputs]
+            if op.opcodeIndex in maximum:
+                x = g.tensors[op.inputs[1]]
+                if x.type == schema.TensorType.INT8 and bytes(m.buffers[x.buffer].data or b"") == b"\x80":  # -128
+                    source[op.outputs[0]] = op.inputs[0]
+        g.operators = [op for op in g.operators if op.outputs[0] not in source]
+    return bytes(utils.convert_object_to_bytearray(m))
+
+
 def torch2litert(
     model: torch.nn.Module,
     im: torch.Tensor,
@@ -136,6 +160,7 @@ def torch2litert(
     edge_model = litert_torch.convert(model.eval(), (im,))  # export wrappers default to training mode
     tflite_file = file.with_name(f"{file.stem}{quant_tag}.tflite")
     if static_int8 or static_int16 or dynamic_int8:
+        from ai_edge_litert.tools import flatbuffer_utils
         from litert_quantizer import calibrator, qtyping, quantizer, recipe
         from litert_quantizer.algorithms.uniform_quantize import uniform_quantize_tensor as uqt
 
@@ -186,7 +211,9 @@ def torch2litert(
 
                 uqt.tensor_zp_scale_from_min_max = _safe_zp_scale
                 try:
-                    qt.quantize(calibration_result=result).export_model(str(tflite_file), overwrite=True)
+                    tflite_file.write_bytes(
+                        drop_int8_limits(qt.quantize(calibration_result=result).quantized_model, flatbuffer_utils)
+                    )
                 finally:
                     uqt.tensor_zp_scale_from_min_max = orig_scale
         else:  # dynamic / weight-only INT8: int8 weights, FP32 activations, no calibration needed

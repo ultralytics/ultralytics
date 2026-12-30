@@ -119,55 +119,94 @@ Additionally, the following visualization settings can be applied:
 
 ## Measure Multiple Joint Angles
 
-`AIGym` counts repetitions using one set of three keypoints per person. To display elbow, hip, and knee angles together, reuse the [pose keypoints](../tasks/pose.md#predict) from a single prediction per frame. Each pair below lists the person's left side first, then the right. The middle [keypoint index](#keypoints-map) in each triplet identifies the joint to measure.
+`AIGym` counts repetitions using three keypoints per person. To see both elbows, hips and knees at once, reuse the [pose keypoints](../tasks/pose.md#predict) from a single prediction per frame. In each [COCO triplet](#keypoints-map), the middle point is the joint. For example, `[5, 7, 9]` measures the left elbow and adding one to each index gives the right elbow.
+
+This example uses Pillow 10.1 or later for the labels. The arcs show the angles in the 2D image, so changing the camera viewpoint can change the measurements.
 
 ```python
 from contextlib import closing
+from itertools import product
+from math import atan2, degrees
 
 import cv2
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
 
 from ultralytics import YOLO
 from ultralytics.solutions.solutions import SolutionAnnotator
 
-model = YOLO("yolo26n-pose.pt")
-joints = [
-    [[5, 7, 9], [6, 8, 10]],  # Elbows
-    [[5, 11, 13], [6, 12, 14]],  # Hips
-    [[11, 13, 15], [12, 14, 16]],  # Knees
-]
+joints = {"Elbow": [5, 7, 9], "Hip": [5, 11, 13], "Knee": [11, 13, 15]}
+sides = {"L": (91, 232, 255), "R": (255, 189, 79)}
+caption, number = ImageFont.load_default(12), ImageFont.load_default(26)
 
+
+def draw_angles(result):
+    """Draw each person's joint angles on a video frame."""
+    frame = result.orig_img.copy()
+    height, width = frame.shape[:2]
+    labels = []
+    poses = result.keypoints.data
+    anchors = poses[poses[:, :, 2] >= 0.5, :2]
+    for box, person in zip(result.boxes.xywh, poses):
+        cx, cy, w, h = map(int, box)
+        shoulders = 1 if person[5, 0] >= person[6, 0] else -1
+        for i, (side, color) in enumerate(sides.items()):
+            direction, ink = 1 - 2 * i, color[::-1]  # OpenCV uses BGR
+            for row, (name, indices) in enumerate(joints.items()):
+                points = person[[j + i for j in indices]]  # Right-side COCO indices follow left-side indices
+                if points[:, 2].min() < 0.5:
+                    continue
+                a, b, c = points[:, :2]
+                if (a == b).all() or (b == c).all():
+                    continue
+                angle = SolutionAnnotator.estimate_pose_angle(a, b, c)
+                center = tuple(b.astype(int))
+                start, end = (degrees(atan2(dy, dx)) for dx, dy in (a - b, c - b))
+                sweep = (end - start + 180) % 360 - 180  # Draw the smaller arc
+                cv2.polylines(frame, [points[:, :2].astype(np.int32)], False, ink, 1, cv2.LINE_AA)
+                cv2.ellipse(frame, center, (16, 16), 0, start, start + sweep, ink, 2, cv2.LINE_AA)
+
+                if w > h:  # Place labels above and below horizontal poses
+                    facing = 1 if person[5, 0] > person[15, 0] else -1
+                    x = cx + (1 - row) * max(100, w * 2 // 5) * facing
+                    y = cy - direction * (h // 2 + 58)
+                else:
+                    x = cx + direction * (w // 2 + 70) * shoulders
+                    y = cy + (row - 1) * max(68, h // 5)
+                x, y = max(50, min(x, width - 50)), max(38, min(y, height - 38))
+                for dx, dy in product((0, -48, 48, -96, 96), (0, -32, 32, -64, 64, -96, 96)):
+                    u, v = x + dx, y + dy
+                    if not (46 <= u < width - 46 and 28 <= v < height - 28):
+                        continue
+                    if np.any(np.all(np.abs(anchors - (u, v)) < (48, 30), axis=1)):
+                        continue
+                    if all(abs(u - px) >= 94 or abs(v - py) >= 60 for px, py, *_ in labels):
+                        cv2.line(frame, center, (u, v), ink, 1, cv2.LINE_AA)
+                        labels.append((u, v, side, name, angle, color))
+                        break
+                cv2.circle(frame, center, 6, (24, 19, 14), -1, cv2.LINE_AA)
+                cv2.circle(frame, center, 4, ink, -1, cv2.LINE_AA)
+                cv2.circle(frame, center, 2, (255, 255, 255), -1, cv2.LINE_AA)
+
+    image = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+    draw = ImageDraw.Draw(image, "RGBA")
+    for x, y, side, name, angle, color in labels:
+        draw.rounded_rectangle((x - 45, y - 27, x + 45, y + 27), 10, (8, 16, 27, 235), color)
+        draw.text((x, y - 13), f"{side}  {name.upper()}", color, caption, anchor="mm")
+        draw.text((x, y + 7), f"{angle:.0f}°", "white", number, anchor="mm")
+    return cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2BGR)
+
+
+model = YOLO("yolo26n-pose.pt")
 with closing(model("path/to/video.mp4", stream=True, verbose=False)) as results:
     for result in results:
-        annotator = SolutionAnnotator(result.orig_img, line_width=2)
-        height, width = result.orig_shape
-        centers = []
-        for person in result.keypoints.data.cpu().numpy():
-            annotator.kpts(person, conf_thres=0.5)
-            for pair in joints:
-                for side, points in zip("LR", person[pair]):
-                    if points[:, 2].min() < 0.5:
-                        continue
-                    a, b, c = points[:, :2]
-                    if (a == b).all() or (b == c).all():
-                        continue  # A zero-length limb has no defined angle
-                    angle = annotator.estimate_pose_angle(a, b, c)
-                    x, y = min(max(int(b[0]), 28), width - 28), int(b[1])
-                    # Allow 56 x 28 pixels per label and stack nearby labels in side views
-                    for cy in (y, y - 28, y + 28, y - 56, y + 56):
-                        fits = 14 <= cy <= height - 14
-                        if fits and all(abs(x - u) >= 56 or abs(cy - v) >= 28 for u, v in centers):
-                            centers.append((x, cy))
-                            color = (104, 31, 17) if side == "L" else (82, 88, 0)
-                            annotator.adaptive_label((x, cy, x, cy), f"{side} {angle:.0f}", color=color)
-                            break
-
-        cv2.imshow("Joint Angles (Degrees)", annotator.result())
+        cv2.imshow("Joint Angles", draw_angles(result.cpu().numpy()))
         if cv2.waitKey(1) & 0xFF == ord("q"):
             break
 cv2.destroyAllWindows()
 ```
 
-For a webcam, replace `"path/to/video.mp4"` with `0`. Press **q** to quit. Each label shows an angle in degrees in the 2D image, so the camera viewpoint affects the measurement. The example omits a label if any keypoint in the triplet has a confidence below 0.5, a limb has zero length, or there is no room near the joint.
+For a webcam, replace `"path/to/video.mp4"` with `0`. Press **q** to quit. Cyan marks the person's left side and amber marks the right. The example skips a measurement if a limb has zero length or any of its three keypoints has a confidence below 0.5. It omits a label if it cannot fit near the person without covering another label or a visible keypoint.
 
 ## FAQ
 

@@ -596,10 +596,11 @@ def on_train_end(trainer):
 
 
 def teardown(trainer):
-    """Stop console capture and report an error that left no checkpoint to resume from."""
+    """Stop console capture and report an error that left nothing to resume, before the first epoch of a new run ends."""
     if ctx := getattr(trainer, "platform", None):
         ctx["console_logger"].stop_capture()
-        if sys.exc_info()[0] and not trainer.last.exists():
+        resumable = trainer.args.resume or (hasattr(trainer, "csv") and trainer.csv.exists())  # one row per epoch
+        if sys.exc_info()[0] and not resumable:
             data = {"error": traceback.format_exc()}
             _executor.submit(_send, "training_failed", data, *_get_project_name(trainer), ctx["model_id"])
 

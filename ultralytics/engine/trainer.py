@@ -208,7 +208,8 @@ class BaseTrainer:
             with torch_distributed_zero_first(LOCAL_RANK):  # avoid auto-downloading dataset multiple times
                 self.data = self.get_dataset()
         except BaseException:
-            self.run_callbacks("teardown")  # close what on_pretrain_routine_start opened, as train() never runs
+            if not self.ddp:
+                self.run_callbacks("teardown")  # train() never runs to do it
             raise
 
         self.ema = None

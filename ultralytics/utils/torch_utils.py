@@ -768,7 +768,8 @@ def interpolate_bilinear(x, size=None, scale_factor=None, align_corners=False):
             F.interpolate(torch.eye(n, device=x.device, dtype=x.dtype)[None], s, scale_factor, "linear", align_corners)
             for n, s in zip(x.shape[-2:], size or (None, None))
         )
-        return h[0].T @ x @ w[0]
+        # einsum, as h[0].T @ x repeats h over the batch and CUDA 13.2 reads past the end of such a repeated FP16 matrix
+        return torch.einsum("bchw,hi,wj->bcij", x, h[0], w[0])
 
 
 class ModelEMA:

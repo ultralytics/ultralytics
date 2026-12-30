@@ -264,7 +264,7 @@ inline std::vector<Result> PostprocessObb(const float* data, const std::vector<i
             const float s = data[(4 + c) * a + i];
             if (s > best_score) { best_score = s; best = c; }
         }
-        if (best_score <= conf_thr) continue;
+        if (!(best_score > conf_thr)) continue;
         const float w = data[2 * a + i], h = data[3 * a + i], angle = data[(4 + nc) * a + i];
         const float u = w * w / 12, v = h * h / 12, c = std::cos(angle), s = std::sin(angle);
         candidates.push_back({i, best, best_score, {u * c * c + v * s * s, u * s * s + v * c * c, (u - v) * c * s}});

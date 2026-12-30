@@ -127,24 +127,15 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 
 ### INT8 Quantization
 
-For checkpoints not trained with [quantization-aware training](../guides/quantization-aware-training.md), `quantize=8` applies ONNX Runtime static [quantization](https://www.ultralytics.com/glossary/model-quantization) to `Conv`, `Gemm`, and `MatMul` nodes only. All other nodes stay in float, including the ops that assemble `output0`: box coordinates (pixels) and class scores (0 to 1) share that tensor, so a single INT8 scale for it would round every class score to zero. The head's output layers, the bare `Conv` nodes outside its `Conv` blocks such as `/model.23/cv3.0/cv3.0.2/Conv` and DFL, also stay in float, as in TensorRT and QAT exports. Weights are quantized per channel at opset 13 and above. Exclude the same nodes and set `per_channel=True` if you run `quantize_static` on an exported FP32 model yourself:
+For checkpoints not trained with [quantization-aware training](../guides/quantization-aware-training.md), `quantize=8` applies ONNX Runtime static [quantization](https://www.ultralytics.com/glossary/model-quantization) to `Conv`, `Gemm`, and `MatMul` nodes only. All other nodes stay in float, including the ops that assemble `output0`: box coordinates (pixels) and class scores (0 to 1) share that tensor, so a single INT8 scale for it would round every class score to zero. The head's output layers, the bare `Conv` nodes outside its `Conv` blocks such as `/model.23/cv3.0/cv3.0.2/Conv` and DFL, also stay in float, as in TensorRT and QAT exports. Weights are quantized per channel at opset 13 and above. The export also limits the input of each SiLU to -6 and above before calibration, because SiLU maps everything below that to about 0. To quantize an already exported FP32 model, which has no such limit, call the same function:
 
 ```python
-import onnx
-from onnxruntime.quantization import quantize_static
+from ultralytics.utils.export.onnx import onnx_int8_quantize
 
-from ultralytics.utils.export.engine import head_output_pattern
-
-model = "yolo26n.onnx"
-graph = onnx.load(model).graph
-head = head_output_pattern(graph)
-exclude = [n.name for n in graph.node if n.op_type not in {"Conv", "Gemm", "MatMul"} or head.match(n.name)]
-quantize_static(model, "yolo26n_int8.onnx", calibration_reader, nodes_to_exclude=exclude, per_channel=True)
+onnx_int8_quantize("yolo26n.onnx", "yolo26n_int8.onnx", dataset=[{"img": x} for x in images])
 ```
 
-For RT-DETR, also pass `extra_options={"OpTypesToExcludeOutputQuantization": ["MatMul"]}`. Its linear layers export as `MatMul` and `Add`, and an INT8 range between the two would ignore the bias.
-
-Here `calibration_reader` is an `onnxruntime.quantization.CalibrationDataReader` that yields `{"images": array}` with the batch size of the model, preprocessed as for inference: letterboxed to the export size (resized and center-cropped for classification), RGB, NCHW, `float32` in 0-1.
+Here `images` is a list of PyTorch tensors with the batch size of the model, preprocessed as for inference: letterboxed to the export size (resized and center-cropped for classification), RGB, NCHW, `float32` in 0-1.
 
 An INT8 model keeps the input and output types of the FP32 model, so inference code written for the FP32 model runs it unchanged. INT8 makes the file three to four times smaller than FP32, but it ran slower than FP32 with ONNX Runtime on the GPU and the CPU in the [benchmarks](#fp32-fp16-and-int8-with-onnx-runtime). Measure latency on your target hardware before you choose a precision. If INT8 loses too much accuracy, [fine-tune the checkpoint with `quantize=8`](../guides/quantization-aware-training.md) and export it again.
 
@@ -286,11 +277,11 @@ The tables below compare PyTorch with FP32, FP16, and INT8 ONNX models of every 
 
     | Model   | PyTorch | ONNX FP32 | ONNX FP16 | ONNX INT8 |
     | ------- | ------- | --------- | --------- | --------- |
-    | YOLO26n | 40.8    | 40.9      | 40.9      | 39.1      |
-    | YOLO26s | 48.6    | 48.5      | 48.5      | 46.0      |
-    | YOLO26m | 53.1    | 53.2      | 53.2      | 51.4      |
-    | YOLO26l | 55.0    | 54.9      | 54.8      | 53.0      |
-    | YOLO26x | 57.5    | 57.5      | 57.4      | 56.0      |
+    | YOLO26n | 40.8    | 40.9      | 40.9      | 39.6      |
+    | YOLO26s | 48.6    | 48.5      | 48.5      | 47.3      |
+    | YOLO26m | 53.1    | 53.2      | 53.2      | 52.1      |
+    | YOLO26l | 55.0    | 54.9      | 54.8      | 53.7      |
+    | YOLO26x | 57.5    | 57.5      | 57.4      | 56.8      |
 
 === "Size"
 
@@ -309,12 +300,12 @@ The tables below compare PyTorch with FP32, FP16, and INT8 ONNX models of every 
 | Metric                  | PyTorch | ONNX FP32 | ONNX FP16 | ONNX INT8 |
 | ----------------------- | ------- | --------- | --------- | --------- |
 | Latency (ms/image)      | 8.7     | 15.6      | 16.4      | 27.5      |
-| mAP<sup>val</sup> 50-95 | 40.8    | 40.9      | 40.9      | 39.1      |
+| mAP<sup>val</sup> 50-95 | 40.8    | 40.9      | 40.9      | 39.6      |
 
 - **FP16** halved the file size within 0.1 mAP of FP32 and ran up to 1.5 times faster than FP32 on the GPU (slightly slower for YOLO26n), with no speedup on the CPU.
-- **INT8** gave the smallest file but lost 1.5 to 2.5 mAP and ran slower than FP32 on both the GPU and the CPU.
+- **INT8** gave the smallest file but lost 0.7 to 1.3 mAP and ran slower than FP32 on both the GPU and the CPU.
 
-Measured with `ultralytics` 8.4.224, ONNX Runtime 1.32.0, PyTorch 2.15.0, and CUDA 13.2 at `batch=1`. Latency is the inference stage that `val` reports and does not include preprocessing or postprocessing. INT8 models were calibrated on the first 512 COCO train2017 images (`data=coco.yaml split=train fraction=512`).
+Measured with `ultralytics` 8.4.224, ONNX Runtime 1.32.0, PyTorch 2.15.0, and CUDA 13.2 at `batch=1`, except the INT8 accuracy, measured with 8.4.268 on the CPU. Latency is the inference stage that `val` reports and does not include preprocessing or postprocessing. INT8 models were calibrated on the first 512 COCO train2017 images (`data=coco.yaml split=train fraction=512`).
 
 ## About ONNX
 

@@ -100,7 +100,7 @@ def _quantize(model: torch.nn.Module, im: torch.Tensor, dataset=None) -> torch.f
         # Past 64 batches a larger dataset only adds export time. A smaller dataset is read again from the start
         with torch.no_grad():
             for batch in islice((b for _ in range(64) for b in dataset), 64):
-                Calibrator(model).run(batch["img"].to(im.dtype) / 255)
+                Calibrator(model).run(batch["img"].to(im.dtype))
 
     for node in [*graph.nodes]:
         if node.target in {aten.conv2d.default, aten.linear.default} and node.args[1].op == "get_attr":
@@ -154,7 +154,7 @@ def torch2coreai(
             with FP16 activations, None or 32 for FP32.
         metadata (dict | None): Ultralytics metadata, written into the asset's own metadata.json.
         prefix (str): Log message prefix.
-        calibration_dataset (DataLoader | None): Required for `quantize=8`. Each batch supplies uint8 images under the
+        calibration_dataset (DataLoader | None): Required for `quantize=8`. Each batch supplies 0-1 images under the
             `img` key to calibrate the activation ranges.
 
     Returns:

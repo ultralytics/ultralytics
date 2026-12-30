@@ -151,13 +151,12 @@ def simplify_onnx(model):
     return onnx.shape_inference.infer_shapes(model)
 
 
-def onnx_calibration_reader(dataset, transform_fn, input_name: str = "images"):
+def onnx_calibration_reader(dataset, nhwc: bool = False):
     """Create an ONNX Runtime calibration data reader from an Ultralytics calibration dataloader.
 
     Args:
-        dataset (Iterable): Calibration dataloader yielding batch dicts.
-        transform_fn (Callable): Function converting a batch dict to a float32 NCHW numpy array.
-        input_name (str): Name of the ONNX graph input to feed.
+        dataset (Iterable): Batches with float32 RGB NCHW images in 0-1 under the "img" key.
+        nhwc (bool): Whether the ONNX model takes channel-last images.
 
     Returns:
         (onnxruntime.quantization.CalibrationDataReader): Calibration data reader over `dataset`.
@@ -172,7 +171,7 @@ def onnx_calibration_reader(dataset, transform_fn, input_name: str = "images"):
         def get_next(self):
             """Return the next calibration sample, or None when exhausted."""
             b = next(self.iterator, None)
-            return None if b is None else {input_name: transform_fn(b)}
+            return None if b is None else {"images": (b["img"].permute(0, 2, 3, 1) if nhwc else b["img"]).numpy()}
 
         def rewind(self):
             """Reset the iterator for an additional calibration pass."""
@@ -185,8 +184,6 @@ def onnx_int8_quantize(
     onnx_file,
     output_file,
     dataset,
-    transform_fn,
-    input_name: str = "images",
     prefix: str = "",
     whole_graph: bool = False,
 ) -> str:
@@ -195,9 +192,7 @@ def onnx_int8_quantize(
     Args:
         onnx_file (str | Path): Path to the FP32 ONNX model.
         output_file (str | Path): Path to save the INT8 ONNX model.
-        dataset (Iterable): Calibration dataloader yielding batch dicts.
-        transform_fn (Callable): Function converting a batch dict to a float32 NCHW numpy array.
-        input_name (str): Name of the ONNX graph input to feed.
+        dataset (Iterable): Batches with float32 RGB NCHW images in 0-1 under the "img" key.
         prefix (str): Prefix for log messages.
         whole_graph (bool): Quantize every op instead of only the weighted ones; needs input-normalized head outputs.
 
@@ -214,7 +209,14 @@ def onnx_int8_quantize(
     # ONNX Runtime crash on the uncalibrated attention Softmax. The head's output layers stay float as in TensorRT.
     model = onnx.load(onnx_file)
     head = head_output_pattern(model.graph)
-    exclude = [n.name for n in model.graph.node if n.op_type not in {"Conv", "Gemm", "MatMul"} or head.match(n.name)]
+    # ONNX Runtime deletes a Clip that follows a Conv and gives the Conv its narrower range.
+    convs = {n.output[0] for n in model.graph.node if n.op_type == "Conv"}
+    exclude = [
+        n.name
+        for n in model.graph.node
+        if (n.op_type not in {"Conv", "Gemm", "MatMul"} and not (n.op_type == "Clip" and n.input[0] in convs))
+        or head.match(n.name)
+    ]
     # Per-channel weight scales keep small-magnitude output channels from rounding away under one per-tensor scale
     # (INT8 depth maps go near-constant). Per-axis DequantizeLinear needs opset>=13, so opset 12 stays per-tensor.
     per_channel = next(o.version for o in model.opset_import if o.domain in {"", "ai.onnx"}) >= 13
@@ -227,7 +229,7 @@ def onnx_int8_quantize(
     quantize_static(
         onnx_file,
         output_file,
-        onnx_calibration_reader(dataset, transform_fn, input_name),
+        onnx_calibration_reader(dataset),
         nodes_to_exclude=[] if whole_graph else exclude,
         per_channel=per_channel,
         extra_options={"OpTypesToExcludeOutputQuantization": ["MatMul"]} if linear else {},

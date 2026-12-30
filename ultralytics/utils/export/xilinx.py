@@ -17,7 +17,6 @@ def onnx2xilinx(
     onnx_file: str | Path,
     output_dir: str | Path,
     dataset,
-    transform_fn,
     name: str = "ve2-xc2ve3858",
     prefix: str = "",
 ) -> str:
@@ -33,8 +32,6 @@ def onnx2xilinx(
         onnx_file (str | Path): Path to the source FP32 ONNX model, deleted even if quantization fails.
         output_dir (str | Path): Directory to save the exported AMD Xilinx model.
         dataset (DataLoader): Calibration dataloader (from `Exporter.get_int8_calibration_dataloader`).
-        transform_fn (Callable): Preprocessing transform (`Exporter._transform_fn`) converting a calibration batch to a
-            normalized `float32` NCHW array.
         name (str): Vitis AI compiler device, e.g. `ve2-xc2ve3858` for the VEK385 evaluation kit.
         prefix (str): Prefix for log messages.
 
@@ -79,7 +76,7 @@ def onnx2xilinx(
                 "SaveAndRestore": str(ranges),  # an explicit ranges file avoids a deprecation warning
             },
         )
-        ModelQuantizer(config).quantize_model(str(onnx_file), str(f), onnx_calibration_reader(dataset, transform_fn))
+        ModelQuantizer(config).quantize_model(str(onnx_file), str(f), onnx_calibration_reader(dataset))
     finally:
         os.environ["PATH"] = path
         ranges.unlink(missing_ok=True)

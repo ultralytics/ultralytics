@@ -287,9 +287,7 @@ def torch2imx(
 
     def representative_dataset_gen(dataloader=dataset):
         for batch in dataloader:
-            img = batch["img"]
-            img = img / 255.0
-            yield [img]
+            yield [batch["img"]]
 
     # NOTE: need tpc_version to be "4.0" for IMX500 Pose estimation models
     tpc = get_target_platform_capabilities(tpc_version="4.0", device_type="imx500")

@@ -121,32 +121,46 @@ Additionally, the following visualization settings can be applied:
 
 ### How do I monitor my workouts using Ultralytics YOLO26?
 
-To monitor your workouts using Ultralytics YOLO26, you can utilize the [pose estimation capabilities](../tasks/pose.md) to track and analyze key body landmarks and joints in real time. This allows you to receive instant feedback on your exercise form, count repetitions, and measure performance metrics. You can start by using the provided example code for push-ups, pull-ups, or ab workouts as shown:
+Use the [workout example](#monitor-workouts-with-yolo26) to count repetitions with `AIGym`. Choose three [keypoints](#keypoints-map) for your exercise. The middle keypoint is the joint you want to measure.
+
+### How can I display several joint angles without counting repetitions?
+
+Reuse the [pose keypoints](../tasks/pose.md#predict) from one prediction per frame. For example, `[5, 7, 9]` measures the left elbow using the shoulder, elbow, and wrist. Add one to each index for the right side.
 
 ```python
+from contextlib import closing
+
 import cv2
 
-from ultralytics import solutions
+from ultralytics import YOLO
+from ultralytics.solutions.solutions import SolutionAnnotator
 
-cap = cv2.VideoCapture("path/to/video.mp4")
-assert cap.isOpened(), "Error reading video file"
+model = YOLO("yolo26n-pose.pt")
+joints = {"Elbow": [5, 7, 9], "Hip": [5, 11, 13], "Knee": [11, 13, 15]}
 
-gym = solutions.AIGym(
-    line_width=2,
-    show=True,
-    kpts=[6, 8, 10],
-)
-
-while cap.isOpened():
-    success, im0 = cap.read()
-    if not success:
-        print("Video frame is empty or processing is complete.")
-        break
-    results = gym(im0)
-
-cap.release()
+with closing(model("path/to/video.mp4", stream=True, verbose=False)) as results:
+    for result in results:
+        result = result.numpy()
+        annotator = SolutionAnnotator(result.orig_img)
+        angles = {}
+        for i, (box, person) in enumerate(zip(result.boxes.xyxy, result.keypoints.data), start=1):
+            annotator.box_label(box, str(i))
+            annotator.kpts(person)
+            for offset, side in enumerate(("L", "R")):
+                for name, indices in joints.items():
+                    points = person[[j + offset for j in indices]]
+                    a, b, c = points[:, :2]
+                    if points[:, 2].min() < 0.5 or (a == b).all() or (b == c).all():
+                        continue
+                    angles[f"{i} {side} {name}"] = f"{annotator.estimate_pose_angle(a, b, c):.0f}"
+        annotator.display_analytics(annotator.im, angles, (255, 255, 255), (104, 31, 17), 3)
+        cv2.imshow("Joint angles", annotator.result())
+        if cv2.waitKey(1) & 0xFF == ord("q"):
+            break
 cv2.destroyAllWindows()
 ```
+
+The numbers match people to their readings within each frame. Angles are in degrees in the 2D image, so they depend on the camera viewpoint. The example skips an angle if either limb has zero length or any of the three keypoints has a confidence score below 0.5. Use `0` for a webcam and press **q** to quit.
 
 ### What are the benefits of using Ultralytics YOLO26 for workout monitoring?
 

@@ -111,17 +111,12 @@ class YOLOEVPDetectPredictor(DetectionPredictor):
             bboxes[..., 0::2] += left
             bboxes[..., 1::2] += top
         elif masks is not None:
-            # Resize and process masks
-            letterbox = self._letterbox(same_shapes=dst_shape != tuple(self.imgsz))
-            if src_shape == dst_shape:
-                letterbox.new_shape, letterbox.auto = dst_shape, False
-            letterbox.padding_value, letterbox.interpolation = 0, cv2.INTER_NEAREST
-            masks = np.stack(
-                [
-                    m if m.shape == dst_shape else letterbox(image=np.asarray(m, dtype=np.float32)).squeeze(-1)
-                    for m in masks
-                ]
-            )  # (N, H, W)
+            masks = np.ascontiguousarray(masks)
+            if src_shape != dst_shape and masks.shape[1:] != dst_shape:
+                # Only auto letterboxing can shrink the image batch below imgsz.
+                lb = self._letterbox(same_shapes=dst_shape != tuple(self.imgsz))
+                lb.padding_value, lb.interpolation = 0, cv2.INTER_NEAREST
+                masks = np.stack([lb(image=np.asarray(m, dtype=np.float32)).squeeze(-1) for m in masks])
         else:
             raise ValueError("Please provide valid bboxes or masks")
 

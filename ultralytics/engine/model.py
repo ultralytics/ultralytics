@@ -555,21 +555,24 @@ class Model(torch.nn.Module):
         args = {**self.overrides, **custom, **kwargs}  # highest priority args on the right
         args["quantize"] = QUANTIZE_ALIASES.get(str(q := args.get("quantize")).lower(), q)  # unset quantize is FP32
 
-        current, callbacks = self.predictor, self.callbacks  # keep this call's predictor and callbacks together
+        current, callbacks = self.predictor, self.callbacks
 
-        def setup(cls, model):
+        def setup(cls):
             p = cls(overrides=args, _callbacks=callbacks)
-            p.setup_model(model=model, verbose=is_cli and p.args.verbose)
-            return p
+            if self.predictor and self.predictor.model is self.model:  # SAM changes device and input size in place
+                self.model = deepcopy(self.model)
+            p.setup_model(model=self.model, verbose=is_cli and p.args.verbose)
+            self.predictor = p
+            return p, p.args
 
         if (
             not current
             or (predictor and type(current) is not predictor)
             or any(getattr(current.args, k) != args[k] for k in PREDICTOR_SETUP_KEYS if k in args)
         ):
-            current = setup(predictor or self._smart_load("predictor"), self.model)
-            self.predictor, cfg, callbacks = current, current.args, current.callbacks
-        else:  # the predictor applies cfg under its lock, so concurrent calls never run with each other's args
+            current, cfg = setup(predictor or self._smart_load("predictor"))
+            callbacks = current.callbacks
+        else:
             setup_args = {k: getattr(current.args, k) for k in PREDICTOR_SETUP_KEYS}
             args = {**setup_args, **args}
             cfg = get_cfg({**DEFAULT_CFG_DICT, **self.overrides, **setup_args}, {**custom, **kwargs})
@@ -577,21 +580,16 @@ class Model(torch.nn.Module):
 
         def run():
             nonlocal current, cfg
-            if current._lock.locked() and current.stream:  # an open stream keeps its predictor until it finishes
-                # SAM sets the input size on the model itself and, unlike BasePredictor, does not copy it at setup.
-                model = deepcopy(self.model) if current.model.format == "sam" else self.model
-                other = setup(predictor or type(current), model)
-                if self.predictor is current:
-                    self.predictor = other
-                current, cfg = other, other.args
+            if current._lock.locked() and current.stream:
+                current, cfg = setup(type(current))
             else:
-                current.callbacks = callbacks
-            cfg.prompts = prompts or {}  # FastSAM reads these per-call args under the predictor lock
-            if prompts and hasattr(current, "set_prompts"):  # SAM-type and YOLOE visual-prompt predictors
+                current.callbacks = callbacks  # each tracking call keeps its own persist
+            cfg.prompts = prompts or {}  # FastSAM reads these under the predictor lock
+            if prompts and hasattr(current, "set_prompts"):
                 current.set_prompts(prompts)
             return current.predict_cli(source, cfg=cfg) if is_cli else current(source=source, stream=stream, cfg=cfg)
 
-        def stream_results():  # in zip(a, b) neither stream has started when the two generators are created
+        def stream_results():  # In zip(a, b), neither predictor is in use until the first next().
             yield from run()
 
         return stream_results() if stream and not is_cli else run()
@@ -637,12 +635,8 @@ class Model(torch.nn.Module):
         kwargs["conf"] = 0.1 if kwargs.get("conf") is None else kwargs["conf"]  # trackers need low-confidence input
         kwargs["batch"] = kwargs.get("batch") or 1  # batch-size 1 for tracking in videos
         kwargs["mode"] = "track"
-
-        def run():  # a stream gets here at its first frame, when it is known which earlier streams are still open
-            register_tracker(self, persist)
-            yield from self.predict(source=source, stream=stream, **kwargs) or ()  # None from the CLI
-
-        return run() if stream else list(run())
+        register_tracker(self, persist)
+        return self.predict(source=source, stream=stream, **kwargs)
 
     def val(
         self,

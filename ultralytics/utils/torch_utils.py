@@ -436,7 +436,6 @@ def prepare_qat(model: nn.Module, dataloader, preprocess, batches: int = 8, excl
     assert TORCH_1_13, f"QAT requires torch>=1.13.0 but torch=={TORCH_VERSION} is installed"
     from ultralytics.nn.modules.conv import QuantConv2d
 
-    model = getattr(model, "student_model", model)  # a resumed distillation run comes with its teacher
     ranges = {}
 
     def observe(m, args):

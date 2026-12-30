@@ -596,12 +596,10 @@ def on_train_end(trainer):
 
 
 def teardown(trainer):
-    """Stop console capture and report an error that ends a new run with no checkpoint to resume from."""
+    """Stop console capture and report a new run whose model or dataset failed to load, so training never started."""
     if ctx := getattr(trainer, "platform", None):
         ctx["console_logger"].stop_capture()
-        # last.pt may be left from an earlier run in the same folder, results.csv is removed when a new run starts
-        resumable = trainer.args.resume or (trainer.last.exists() and hasattr(trainer, "csv") and trainer.csv.exists())
-        if sys.exc_info()[0] and ctx["model_id"] and not resumable:
+        if ctx["model_id"] and not trainer.args.resume and not hasattr(trainer, "data"):
             _executor.submit(_send, "training_failed", {"error": traceback.format_exc()}, None, None, ctx["model_id"])
 
 

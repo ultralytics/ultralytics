@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import inspect
 from collections.abc import Iterator
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -377,7 +378,6 @@ class Model(torch.nn.Module):
             >>> model.save("my_model.pt")
         """
         self._check_is_pytorch_model()
-        from copy import deepcopy
         from datetime import datetime
 
         from ultralytics import __version__
@@ -537,9 +537,7 @@ class Model(torch.nn.Module):
         Notes:
             - If 'source' is not provided, it defaults to the ASSETS directory (or a sample image for OBB) with a
               warning.
-            - The method sets up a new predictor if not already present and updates its arguments with each call,
-              rebuilding it when an argument applied at model or tracker setup changes or a different `predictor` class
-              is passed.
+            - With `stream=True`, a call selects a separate predictor if the first iteration finds its predictor in use.
             - For SAM-type models and YOLOE visual prompts, 'prompts' can be passed as a keyword argument.
         """
         if source is None:
@@ -556,30 +554,52 @@ class Model(torch.nn.Module):
         args = {**self.overrides, **custom, **kwargs}  # highest priority args on the right
         args["quantize"] = QUANTIZE_ALIASES.get(str(q := args.get("quantize")).lower(), q)  # unset quantize is FP32
 
-        current = self.predictor  # this call's predictor, whatever a concurrent call assigns to self.predictor
-        if (
-            not current
-            or (predictor and type(current) is not predictor)
-            or any(getattr(current.args, k) != args[k] for k in PREDICTOR_SETUP_KEYS if k in args)
-            # an open stream keeps its predictor, and so its trackers
-            or (current._lock.locked() and current.stream and "track" in {current.args.mode, args["mode"]})
-        ):
-            current = (predictor or self._smart_load("predictor"))(overrides=args, _callbacks=self.callbacks)
-            current.setup_model(model=self.model, verbose=is_cli and current.args.verbose)
-            self.predictor, cfg = current, current.args
-        else:  # the predictor applies cfg under its lock, so concurrent calls never run with each other's args
-            base_args = {
-                **DEFAULT_CFG_DICT,
-                **self.overrides,
-                **{k: getattr(current.args, k) for k in PREDICTOR_SETUP_KEYS},
-            }
-            cfg = get_cfg(base_args, {**custom, **kwargs})
+        current, callbacks = self.predictor, self.callbacks
+
+        def matches(p, cls, options):
+            return (not cls or type(p) is cls) and all(
+                getattr(p.args, k) == options[k] for k in PREDICTOR_SETUP_KEYS if k in options
+            )
+
+        def setup():
+            p = cls(overrides=args, _callbacks=callbacks)
+            p.setup_model(model=self.model, verbose=is_cli and p.args.verbose)
+            self.predictor = p
+            return p, p.args
+
+        reuse = current and matches(current, predictor, args)
+        cls = type(current) if reuse else predictor or self._smart_load("predictor")
+        if reuse:
+            args = {**{k: getattr(current.args, k) for k in PREDICTOR_SETUP_KEYS}, **args}
+        if reuse or (current and current.model is self.model):
+            cfg = get_cfg(overrides=args)
             cfg.show = cfg.show and checks.check_imshow(warn=True)
-            current.callbacks = self.callbacks
-        cfg.prompts = prompts or {}  # FastSAM reads these per-call args, which its predictor applies under its lock
-        if prompts and hasattr(current, "set_prompts"):  # SAM-type and YOLOE visual-prompt predictors
-            current.set_prompts(prompts)
-        return current.predict_cli(source, cfg=cfg) if is_cli else current(source=source, stream=stream, cfg=cfg)
+        else:  # bind before e.g. YOLOE changes its reference image
+            current, cfg = setup()
+            callbacks = current.callbacks
+
+        def run():
+            nonlocal current, cfg
+            cached = self.predictor
+            shared = cached and cached.model is self.model  # SAM changes device and input size in place
+            if shared:
+                current = cached
+            busy = current._lock.locked() and current.stream
+            if busy or (shared and not matches(current, cls, vars(cfg))):
+                if busy and shared:
+                    self.model = deepcopy(self.model)
+                current, cfg = setup()
+            else:
+                current.callbacks = callbacks
+            cfg.prompts = prompts or {}  # FastSAM reads these under the predictor lock
+            if prompts and hasattr(current, "set_prompts"):
+                current.set_prompts(prompts)
+            return current.predict_cli(source, cfg=cfg) if is_cli else current(source=source, stream=stream, cfg=cfg)
+
+        def stream_results():  # In zip(a, b), neither predictor is in use until the first next().
+            yield from run()
+
+        return stream_results() if stream and not is_cli else run()
 
     def track(
         self,
@@ -622,12 +642,8 @@ class Model(torch.nn.Module):
         kwargs["conf"] = 0.1 if kwargs.get("conf") is None else kwargs["conf"]  # trackers need low-confidence input
         kwargs["batch"] = kwargs.get("batch") or 1  # batch-size 1 for tracking in videos
         kwargs["mode"] = "track"
-
-        def run():  # a stream gets here at its first frame, when it is known which earlier streams are still open
-            register_tracker(self, persist)
-            yield from self.predict(source=source, stream=stream, **kwargs) or ()  # None from the CLI
-
-        return run() if stream else list(run())
+        register_tracker(self, persist)
+        return self.predict(source=source, stream=stream, **kwargs)
 
     def val(
         self,

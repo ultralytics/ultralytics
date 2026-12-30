@@ -43,6 +43,8 @@ Use a list for a small batch. For video or a large directory, set `stream=True` 
         print(frame, len(result.boxes))
     ```
 
+To read two videos in turn, use `zip(model(left, stream=True), model(right, stream=True))`. You can also pair a prediction with [tracking](track.md#multithreaded-tracking). Each open stream needs its own copy of the weights. Process the videos one at a time to reuse the same predictor, and call `.close()` on any generator you keep after stopping early.
+
 For [batch inference](https://www.ultralytics.com/blog/using-ultralytics-yolo11-to-run-batch-inferences), pass a list of images and iterate over the results in input order. For a hosted API, see [Platform endpoints](../platform/deploy/endpoints.md).
 
 <p align="center">

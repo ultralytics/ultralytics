@@ -60,7 +60,7 @@ Thread(target=predict, args=("image1.jpg",)).start()
 Thread(target=predict, args=("image2.jpg",)).start()
 ```
 
-In the example above, both threads share `shared_model`. Each `predict` call keeps its own arguments such as `conf`, `iou` and `imgsz`, but calls that use the same predictor run one at a time behind its lock, so the threads gain little parallelism. Tracking with `stream=True` is the exception from Ultralytics 8.4.266: every open stream keeps its own predictor and tracker, so [one model can track several videos](../modes/track.md#multithreaded-tracking). Other state that lives on the instance, such as the tracks of a frame-by-frame `persist=True` loop, YOLOE `set_classes` vocabularies, or SAM, FastSAM and YOLOE prompts, is still shared by every thread, so give each thread its own instance for those.
+In the example above, both threads share `shared_model`. Each `predict` call keeps its own arguments such as `conf`, `iou` and `imgsz`, but calls that use the same predictor run one at a time behind its lock, so the threads gain little parallelism. When you alternate [prediction](../modes/predict.md) or [tracking streams](../modes/track.md#multithreaded-tracking) in one loop with `stream=True`, each keeps its own predictor and, for tracking, its own trackers. Starting streams in separate threads does not guarantee parallel execution. Other state that lives on the instance, such as the tracks of a frame-by-frame `persist=True` loop, YOLOE `set_classes` vocabularies, or SAM, FastSAM and YOLOE prompts, is still shared by every thread, so give each thread its own instance for those.
 
 ### Safe Example: A Dedicated Instance per Thread
 

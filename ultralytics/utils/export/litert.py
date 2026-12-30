@@ -59,19 +59,20 @@ def _litert_obb_decode_bboxes(bboxes: torch.Tensor, anchors: torch.Tensor, angle
     return torch.cat([torch.cat([xf * cos - yf * sin, xf * sin + yf * cos], dim=1) + anchors, lt + rb], dim=1)
 
 
-def _drop_int8_limits(tflite: bytes, utils) -> bytearray:
+def _drop_int8_limits(file: Path, utils) -> None:
     """Drop each MAXIMUM with the lowest INT8 value, as a SiLU input limit becomes once quantized: it changes nothing."""
-    model = utils.read_model_from_bytearray(tflite)
+    model = utils.read_model(str(file))
+    for b in model.buffers:
+        b.data = None if b.data is None else np.array(b.data, np.uint8)  # other types are written byte by byte
     for g in model.subgraphs:
         source = {}  # output of each dropped op to its input
         for op in g.operators:
             op.inputs = [source.get(i, i) for i in op.inputs]
-            if utils.opcode_to_name(model, op.opcodeIndex) == "MAXIMUM":
-                limit = model.buffers[g.tensors[op.inputs[1]].buffer].data  # None if computed by another op
-                if limit is not None and bytes(limit) == b"\x80":  # -128
-                    source[op.outputs[0]] = op.inputs[0]
+            maximum = model.operatorCodes[op.opcodeIndex].builtinCode == utils.schema_fb.BuiltinOperator.MAXIMUM
+            if maximum and np.array_equal(model.buffers[g.tensors[op.inputs[1]].buffer].data, [128]):  # -128 as INT8
+                source[op.outputs[0]] = op.inputs[0]
         g.operators = [op for op in g.operators if op.outputs[0] not in source]
-    return utils.convert_object_to_bytearray(model)
+    utils.write_model(model, str(file))
 
 
 def torch2litert(
@@ -200,10 +201,11 @@ def torch2litert(
 
                 uqt.tensor_zp_scale_from_min_max = _safe_zp_scale
                 try:
-                    tflite = qt.quantize(calibration_result=result).quantized_model
-                    tflite_file.write_bytes(_drop_int8_limits(tflite, flatbuffer_utils))
+                    qt.quantize(calibration_result=result).export_model(str(tflite_file), overwrite=True)
                 finally:
                     uqt.tensor_zp_scale_from_min_max = orig_scale
+            if static_int8:
+                _drop_int8_limits(tflite_file, flatbuffer_utils)
         else:  # dynamic / weight-only INT8: int8 weights, FP32 activations, no calibration needed
             LOGGER.info(f"{prefix} applying dynamic INT8 quantization (int8 weights + FP32 activations)...")
             qt.load_quantization_recipe(recipe.dynamic_wi8_afp32())

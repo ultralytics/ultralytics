@@ -560,7 +560,6 @@ def onnx2saved_model(
     check_tf_requirements()
     import torchvision  # noqa (import before TensorFlow, whose LLVM options clash with triton's)
     import tensorflow as tf
-    from tensorflow.lite.tools import flatbuffer_utils
 
     if not cuda:
         with contextlib.suppress(Exception):  # fails only if TF GPUs are already initialized by earlier user code
@@ -580,13 +579,16 @@ def onnx2saved_model(
     model.serving_default = function = onnx2tf(onnx_file)
     tf.saved_model.save(model, str(output_dir), signatures=function)
     if quantize == 8:
+        from tensorflow.lite.tools import flatbuffer_utils
+
         converter = tf.lite.TFLiteConverter.from_concrete_functions([function], model)
         converter.optimizations = [tf.lite.Optimize.DEFAULT]
         converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
         converter.representative_dataset = lambda: ([x[None]] for x in images)
         converter.inference_input_type = converter.inference_output_type = tf.int8
-        tflite = _drop_int8_limits(converter.convert(), flatbuffer_utils)
-        (output_dir / f"{Path(onnx_file).stem}_full_integer_quant.tflite").write_bytes(tflite)
+        file = output_dir / f"{Path(onnx_file).stem}_full_integer_quant.tflite"
+        file.write_bytes(converter.convert())
+        _drop_int8_limits(file, flatbuffer_utils)
     return function
 
 

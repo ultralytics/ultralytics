@@ -596,7 +596,7 @@ def on_train_end(trainer):
 
 
 def teardown(trainer):
-    """Stop console capture and report an error that ends a new run before its first epoch, with nothing to resume."""
+    """Stop console capture and report an error that ends a new run before it completes an epoch to resume from."""
     if ctx := getattr(trainer, "platform", None):
         ctx["console_logger"].stop_capture()
         resumable = trainer.args.resume or (hasattr(trainer, "csv") and trainer.csv.exists())  # one row per epoch

@@ -667,7 +667,7 @@ def process_mask(protos, masks_in, bboxes, shape, upsample: bool = False):
         width_ratio = mw / shape[1]
         height_ratio = mh / shape[0]
         ratios = torch.tensor([[width_ratio, height_ratio, width_ratio, height_ratio]], device=bboxes.device)
-        bboxes = bboxes * ratios  # scale boxes to prototype resolution
+        bboxes = bboxes * ratios - 0.5  # scale boxes to prototype resolution, -0.5 to crop at the pixel centers
     # Binarize before cropping so crop_mask runs on uint8 instead of float32, as in process_mask_native
     return crop_mask(masks.gt_(0.0).byte(), bboxes)
 

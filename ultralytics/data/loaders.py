@@ -81,6 +81,7 @@ class LoadStreams:
         mode (str): Set to 'stream' indicating real-time capture.
         imgs (list[list[tuple[np.ndarray, int]]]): Buffered images paired with source frame indices.
         frame_steps (list[int]): Source frame distance between delivered images for each stream.
+        retries (list[int]): Consecutive attempts to reconnect each stream.
         fps (list[float]): List of FPS for each stream.
         frames (list[int]): List of total frames for each stream.
         threads (list[Thread]): List of threads for each stream.
@@ -143,6 +144,7 @@ class LoadStreams:
         self.imgs = [[] for _ in range(n)]  # images paired with their source frame indices
         self.frame_indices = [0] * n
         self.frame_steps = [vid_stride] * n
+        self.retries = [0] * n
         self.shape = [[] for _ in range(n)]  # image shapes
         self.sources = [ops.clean_str(x).replace(os.sep, "_") for x in sources]  # clean source names for later
         try:
@@ -195,40 +197,45 @@ class LoadStreams:
             stream (str | int): Stream source or webcam index, used to re-open the stream if the signal is lost.
         """
         n, f = 0, self.frames[i]  # frame number, total frames
-        while self.running and cap.isOpened() and n < (f - 1):
-            if len(self.imgs[i]) < 30:  # keep a <=30-image buffer
+        try:
+            while self.running and n < (f - 1):
+                if len(self.imgs[i]) >= 30:
+                    time.sleep(0.01)  # wait until the buffer has room
+                    continue
                 n += 1
-                cap.grab()  # .read() = .grab() followed by .retrieve()
-                if n % self.vid_stride == 0:
-                    success, im = cap.retrieve()
-                    if not success or im is None:
-                        im = np.zeros(self.shape[i], dtype=np.uint8)
-                        LOGGER.warning("Video stream unresponsive, please check your IP camera connection.")
-                        cap.open(stream)  # re-open stream if signal was lost
-                    elif self.cv2_flag == cv2.IMREAD_GRAYSCALE:
-                        im = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)[..., None]
-                    with self.new_frame:
-                        if self.buffer:
-                            self.imgs[i].append((im, n))
-                        else:
-                            self.imgs[i] = [(im, n)]
-                        self.new_frame.notify()
-            else:
-                time.sleep(0.01)  # wait until the buffer has room
+                if n % self.vid_stride:
+                    cap.grab()
+                    continue
+                success, im = cap.read()
+                if not success or im is None:
+                    if not self.running or math.isfinite(f) or self.retries[i] >= 10:
+                        break
+                    n -= 1  # retry this sample without advancing the tracker clock or skipping frames on reopen
+                    self.retries[i] += 1
+                    LOGGER.warning(f"Stream {i} unresponsive, reconnecting (attempt {self.retries[i]})")
+                    if not cap.open(stream):
+                        time.sleep(1)
+                    continue
+                self.retries[i] = 0
+                if self.cv2_flag == cv2.IMREAD_GRAYSCALE:
+                    im = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)[..., None]
+                with self.new_frame:
+                    if self.buffer:
+                        self.imgs[i].append((im, n))
+                    else:
+                        self.imgs[i] = [(im, n)]
+                    self.new_frame.notify()
+        finally:
+            cap.release()
 
     def close(self):
         """Terminate stream loader, stop threads, and release video capture resources."""
         self.running = False  # stop flag for Thread
-        for thread in self.threads:
-            if thread is not None and thread.is_alive():
-                thread.join(timeout=5)  # Add timeout
-        for cap in self.caps:  # Iterate through the stored VideoCapture objects
-            if cap is None:
-                continue
-            try:
-                cap.release()  # release video capture
-            except Exception as e:
-                LOGGER.warning(f"Could not release VideoCapture object: {e}")
+        for thread, cap in zip(self.threads, self.caps):
+            if thread is not None and thread.ident is not None:
+                thread.join(timeout=5)  # a blocked reader releases its own capture when it returns
+            elif cap is not None:
+                cap.release()
 
     def __iter__(self):
         """Return an iterator object and reset the frame counter."""
@@ -243,7 +250,9 @@ class LoadStreams:
         for i in range(self.bs):
             with self.new_frame:  # wait until a frame is available in each buffer, waking as soon as one is stored
                 while not self.imgs[i] and self.threads[i].is_alive():
-                    if not self.new_frame.wait(1 / min(self.fps)):
+                    if self.retries[i] and not all(self.retries):  # the remaining live streams pace the batch
+                        self.imgs[i].append((np.zeros(self.shape[i], dtype=np.uint8), self.frame_indices[i]))
+                    elif not self.new_frame.wait(1 / min(self.fps)) and not self.retries[i]:
                         LOGGER.warning(f"Waiting for stream {i}")
                 frame = self.imgs[i].pop(0) if self.imgs[i] else None  # unbuffered readers store only the latest
             if frame is None:  # the reader stopped

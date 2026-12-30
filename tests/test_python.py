@@ -818,8 +818,8 @@ def test_track_reid_user_detections(tracker_type):
         assert all((forecast[i] > now[i]).all() for i in (1, 3))
         tracker.update(missing, dt=1.1)
         assert tracker.update(boxes, feats=feats, dt=0.1)[:, 4].tolist() == ids
-        smoothed = tracker.estimate(ids[0], last + 0.5)
-        assert all((smoothed[i] < forecast[i]).all() for i in (1, 3))
+        with pytest.raises(ValueError):
+            tracker.estimate(ids[0], last)
         tracker.update(missing, dt=10.1)
         assert not tracker.data["id"].size
         assert [track.track_id for track in tracker.removed_stracks_frame] == ids

@@ -124,6 +124,27 @@ def _quantize(ov_model, dataset, ignored: set[str], symmetric: bool = False) -> 
             target.replace_source_output(quantized.output(0))
 
 
+def save_openvino(ov_model: Any, output_file: Path | str, compress_to_fp16: bool = False) -> None:
+    """Save an OpenVINO model to IR XML/BIN, keeping GridSample ops in FP32 on BF16 CPUs.
+
+    Args:
+        ov_model (ov.Model): OpenVINO model to serialize.
+        output_file (Path | str): Output path for the ``.xml`` IR file.
+        compress_to_fp16 (bool): Whether to compress FP32 weights to FP16.
+    """
+    import openvino as ov
+
+    output_file = Path(output_file)
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+    ov.save_model(ov_model, output_file, compress_to_fp16=compress_to_fp16)
+    # Keep the sampling points of deformable attention in FP32, as BF16 shifts them. OpenVINO>=2026.5 reads this
+    # mark, which its Python API cannot set
+    layer = b'type="GridSample" version="opset9">'
+    info = b'<rt_info><attribute name="DisablePrecisionConversion" version="0" value="f32:bf16" /></rt_info>'
+    if layer in (xml := output_file.read_bytes()):
+        output_file.write_bytes(xml.replace(layer, layer + info))
+
+
 def torch2openvino(
     model: torch.nn.Module,
     im: torch.Tensor | list[torch.Tensor] | tuple[torch.Tensor, ...],
@@ -214,6 +235,5 @@ def torch2openvino(
     if output_dir is not None:
         output_path = Path(output_dir)
         output_file = output_path if output_path.suffix == ".xml" else output_path / "model.xml"
-        output_file.parent.mkdir(parents=True, exist_ok=True)
-        ov.save_model(ov_model, output_file, compress_to_fp16=quantize == 16)
+        save_openvino(ov_model, output_file, compress_to_fp16=quantize == 16)
     return ov_model

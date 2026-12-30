@@ -1398,29 +1398,13 @@ class Exporter:
     @try_export
     def export_openvino(self, prefix=colorstr("OpenVINO:")):  # noqa: B008
         """Export YOLO model to OpenVINO format."""
-        from ultralytics.utils.export.openvino import torch2openvino
+        from ultralytics.utils.export.openvino import save_openvino, torch2openvino
 
         # OpenVINO <= 2025.1.0 error on macOS 15.4+: https://github.com/openvinotoolkit/openvino/issues/30023
         check_requirements(
             "openvino>=2025.2.0" if MACOS and check_version(MACOS_VERSION, "15.4") else "openvino>=2024.0.0"
         )
-        import openvino as ov
-
         assert TORCH_2_1, f"OpenVINO export requires torch>=2.1 but torch=={TORCH_VERSION} is installed"
-
-        def serialize(ov_model, file):
-            """Set RT info, serialize, and save metadata YAML."""
-            ov_model.set_rt_info(self.pretty_name, ["model_info", "model_type"])
-            ov_model.set_rt_info(True, ["model_info", "reverse_input_channels"])
-            ov_model.set_rt_info(114, ["model_info", "pad_value"])
-            ov_model.set_rt_info([255.0], ["model_info", "scale_values"])
-            ov_model.set_rt_info(self.args.iou, ["model_info", "iou_threshold"])
-            ov_model.set_rt_info([v.replace(" ", "_") for v in self.model.names.values()], ["model_info", "labels"])
-            if self.model.task != "classify":
-                ov_model.set_rt_info("fit_to_window_letterbox", ["model_info", "resize_type"])
-
-            ov.save_model(ov_model, file, compress_to_fp16=self.args.quantize == 16)
-            YAML.save(Path(file).parent / "metadata.yaml", self.metadata)  # add metadata.yaml
 
         calibration_dataset = None
         if self.args.quantize == 8:
@@ -1435,12 +1419,19 @@ class Exporter:
             device=self.args.device,
             prefix=prefix,
         )
+        ov_model.set_rt_info(self.pretty_name, ["model_info", "model_type"])
+        ov_model.set_rt_info(True, ["model_info", "reverse_input_channels"])
+        ov_model.set_rt_info(114, ["model_info", "pad_value"])
+        ov_model.set_rt_info([255.0], ["model_info", "scale_values"])
+        ov_model.set_rt_info(self.args.iou, ["model_info", "iou_threshold"])
+        ov_model.set_rt_info([v.replace(" ", "_") for v in self.model.names.values()], ["model_info", "labels"])
+        if self.model.task != "classify":
+            ov_model.set_rt_info("fit_to_window_letterbox", ["model_info", "resize_type"])
 
         suffix = f"_{'int8_' if self.args.quantize == 8 else ''}openvino_model{os.sep}"
         f = f"{self.file.with_suffix('')}{suffix}"
-        f_ov = str(Path(f) / self.file.with_suffix(".xml").name)
-
-        serialize(ov_model, f_ov)
+        save_openvino(ov_model, Path(f) / self.file.with_suffix(".xml").name, compress_to_fp16=self.args.quantize == 16)
+        YAML.save(Path(f) / "metadata.yaml", self.metadata)  # add metadata.yaml
         return f
 
     @try_export

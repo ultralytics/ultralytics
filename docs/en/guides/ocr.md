@@ -7,7 +7,7 @@ keywords: Ultralytics, YOLO-OCR, YOLO26, OCR, scene text, document OCR, text det
 
 # Ultralytics YOLO-OCR for Scene and Document Text
 
-[YOLO-OCR](https://www.yolo-ocr.ai/) reads photos, screenshots, and scanned documents with a **single unified crop-free
+[YOLO-OCR](https://www.yolo-ocr.ai) reads photos, screenshots, and scanned documents with a **single unified crop-free
 YOLO26-OCR model** loaded directly through `YOLO("yolo26m-ocr.pt")`. One backbone detects oriented words and reads all
 9 global scripts from shared features—no second recognizer model, no crop pipeline, and no ONNX Runtime dependency. Each
 `Results` object returns ordered `result.texts` alongside `result.obb`, `result.plot()`, and `result.to_json()`.

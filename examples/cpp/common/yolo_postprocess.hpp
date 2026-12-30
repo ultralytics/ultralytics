@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <numeric>
 #include <vector>
 
 #include <opencv2/opencv.hpp>
@@ -221,34 +220,6 @@ inline std::vector<Result> PostprocessPose(const float* data, const std::vector<
     return results;
 }
 
-// Class-aware Fast-NMS on xywhr boxes with ProbIoU, matching the rotated NMS in ultralytics/utils/nms.py
-inline std::vector<int> NMSRotated(const std::vector<cv::Vec<float, 5>>& boxes, const std::vector<float>& confidences,
-                                   const std::vector<int>& class_ids, float iou_thr) {
-    std::vector<int> order(boxes.size()), keep;
-    std::iota(order.begin(), order.end(), 0);
-    std::stable_sort(order.begin(), order.end(), [&](int i, int j) { return confidences[i] > confidences[j]; });
-    std::vector<cv::Vec3f> cov;  // each box as a Gaussian with covariance [[a, c], [c, b]]
-    for (const auto& b : boxes) {
-        const float w = b[2] * b[2] / 12, h = b[3] * b[3] / 12, cos = std::cos(b[4]), sin = std::sin(b[4]);
-        cov.emplace_back(w * cos * cos + h * sin * sin, w * sin * sin + h * cos * cos, (w - h) * cos * sin);
-    }
-    const auto det = [](const cv::Vec3f& m) { return std::max(m[0] * m[1] - m[2] * m[2], 0.0f); };
-    const auto probiou = [&](int i, int j) {
-        const cv::Vec3f sum = cov[i] + cov[j];
-        const float dx = boxes[i][0] - boxes[j][0], dy = boxes[i][1] - boxes[j][1], d = det(sum), eps = 1e-7f;
-        const float dist = (sum[0] * dy * dy + sum[1] * dx * dx - 2 * sum[2] * dx * dy) / (d + eps) / 4;
-        const float shape = std::log(d / (4 * std::sqrt(det(cov[i]) * det(cov[j])) + eps) + eps) / 2;
-        return 1 - std::sqrt(1 - std::exp(-std::max(dist + shape, eps)) + eps);
-    };
-    for (size_t n = 0; n < order.size(); ++n) {
-        const int j = order[n];
-        if (std::none_of(order.begin(), order.begin() + n,
-                         [&](int i) { return class_ids[i] == class_ids[j] && probiou(i, j) > iou_thr; }))
-            keep.push_back(j);
-    }
-    return keep;
-}
-
 inline std::vector<Result> PostprocessObb(const float* data, const std::vector<int64_t>& shape,
                                           float scale, float conf_thr, float iou_thr) {
     std::vector<Result> results;
@@ -257,20 +228,21 @@ inline std::vector<Result> PostprocessObb(const float* data, const std::vector<i
     const int dim1 = static_cast<int>(shape[1]);
     const int dim2 = static_cast<int>(shape[2]);
 
+    const auto add = [&](const float* box, int stride, int cls, float score, float angle) {
+        const float cx = box[0] * inv, cy = box[stride] * inv, w = box[2 * stride] * inv, h = box[3 * stride] * inv;
+        Result& r = results.emplace_back();
+        r.class_id = cls;
+        r.confidence = score;
+        r.angle = angle;
+        r.box = cv::Rect(static_cast<int>(cx - 0.5f * w), static_cast<int>(cy - 0.5f * h),
+                         static_cast<int>(w), static_cast<int>(h));
+    };
     if (dim1 > dim2) {  // end2end [1, 1000, 7] = cx,cy,w,h,conf,cls,angle
         if (dim2 < 7) return results;
         for (int i = 0; i < dim1; ++i) {
             const float* row = data + i * dim2;
-            const float conf = row[4];
-            if (conf < conf_thr) continue;
-            const float cx = row[0] * inv, cy = row[1] * inv, w = row[2] * inv, h = row[3] * inv;
-            Result r;
-            r.class_id = static_cast<int>(std::lround(row[5]));
-            r.confidence = conf;
-            r.angle = row[6];
-            r.box = cv::Rect(static_cast<int>(cx - 0.5f * w), static_cast<int>(cy - 0.5f * h),
-                             static_cast<int>(w), static_cast<int>(h));
-            results.push_back(r);
+            if (row[4] < conf_thr) continue;
+            add(row, 1, static_cast<int>(std::lround(row[5])), row[4], row[6]);
         }
         return results;
     }
@@ -279,10 +251,12 @@ inline std::vector<Result> PostprocessObb(const float* data, const std::vector<i
     const int nc = dim1 - 5;
     if (nc <= 0) return results;
     const int a = dim2;
-    std::vector<cv::Vec<float, 5>> boxes;
-    std::vector<float> confidences;
-    std::vector<int> class_ids;
-    std::vector<Result> candidates;
+    struct Candidate {
+        int index, class_id;
+        float score;
+        cv::Vec3f cov;
+    };
+    std::vector<Candidate> candidates;
     for (int i = 0; i < a; ++i) {
         int best = 0;
         float best_score = data[4 * a + i];
@@ -290,20 +264,32 @@ inline std::vector<Result> PostprocessObb(const float* data, const std::vector<i
             const float s = data[(4 + c) * a + i];
             if (s > best_score) { best_score = s; best = c; }
         }
-        if (best_score < conf_thr) continue;
-        const float cx = data[i] * inv, cy = data[a + i] * inv, w = data[2 * a + i] * inv, h = data[3 * a + i] * inv;
-        boxes.emplace_back(cx, cy, w, h, data[(4 + nc) * a + i]);
-        confidences.push_back(best_score);
-        class_ids.push_back(best);
-        Result r;
-        r.class_id = best;
-        r.confidence = best_score;
-        r.angle = boxes.back()[4];
-        r.box = cv::Rect(static_cast<int>(cx - 0.5f * w), static_cast<int>(cy - 0.5f * h),
-                         static_cast<int>(w), static_cast<int>(h));
-        candidates.push_back(r);
+        if (best_score <= conf_thr) continue;
+        const float w = data[2 * a + i], h = data[3 * a + i], angle = data[(4 + nc) * a + i];
+        const float u = w * w / 12, v = h * h / 12, c = std::cos(angle), s = std::sin(angle);
+        candidates.push_back({i, best, best_score, {u * c * c + v * s * s, u * s * s + v * c * c, (u - v) * c * s}});
     }
-    for (int idx : NMSRotated(boxes, confidences, class_ids, iou_thr)) results.push_back(candidates[idx]);
+
+    // Fast-NMS compares each box with all higher-scoring boxes of its class, even suppressed ones.
+    std::stable_sort(candidates.begin(), candidates.end(), [](const auto& x, const auto& y) { return x.score > y.score; });
+    // Invert ProbIoU once to compare Bhattacharyya distances instead of computing exp and sqrt per pair.
+    constexpr float eps = 1e-7f;
+    const float limit = -std::log(iou_thr * (2 - iou_thr) + eps);
+    const auto det = [](const cv::Vec3f& m) { return std::max(m[0] * m[1] - m[2] * m[2], 0.0f); };
+    for (auto it = candidates.begin(); it != candidates.end(); ++it) {
+        const int i = it->index;
+        const float x = data[i], y = data[a + i];
+        if (std::any_of(candidates.begin(), it, [&](const Candidate& other) {
+                if (other.class_id != it->class_id) return false;
+                const cv::Vec3f sum = it->cov + other.cov;
+                const float dx = x - data[other.index], dy = y - data[a + other.index], d = det(sum);
+                const float dist = (sum[0] * dy * dy + sum[1] * dx * dx - 2 * sum[2] * dx * dy) / (d + eps) / 4;
+                if (dist + std::log(eps) / 2 >= limit) return false;  // lower bound on dist + shape
+                const float shape = std::log(d / (4 * std::sqrt(det(it->cov) * det(other.cov)) + eps) + eps) / 2;
+                return std::max(dist + shape, eps) < limit;
+            })) continue;
+        add(data + i, a, it->class_id, it->score, data[(4 + nc) * a + i]);
+    }
     return results;
 }
 

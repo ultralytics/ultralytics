@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <numeric>
 #include <vector>
 
 #include <opencv2/opencv.hpp>
@@ -220,6 +221,34 @@ inline std::vector<Result> PostprocessPose(const float* data, const std::vector<
     return results;
 }
 
+// Class-aware Fast-NMS on xywhr boxes with ProbIoU, matching the rotated NMS in ultralytics/utils/nms.py
+inline std::vector<int> NMSRotated(const std::vector<cv::Vec<float, 5>>& boxes, const std::vector<float>& confidences,
+                                   const std::vector<int>& class_ids, float iou_thr) {
+    std::vector<int> order(boxes.size()), keep;
+    std::iota(order.begin(), order.end(), 0);
+    std::stable_sort(order.begin(), order.end(), [&](int i, int j) { return confidences[i] > confidences[j]; });
+    std::vector<cv::Vec3f> cov;  // each box as a Gaussian with covariance [[a, c], [c, b]]
+    for (const auto& b : boxes) {
+        const float w = b[2] * b[2] / 12, h = b[3] * b[3] / 12, cos = std::cos(b[4]), sin = std::sin(b[4]);
+        cov.emplace_back(w * cos * cos + h * sin * sin, w * sin * sin + h * cos * cos, (w - h) * cos * sin);
+    }
+    const auto det = [](const cv::Vec3f& m) { return std::max(m[0] * m[1] - m[2] * m[2], 0.0f); };
+    const auto probiou = [&](int i, int j) {
+        const cv::Vec3f sum = cov[i] + cov[j];
+        const float dx = boxes[i][0] - boxes[j][0], dy = boxes[i][1] - boxes[j][1], d = det(sum), eps = 1e-7f;
+        const float dist = (sum[0] * dy * dy + sum[1] * dx * dx - 2 * sum[2] * dx * dy) / (d + eps) / 4;
+        const float shape = std::log(d / (4 * std::sqrt(det(cov[i]) * det(cov[j])) + eps) + eps) / 2;
+        return 1 - std::sqrt(1 - std::exp(-std::max(dist + shape, eps)) + eps);
+    };
+    for (size_t n = 0; n < order.size(); ++n) {
+        const int j = order[n];
+        if (std::none_of(order.begin(), order.begin() + n,
+                         [&](int i) { return class_ids[i] == class_ids[j] && probiou(i, j) > iou_thr; }))
+            keep.push_back(j);
+    }
+    return keep;
+}
+
 inline std::vector<Result> PostprocessObb(const float* data, const std::vector<int64_t>& shape,
                                           float scale, float conf_thr, float iou_thr) {
     std::vector<Result> results;
@@ -250,7 +279,7 @@ inline std::vector<Result> PostprocessObb(const float* data, const std::vector<i
     const int nc = dim1 - 5;
     if (nc <= 0) return results;
     const int a = dim2;
-    std::vector<cv::Rect> boxes;
+    std::vector<cv::Vec<float, 5>> boxes;
     std::vector<float> confidences;
     std::vector<int> class_ids;
     std::vector<Result> candidates;
@@ -263,20 +292,18 @@ inline std::vector<Result> PostprocessObb(const float* data, const std::vector<i
         }
         if (best_score < conf_thr) continue;
         const float cx = data[i] * inv, cy = data[a + i] * inv, w = data[2 * a + i] * inv, h = data[3 * a + i] * inv;
-        boxes.emplace_back(static_cast<int>(cx - 0.5f * w), static_cast<int>(cy - 0.5f * h),
-                           static_cast<int>(w), static_cast<int>(h));
+        boxes.emplace_back(cx, cy, w, h, data[(4 + nc) * a + i]);
         confidences.push_back(best_score);
         class_ids.push_back(best);
         Result r;
         r.class_id = best;
         r.confidence = best_score;
-        r.angle = data[(4 + nc) * a + i];
-        r.box = boxes.back();
+        r.angle = boxes.back()[4];
+        r.box = cv::Rect(static_cast<int>(cx - 0.5f * w), static_cast<int>(cy - 0.5f * h),
+                         static_cast<int>(w), static_cast<int>(h));
         candidates.push_back(r);
     }
-    std::vector<int> keep;
-    cv::dnn::NMSBoxesBatched(boxes, confidences, class_ids, conf_thr, iou_thr, keep);  // axis-aligned proxy NMS
-    for (int idx : keep) results.push_back(candidates[idx]);
+    for (int idx : NMSRotated(boxes, confidences, class_ids, iou_thr)) results.push_back(candidates[idx]);
     return results;
 }
 

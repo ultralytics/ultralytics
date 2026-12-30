@@ -213,8 +213,10 @@ class LoadStreams:
                     n -= 1  # retry this sample without advancing the tracker clock or skipping frames on reopen
                     self.retries[i] += 1
                     LOGGER.warning(f"Stream {i} unresponsive, reconnecting (attempt {self.retries[i]})")
-                    if not cap.open(stream):
-                        time.sleep(1)
+                    if self.retries[i] > 1:
+                        time.sleep(1)  # space attempts even when the stream reopens but has no frames yet
+                    if self.running:  # close() may have been called during the pause
+                        cap.open(stream)
                     continue
                 self.retries[i] = 0
                 if self.cv2_flag == cv2.IMREAD_GRAYSCALE:

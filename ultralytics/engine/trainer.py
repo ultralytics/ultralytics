@@ -1020,21 +1020,20 @@ class BaseTrainer:
 
     def save_metrics(self, metrics):
         """Save training metrics to a CSV file."""
-        keys, vals = list(metrics.keys()), list(metrics.values())
-        n = len(metrics) + 2  # number of cols
-        t = time.time() - self.train_time_start
+        values = (self.epoch + 1, time.time() - self.train_time_start, *metrics.values())
         self.csv.parent.mkdir(parents=True, exist_ok=True)  # ensure parent directory exists
-        if self.epoch == self.start_epoch > 0 and self.csv.exists():
-            # Replace later epochs only once the first resumed epoch has completed.
-            with self.csv.open("r+b") as f:
+        header = "" if self.csv.exists() else ",".join(("epoch", "time", *metrics)) + os.linesep
+        resume = self.epoch == self.start_epoch > 0 and not header
+        with self.csv.open("r+b" if resume else "ab") as f:
+            if resume:  # Overwrite rerun epochs only when the first replacement row is ready.
+                f.readline()  # header
                 for row in f:
-                    epoch = row.partition(b",")[0].strip()
-                    if epoch.isdigit() and int(epoch) > self.epoch:
-                        f.truncate(f.tell() - len(row))
+                    if float(row.partition(b",")[0]) > self.epoch:
+                        f.seek(-len(row), os.SEEK_CUR)
                         break
-        s = "" if self.csv.exists() else ("%s," * n % ("epoch", "time", *keys)).rstrip(",") + "\n"
-        with open(self.csv, "a", encoding="utf-8") as f:
-            f.write(s + ("%.6g," * n % (self.epoch + 1, t, *vals)).rstrip(",") + "\n")
+            f.write((header + ("%.6g," * len(values) % values).rstrip(",") + os.linesep).encode())
+            if resume:
+                f.truncate()
 
     def plot_metrics(self):
         """Plot metrics from a CSV file."""

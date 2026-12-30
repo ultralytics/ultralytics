@@ -349,25 +349,10 @@ class BaseTrainer:
     def _setup_train(self):
         """Configure model, optimizer, dataloaders, and training utilities before the training loop."""
         ckpt = self.setup_model()
+        if self.resume and ckpt:
+            init_seeds(self.args.seed + 2 + RANK + ckpt.get("epoch", -1), deterministic=self.args.deterministic)
         self.model = self.model.to(self.device)
         self.set_model_attributes()
-        if self.resume and ckpt:
-            weights = ckpt.get("ema") or ckpt.get("model")
-            if isinstance(weights, DistillationModel):
-                # The checkpoint stores the student and projector but normally omits the teacher.
-                teacher = weights.teacher_model
-                if teacher is None:
-                    teacher = load_checkpoint(self.args.distill_model)[0]
-                self.model = DistillationModel(student_model=self.model, teacher_model=teacher)
-                self.model.projector.load_state_dict(weights.projector.state_dict())
-            init_seeds(self.args.seed + 2 + RANK + ckpt.get("epoch", -1), deterministic=self.args.deterministic)
-        # channels_last (NHWC) is CUDA-only: lossless and Tensor-Core friendly there, but numerically wrong
-        # on MPS and no benefit on CPU.
-        channels_last = CUDA_NHWC if self.args.channels_last is None else self.args.channels_last
-        if channels_last and self.device.type == "cuda":
-            self.model = self.model.to(memory_format=torch.channels_last)
-        elif self.args.channels_last:
-            LOGGER.warning(f"'channels_last=True' is only supported on CUDA, ignoring on '{self.device.type}'.")
 
         # Check imgsz
         gs = max(int(self.model.stride.max() if hasattr(self.model, "stride") else 32), 32)  # grid size (max stride)
@@ -401,8 +386,6 @@ class BaseTrainer:
         )
         always_freeze_names = [".dfl"]  # always freeze these layers
         freeze_layer_names = [f"model.{x}." for x in freeze_list] + always_freeze_names
-        if isinstance(unwrap_model(self.model), DistillationModel):
-            freeze_layer_names.append("teacher_model.")
         self.freeze_layer_names = freeze_layer_names
         for k, v in self.model.named_parameters():
             # v.register_hook(lambda x: torch.nan_to_num(x))  # NaN to 0 (commented for erratic training results)
@@ -443,11 +426,19 @@ class BaseTrainer:
                 if TORCH_2_4
                 else torch.cuda.amp.GradScaler(enabled=self.amp and self.args.amp != "bf16")
             )
-        # resume training would directly load DistillationModel so check here
-        if self.args.distill_model is not None and not isinstance(unwrap_model(self.model), DistillationModel):
+        if self.args.distill_model is not None:
             self.model = DistillationModel(
                 student_model=self.model, teacher_model=load_checkpoint(self.args.distill_model)[0]
             )
+            if self.resume and ckpt:  # setup_model() restored the student, also restore the trained projector
+                self.model.projector.load_state_dict((ckpt.get("ema") or ckpt["model"]).projector.state_dict())
+        # channels_last (NHWC) is CUDA-only: lossless and Tensor-Core friendly there, but numerically wrong
+        # on MPS and no benefit on CPU.
+        channels_last = CUDA_NHWC if self.args.channels_last is None else self.args.channels_last
+        if channels_last and self.device.type == "cuda":
+            self.model = self.model.to(memory_format=torch.channels_last)
+        elif self.args.channels_last:
+            LOGGER.warning(f"'channels_last=True' is only supported on CUDA, ignoring on '{self.device.type}'.")
         if self.world_size > 1:
             # static_graph=True permits params used >1 time per forward (e.g. flow_model in
             # o2m+o2o pose loss branches) under torch.compile.

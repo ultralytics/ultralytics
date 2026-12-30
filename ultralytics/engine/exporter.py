@@ -845,7 +845,7 @@ class Exporter:
             # Keep a cached CLIP encoder out of the export copy: https://github.com/ultralytics/ultralytics/pull/18445
             memo[id(getattr(model, "clip_model", None))] = None
         model = deepcopy(model, memo).to(self.device)  # copy before the head and names writes below
-        head = getattr(model, "model", [model])[-1]  # foreign modules such as YOLO-NAS have no layer list
+        head = model.model[-1]
         if not getattr(model, "names", None):  # missing, None or empty on legacy and foreign checkpoints
             nc = head.linear.out_features if isinstance(head, Classify) else getattr(head, "nc", 999)
             model.names = default_class_names(nc=nc)
@@ -1001,13 +1001,9 @@ class Exporter:
             raise SystemError(
                 "Edge TPU export only supported on non-aarch64 Linux. See https://coral.ai/docs/edgetpu/compiler"
             )
-        # INT8 zeroes the pixel-space boxes decoded inside YOLO-NAS; tf_wrapper only normalizes Ultralytics heads
-        assert fmt != "edgetpu" or head is not model, "Edge TPU export is not supported for YOLO-NAS models."
         if fmt == "stedgeai":
             # tf_wrapper normalizes only Ultralytics YOLO heads; rotated boxes only survive uniform (square) scaling
-            assert head is not model and not isinstance(head, RTDETRDecoder), (
-                "ST Edge AI export is not supported for YOLO-NAS and RT-DETR models."
-            )
+            assert not isinstance(head, RTDETRDecoder), "ST Edge AI export is not supported for RT-DETR models."
             assert model.task != "obb" or self.imgsz[0] == self.imgsz[1], "ST Edge AI OBB export requires square imgsz."
         self.qat = is_qat(model)  # quantization-aware trained model: ranges are baked in, calibration is a no-op
         if self.qat:
@@ -1744,8 +1740,7 @@ class Exporter:
 
     def _head_scope(self) -> str | None:
         """Return the ONNX node-name scope of the model head, or None when it has no per-level head convs to cut at."""
-        # Foreign models such as YOLO-NAS have no layer list and RT-DETR has no per-level head convs
-        if hasattr(self.model, "model") and self.metadata["head"] != "RTDETRDecoder":
+        if self.metadata["head"] != "RTDETRDecoder":  # RT-DETR has no per-level head convs
             return f"/model.{len(self.model.model) - 1}/"
 
     @try_export

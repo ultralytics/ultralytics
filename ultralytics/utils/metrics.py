@@ -702,8 +702,6 @@ class ConfusionMatrix(DataExportMixin):
             >>> cm_dict = results.confusion_matrix.summary(normalize=True, decimals=5)
             >>> print(cm_dict)
         """
-        import re
-
         names = (
             list(self.names.values())
             if self.task in {"classify", "semantic"}
@@ -711,7 +709,7 @@ class ConfusionMatrix(DataExportMixin):
         )
         clean_names, seen = [], set()
         for name in names:
-            clean_name = re.sub(r"[^a-zA-Z0-9_]", "_", name)
+            clean_name = "".join(c if f"_{c}".isidentifier() else "_" for c in name)  # include combining marks
             original_clean = clean_name
             counter = 1
             while clean_name.lower() in seen:

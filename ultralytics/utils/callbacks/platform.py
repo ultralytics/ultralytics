@@ -7,6 +7,7 @@ import shutil
 import socket
 import sys
 import tempfile
+import traceback
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path, PureWindowsPath
 from time import time
@@ -594,11 +595,20 @@ def on_train_end(trainer):
         LOGGER.info(f"{PREFIX}View results at {ctx['model_url']}")
 
 
+def teardown(trainer):
+    """Stop console capture and report an error that left no checkpoint to resume from."""
+    if ctx := getattr(trainer, "platform", None):
+        ctx["console_logger"].stop_capture()
+        if sys.exc_info()[0] and not trainer.last.exists():
+            data = {"error": traceback.format_exc()}
+            _executor.submit(_send, "training_failed", data, *_get_project_name(trainer), ctx["model_id"])
+
+
 callbacks = {
     "on_pretrain_routine_start": on_pretrain_routine_start,
     "on_pretrain_routine_end": on_pretrain_routine_end,
     "on_fit_epoch_end": on_fit_epoch_end,
     "on_model_save": on_model_save,
     "on_train_end": on_train_end,
-    "teardown": lambda trainer: (ctx := getattr(trainer, "platform", None)) and ctx["console_logger"].stop_capture(),
+    "teardown": teardown,
 }

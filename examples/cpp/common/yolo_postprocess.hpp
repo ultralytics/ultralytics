@@ -93,263 +93,126 @@ inline Task InferTask(const std::vector<std::vector<int64_t>>& shapes, int num_l
 
 // ---- Post-processing --------------------------------------------------------
 
-inline std::vector<Result> PostprocessDetect(const float* data, const std::vector<int64_t>& shape,
-                                             float scale, float conf_thr, float iou_thr) {
+// Read task-specific channels only for surviving predictions.
+template <typename Extra>
+inline std::vector<Result> DecodeBoxes(const float* data, const std::vector<int64_t>& shape, float scale,
+                                       float conf_thr, float iou_thr, Task task, int tail, Extra extra) {
     std::vector<Result> results;
     if (shape.size() < 3) return results;
+    const int rows = static_cast<int>(shape[1]);
+    const int cols = static_cast<int>(shape[2]);
     const float inv = 1.0f / scale;
-    const int dim1 = static_cast<int>(shape[1]);
-    const int dim2 = static_cast<int>(shape[2]);
-    const bool end2end = dim1 > dim2;
 
-    if (end2end) {  // [1, 1000, 6] = x1,y1,x2,y2,conf,cls (already NMS'd)
-        if (dim2 < 6) return results;
-        for (int i = 0; i < dim1; ++i) {
-            const float* row = data + i * dim2;
-            const float conf = row[4];
-            if (conf < conf_thr) continue;
-            Result r;
-            r.class_id = static_cast<int>(std::lround(row[5]));
-            r.confidence = conf;
-            r.box = cv::Rect(static_cast<int>(row[0] * inv), static_cast<int>(row[1] * inv),
-                             static_cast<int>((row[2] - row[0]) * inv), static_cast<int>((row[3] - row[1]) * inv));
-            results.push_back(r);
+    const bool end2end = rows > cols;
+    const int stride = end2end ? 1 : cols;
+    auto read_box = [=](const float* p) -> cv::Rect2f {
+        if (end2end && task != Task::Obb)
+            return {p[0] * inv, p[1] * inv, (p[2] - p[0]) * inv, (p[3] - p[1]) * inv};
+        const float w = p[2 * stride], h = p[3 * stride];
+        const cv::Size2f size(w * inv, h * inv);
+        // Keep OBB scaling before subtraction. Reordering it can move a pixel boundary and change NMS.
+        if (task == Task::Obb) {
+            const float cx = p[0] * inv, cy = p[stride] * inv;
+            return {{cx - size.width * 0.5f, cy - size.height * 0.5f}, size};
+        }
+        return {{(p[0] - w * 0.5f) * inv, (p[stride] - h * 0.5f) * inv}, size};
+    };
+
+    if (end2end) {  // end-to-end [1, 1000, 6 + extras], already NMS'd
+        if (cols < 6 + tail) return results;
+        for (int i = 0; i < rows; ++i) {
+            const float* p = data + i * cols;
+            if (p[4] < conf_thr) continue;
+            Result& r = results.emplace_back();
+            r.class_id = static_cast<int>(std::lround(p[5]));
+            r.confidence = p[4];
+            r.box = read_box(p);
+            extra(r, p + 6, 1, cols - 6);
         }
         return results;
     }
 
-    // Grid [1, 4+nc, 8400]: index the channel-major buffer directly (avoids a full
-    // transpose copy and a per-anchor cv::minMaxLoc) and argmax over the class scores.
-    const int nc = dim1 - 4;
-    if (nc <= 0) return results;
-    const int a = dim2;
+    // Grid [1, 4 + nc + extras, anchors]. Read channel-major scores directly without transposing the output.
+    if (rows < 5 + tail) return results;
+    const int nc = task == Task::Pose ? 1 : rows - 4 - tail;
+    const int extras = rows - 4 - nc;
     std::vector<cv::Rect> boxes;
     std::vector<float> confidences;
-    std::vector<int> class_ids;
-    for (int i = 0; i < a; ++i) {
+    std::vector<int> class_ids, anchors;
+    for (int i = 0; i < cols; ++i) {
         int best = 0;
-        float best_score = data[4 * a + i];
+        float score = data[4 * cols + i];
         for (int c = 1; c < nc; ++c) {
-            const float s = data[(4 + c) * a + i];
-            if (s > best_score) { best_score = s; best = c; }
+            const float s = data[(4 + c) * cols + i];
+            if (s > score) { score = s; best = c; }
         }
-        if (best_score < conf_thr) continue;
-        const float cx = data[i], cy = data[a + i], w = data[2 * a + i], h = data[3 * a + i];
-        boxes.emplace_back(static_cast<int>((cx - 0.5f * w) * inv), static_cast<int>((cy - 0.5f * h) * inv),
-                           static_cast<int>(w * inv), static_cast<int>(h * inv));
-        confidences.push_back(best_score);
+        if (score < conf_thr) continue;
+        // Keep the existing pixel boxes for NMS so subpixel output does not change which predictions survive.
+        const cv::Rect2f box = read_box(data + i);
+        boxes.emplace_back(static_cast<int>(box.x), static_cast<int>(box.y),
+                           static_cast<int>(box.width), static_cast<int>(box.height));
+        confidences.push_back(score);
         class_ids.push_back(best);
+        anchors.push_back(i);
     }
     std::vector<int> keep;
-    cv::dnn::NMSBoxesBatched(boxes, confidences, class_ids, conf_thr, iou_thr, keep);
+    cv::dnn::NMSBoxesBatched(boxes, confidences, class_ids, conf_thr, iou_thr, keep);  // axis-aligned proxy for OBB
+    results.reserve(keep.size());
     for (int idx : keep) {
-        Result r;
+        Result& r = results.emplace_back();
         r.class_id = class_ids[idx];
         r.confidence = confidences[idx];
-        r.box = boxes[idx];
-        results.push_back(r);
+        const float* p = data + anchors[idx];
+        r.box = read_box(p);
+        if (extras) extra(r, p + (4 + nc) * cols, cols, extras);
     }
     return results;
+}
+
+inline std::vector<Result> PostprocessDetect(const float* data, const std::vector<int64_t>& shape,
+                                             float scale, float conf_thr, float iou_thr) {
+    return DecodeBoxes(data, shape, scale, conf_thr, iou_thr, Task::Detect, 0, [](Result&, const float*, int, int) {});
 }
 
 inline std::vector<Result> PostprocessPose(const float* data, const std::vector<int64_t>& shape,
                                            float scale, float conf_thr, float iou_thr) {
-    std::vector<Result> results;
-    if (shape.size() < 3) return results;
     const float inv = 1.0f / scale;
-    const int dim1 = static_cast<int>(shape[1]);
-    const int dim2 = static_cast<int>(shape[2]);
-
-    if (dim1 > dim2) {  // end2end [1, 1000, 6 + nkpt*3]
-        if (dim2 < 6) return results;
-        const int nkpt = (dim2 - 6) / 3;
-        for (int i = 0; i < dim1; ++i) {
-            const float* row = data + i * dim2;
-            const float conf = row[4];
-            if (conf < conf_thr) continue;
-            Result r;
-            r.class_id = static_cast<int>(std::lround(row[5]));
-            r.confidence = conf;
-            r.box = cv::Rect(static_cast<int>(row[0] * inv), static_cast<int>(row[1] * inv),
-                             static_cast<int>((row[2] - row[0]) * inv), static_cast<int>((row[3] - row[1]) * inv));
-            for (int k = 0; k < nkpt; ++k) {
-                const float* kp = row + 6 + k * 3;
-                r.keypoints.emplace_back(kp[0] * inv, kp[1] * inv);
-                r.keypoint_scores.push_back(kp[2]);
-            }
-            results.push_back(r);
+    return DecodeBoxes(data, shape, scale, conf_thr, iou_thr, Task::Pose, 0,
+                       [inv](Result& r, const float* kp, int stride, int count) {
+        for (int k = 0; k < count / 3; ++k) {
+            const float* p = kp + k * 3 * stride;
+            r.keypoints.emplace_back(p[0] * inv, p[stride] * inv);
+            r.keypoint_scores.push_back(p[2 * stride]);
         }
-        return results;
-    }
-
-    // Grid [1, 4+1+nkpt*3, 8400]: direct channel-major indexing (no transpose copy).
-    if (dim1 < 5) return results;
-    const int nkpt = (dim1 - 5) / 3;
-    const int a = dim2;
-    std::vector<cv::Rect> boxes;
-    std::vector<float> confidences;
-    std::vector<std::vector<cv::Point2f>> kpts;
-    std::vector<std::vector<float>> kscores;
-    for (int i = 0; i < a; ++i) {
-        const float conf = data[4 * a + i];
-        if (conf < conf_thr) continue;
-        const float cx = data[i], cy = data[a + i], w = data[2 * a + i], h = data[3 * a + i];
-        boxes.emplace_back(static_cast<int>((cx - 0.5f * w) * inv), static_cast<int>((cy - 0.5f * h) * inv),
-                           static_cast<int>(w * inv), static_cast<int>(h * inv));
-        confidences.push_back(conf);
-        std::vector<cv::Point2f> kp;
-        std::vector<float> ks;
-        for (int k = 0; k < nkpt; ++k) {
-            kp.emplace_back(data[(5 + k * 3) * a + i] * inv, data[(5 + k * 3 + 1) * a + i] * inv);
-            ks.push_back(data[(5 + k * 3 + 2) * a + i]);
-        }
-        kpts.push_back(std::move(kp));
-        kscores.push_back(std::move(ks));
-    }
-    std::vector<int> keep;
-    cv::dnn::NMSBoxes(boxes, confidences, conf_thr, iou_thr, keep);
-    for (int idx : keep) {
-        Result r;
-        r.class_id = 0;
-        r.confidence = confidences[idx];
-        r.box = boxes[idx];
-        r.keypoints = kpts[idx];
-        r.keypoint_scores = kscores[idx];
-        results.push_back(r);
-    }
-    return results;
+    });
 }
 
 inline std::vector<Result> PostprocessObb(const float* data, const std::vector<int64_t>& shape,
                                           float scale, float conf_thr, float iou_thr) {
-    std::vector<Result> results;
-    if (shape.size() < 3) return results;
-    const float inv = 1.0f / scale;
-    const int dim1 = static_cast<int>(shape[1]);
-    const int dim2 = static_cast<int>(shape[2]);
-
-    if (dim1 > dim2) {  // end2end [1, 1000, 7] = cx,cy,w,h,conf,cls,angle
-        if (dim2 < 7) return results;
-        for (int i = 0; i < dim1; ++i) {
-            const float* row = data + i * dim2;
-            const float conf = row[4];
-            if (conf < conf_thr) continue;
-            const float cx = row[0] * inv, cy = row[1] * inv, w = row[2] * inv, h = row[3] * inv;
-            Result r;
-            r.class_id = static_cast<int>(std::lround(row[5]));
-            r.confidence = conf;
-            r.angle = row[6];
-            r.box = cv::Rect(static_cast<int>(cx - 0.5f * w), static_cast<int>(cy - 0.5f * h),
-                             static_cast<int>(w), static_cast<int>(h));
-            results.push_back(r);
-        }
-        return results;
-    }
-
-    // Grid [1, 4+nc+1, 8400]: direct channel-major indexing (no transpose copy).
-    const int nc = dim1 - 5;
-    if (nc <= 0) return results;
-    const int a = dim2;
-    std::vector<cv::Rect> boxes;
-    std::vector<float> confidences;
-    std::vector<int> class_ids;
-    std::vector<Result> candidates;
-    for (int i = 0; i < a; ++i) {
-        int best = 0;
-        float best_score = data[4 * a + i];
-        for (int c = 1; c < nc; ++c) {
-            const float s = data[(4 + c) * a + i];
-            if (s > best_score) { best_score = s; best = c; }
-        }
-        if (best_score < conf_thr) continue;
-        const float cx = data[i] * inv, cy = data[a + i] * inv, w = data[2 * a + i] * inv, h = data[3 * a + i] * inv;
-        boxes.emplace_back(static_cast<int>(cx - 0.5f * w), static_cast<int>(cy - 0.5f * h),
-                           static_cast<int>(w), static_cast<int>(h));
-        confidences.push_back(best_score);
-        class_ids.push_back(best);
-        Result r;
-        r.class_id = best;
-        r.confidence = best_score;
-        r.angle = data[(4 + nc) * a + i];
-        r.box = boxes.back();
-        candidates.push_back(r);
-    }
-    std::vector<int> keep;
-    cv::dnn::NMSBoxesBatched(boxes, confidences, class_ids, conf_thr, iou_thr, keep);  // axis-aligned proxy NMS
-    for (int idx : keep) results.push_back(candidates[idx]);
-    return results;
+    return DecodeBoxes(data, shape, scale, conf_thr, iou_thr, Task::Obb, 1,
+                       [](Result& r, const float* angle, int, int) { r.angle = *angle; });
 }
 
 inline std::vector<Result> PostprocessSegment(const float* det, const std::vector<int64_t>& det_shape,
                                               const float* protos, const std::vector<int64_t>& proto_shape,
                                               float scale, float conf_thr, float iou_thr, int imgsz,
                                               const cv::Size& orig) {
-    if (det_shape.size() < 3 || proto_shape.size() < 4) return {};
-    const float inv = 1.0f / scale;
-    const int dim1 = static_cast<int>(det_shape[1]);
-    const int dim2 = static_cast<int>(det_shape[2]);
-    const bool end2end = dim1 > dim2;
+    if (proto_shape.size() < 4) return {};
     const int pc = static_cast<int>(proto_shape[1]);
     const int mh = static_cast<int>(proto_shape[2]);
     const int mw = static_cast<int>(proto_shape[3]);
     if (pc <= 0 || mh <= 0 || mw <= 0) return {};
     cv::Mat proto_mat(pc, mh * mw, CV_32F, const_cast<float*>(protos));
 
-    std::vector<cv::Rect> boxes;
-    std::vector<float> confidences;
-    std::vector<int> class_ids;
-    std::vector<cv::Mat> coeffs;
-
-    if (end2end) {  // [1, 1000, 6 + pc]
-        if (dim2 < 6 + pc) return {};
-        for (int i = 0; i < dim1; ++i) {
-            const float* row = det + i * dim2;
-            const float conf = row[4];
-            if (conf < conf_thr) continue;
-            boxes.emplace_back(static_cast<int>(row[0] * inv), static_cast<int>(row[1] * inv),
-                               static_cast<int>((row[2] - row[0]) * inv), static_cast<int>((row[3] - row[1]) * inv));
-            confidences.push_back(conf);
-            class_ids.push_back(static_cast<int>(std::lround(row[5])));
-            coeffs.push_back(cv::Mat(1, pc, CV_32F, const_cast<float*>(row + 6)).clone());
-        }
-    } else {  // [1, 4 + nc + pc, 8400]: direct channel-major indexing (no transpose copy).
-        const int nc = dim1 - 4 - pc;
-        if (nc <= 0) return {};
-        const int a = dim2;
-        for (int i = 0; i < a; ++i) {
-            int best = 0;
-            float best_score = det[4 * a + i];
-            for (int c = 1; c < nc; ++c) {
-                const float s = det[(4 + c) * a + i];
-                if (s > best_score) { best_score = s; best = c; }
-            }
-            if (best_score < conf_thr) continue;
-            const float cx = det[i], cy = det[a + i], w = det[2 * a + i], h = det[3 * a + i];
-            boxes.emplace_back(static_cast<int>((cx - 0.5f * w) * inv), static_cast<int>((cy - 0.5f * h) * inv),
-                               static_cast<int>(w * inv), static_cast<int>(h * inv));
-            confidences.push_back(best_score);
-            class_ids.push_back(best);
-            cv::Mat coeff(1, pc, CV_32F);
-            for (int j = 0; j < pc; ++j) coeff.at<float>(0, j) = det[(4 + nc + j) * a + i];
-            coeffs.push_back(coeff);
-        }
-    }
-
-    std::vector<int> keep;
-    if (end2end) {
-        keep.resize(boxes.size());
-        for (size_t i = 0; i < keep.size(); ++i) keep[i] = static_cast<int>(i);
-    } else {
-        cv::dnn::NMSBoxesBatched(boxes, confidences, class_ids, conf_thr, iou_thr, keep);
-    }
-
     const int new_w = std::clamp(static_cast<int>(std::round(orig.width * scale)), 1, imgsz);
     const int new_h = std::clamp(static_cast<int>(std::round(orig.height * scale)), 1, imgsz);
 
-    std::vector<Result> results;
-    for (int idx : keep) {
-        cv::Mat mask_flat = coeffs[idx] * proto_mat;  // 1 x (mh*mw)
-        cv::Mat mask = mask_flat.reshape(1, mh);      // mh x mw
+    cv::Mat coeff(1, pc, CV_32F);
+    return DecodeBoxes(det, det_shape, scale, conf_thr, iou_thr, Task::Segment, pc,
+                       [&](Result& r, const float* weights, int stride, int) {
+        for (int j = 0; j < pc; ++j) coeff.at<float>(0, j) = weights[j * stride];
+        cv::Mat mask_flat = coeff * proto_mat;  // 1 x (mh*mw)
+        cv::Mat mask = mask_flat.reshape(1, mh);  // mh x mw
         cv::Mat neg, sig;
         cv::exp(-mask, neg);
         sig = 1.0 / (1.0 + neg);
@@ -359,17 +222,10 @@ inline std::vector<Result> PostprocessSegment(const float* det, const std::vecto
         cv::Mat mask_orig;
         cv::resize(valid, mask_orig, orig, 0, 0, cv::INTER_LINEAR);
         cv::Mat binary = mask_orig > 0.5f;
-        cv::Mat cropped = cv::Mat::zeros(orig, CV_8U);
-        cv::Rect b = boxes[idx] & cv::Rect(0, 0, orig.width, orig.height);
-        if (b.area() > 0) binary(b).copyTo(cropped(b));
-        Result r;
-        r.class_id = class_ids[idx];
-        r.confidence = confidences[idx];
-        r.box = boxes[idx];
-        r.mask = cropped;
-        results.push_back(r);
-    }
-    return results;
+        r.mask = cv::Mat::zeros(orig, CV_8U);
+        const cv::Rect b = cv::Rect(r.box) & cv::Rect(0, 0, orig.width, orig.height);
+        if (b.area() > 0) binary(b).copyTo(r.mask(b));
+    });
 }
 
 // Semantic output is a [1, H, W] class map or [1, nc, H, W] logits.

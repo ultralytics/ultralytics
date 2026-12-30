@@ -20,8 +20,14 @@ from ultralytics.utils.plotting import FONT, Annotator, colors, save_one_box
 
 
 def _index(data, idx):
-    """Keep torch masks boolean when indexing NumPy arrays, which read a one-element tensor as an integer."""
-    return data[idx.cpu().numpy() if isinstance(data, np.ndarray) and isinstance(idx, torch.Tensor) else idx]
+    """Index predictions without passing negative strides to PyTorch or scalarizing one-element boolean masks."""
+    if isinstance(idx, slice) and idx.step is not None and idx.step < 0:
+        idx = range(*idx.indices(len(data)))  # torch rejects negative steps, NumPy returns a negative-stride view
+    elif isinstance(data, torch.Tensor) and isinstance(idx, np.ndarray) and any(s < 0 for s in idx.strides):
+        idx = idx.copy()  # e.g. scores.argsort()[::-1]
+    elif isinstance(data, np.ndarray) and isinstance(idx, torch.Tensor):
+        idx = idx.cpu().numpy()
+    return data[idx]
 
 
 class BaseTensor(SimpleClass):

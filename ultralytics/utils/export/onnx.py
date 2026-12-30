@@ -307,6 +307,9 @@ def save_head_tail(onnx_file, output_dir, inputs, graph):
 
     tail = output_dir / "tail.onnx"
     if inputs:
-        onnx.utils.extract_model(str(onnx_file), str(tail), inputs, [x.name for x in graph.output])
+        model = onnx.shape_inference.infer_shapes(onnx.load(onnx_file))
+        model.graph.value_info.extend(x for x in model.graph.output if x.name in inputs)  # passthroughs for onnx<1.19
+        onnx.save(onnx.utils.Extractor(model).extract_model(inputs, [x.name for x in graph.output]), tail)
+        onnx.checker.check_model(str(tail))
     else:
         tail.unlink(missing_ok=True)

@@ -826,7 +826,6 @@ class Results(SimpleClass, DataExportMixin):
             return str(txt_file)
         is_obb = self.obb is not None
         boxes = self.obb if is_obb else self.boxes
-        masks = self.masks
         probs = self.probs
         kpts = self.keypoints
         texts = []
@@ -842,29 +841,22 @@ class Results(SimpleClass, DataExportMixin):
                 if kpts.has_visible:
                     keypoints = torch.cat((torch.as_tensor(keypoints), torch.as_tensor(kpts.conf)[..., None]), 2)
                 keypoints = keypoints.reshape(len(kpts), -1).tolist()
-            segments = masks.xyn if masks else None
+            segments = self.masks.xyn if self.masks else None
+            rows = segments or (boxes.xyxyxyxyn if is_obb else boxes.xywhn).reshape(len(boxes), -1).tolist()
             classes, confs = boxes.cls.tolist(), boxes.conf.tolist() if save_conf else None
             ids = boxes.id.tolist() if boxes.is_track else None
             tail = " %d" if ids is not None else ""
-            coords = fmt = None
-            if not segments:
-                coords = (boxes.xyxyxyxyn if is_obb else boxes.xywhn).reshape(len(boxes), -1).tolist()
-                n = len(coords[0]) + (len(keypoints[0]) if kpts is not None else 0) + bool(save_conf)
-                fmt = f"%d{' %g' * n}{tail}"
-            for j, c in enumerate(classes):
+            for j, row in enumerate(rows):
                 if segments:
-                    seg = segments[j]
-                    if len(seg) < 3:  # fewer than 3 points is not a polygon, and writes a row no loader accepts
+                    if len(row) < 3:  # fewer than 3 points is not a polygon, and writes a row no loader accepts
                         continue
-                    row = seg.reshape(-1).tolist()  # mask.xyn is (n, 2); flatten to match the other row formats
-                else:
-                    row = coords[j]
+                    row = row.reshape(-1).tolist()
                 if kpts is not None:
                     row.extend(keypoints[j])
                 if confs is not None:
                     row.append(confs[j])
-                line = (c, *row, ids[j]) if ids is not None else (c, *row)
-                texts.append((fmt or f"%d{' %g' * len(row)}{tail}") % line)
+                line = (classes[j], *row, ids[j]) if ids is not None else (classes[j], *row)
+                texts.append(("%d" + " %g" * len(row) + tail) % line)
 
         if texts:
             Path(txt_file).parent.mkdir(parents=True, exist_ok=True)  # make directory

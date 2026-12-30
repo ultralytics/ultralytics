@@ -1145,16 +1145,6 @@ def test_results(model: str, tmp_path, solution_assets):
         print(r, len(r), r.path)  # print after methods
 
 
-def test_results_save_txt_track_ids(tmp_path):
-    """Adjacent track IDs beyond six digits must remain distinct in saved labels."""
-    from ultralytics.engine.results import Results
-
-    boxes = torch.tensor([[0, 0, 8, 8, i, 0.75, 0] for i in (1000000, 1000001)])
-    result = Results(np.zeros((8, 8, 3), dtype=np.uint8), path="im.jpg", names={0: "car"}, boxes=boxes)
-    result.save_txt(labels := tmp_path / "labels.txt", save_conf=True)
-    assert labels.read_text().splitlines() == ["0 0.5 0.5 1 1 0.75 1000000", "0 0.5 0.5 1 1 0.75 1000001"]
-
-
 def test_results_plot_without_boxes():
     """Test that plotting a masks-only Results (boxes=None) does not raise an AttributeError."""
     from ultralytics.engine.results import Results

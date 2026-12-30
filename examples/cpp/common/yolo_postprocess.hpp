@@ -111,8 +111,10 @@ inline std::vector<Result> DecodeBoxes(const float* data, const std::vector<int6
         const float w = p[2 * stride], h = p[3 * stride];
         const cv::Size2f size(w * inv, h * inv);
         // Keep OBB scaling before subtraction. Reordering it can move a pixel boundary and change NMS.
-        if (task == Task::Obb)
-            return {{p[0] * inv - size.width * 0.5f, p[stride] * inv - size.height * 0.5f}, size};
+        if (task == Task::Obb) {
+            const float cx = p[0] * inv, cy = p[stride] * inv;
+            return {{cx - size.width * 0.5f, cy - size.height * 0.5f}, size};
+        }
         return {{(p[0] - w * 0.5f) * inv, (p[stride] - h * 0.5f) * inv}, size};
     };
 

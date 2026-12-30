@@ -208,7 +208,7 @@ class LoadStreams:
                     continue
                 success, im = cap.read()
                 if not success or im is None:
-                    if self.retries[i] >= (10 if math.isinf(f) else 1):
+                    if not self.running or self.retries[i] >= (10 if math.isinf(f) else 1):
                         break
                     self.retries[i] += 1
                     LOGGER.warning(f"Stream {i} unresponsive, reconnecting (attempt {self.retries[i]})")
@@ -249,11 +249,9 @@ class LoadStreams:
         for i in range(self.bs):
             with self.new_frame:  # wait until a frame is available in each buffer, waking as soon as one is stored
                 while not self.imgs[i] and self.threads[i].is_alive():
-                    if self.retries[i]:  # fill missing batch slots only while another stream is live
-                        ready = self.new_frame.wait_for(lambda i=i: self.imgs[i], 1 / min(self.fps))
-                        if not ready and not all(self.retries):
-                            self.imgs[i].append((np.zeros(self.shape[i], dtype=np.uint8), self.frame_indices[i]))
-                    elif not self.new_frame.wait(1 / min(self.fps)):
+                    if self.retries[i] and not all(self.retries):  # the remaining live streams pace the batch
+                        self.imgs[i].append((np.zeros(self.shape[i], dtype=np.uint8), self.frame_indices[i]))
+                    elif not self.new_frame.wait(1 / min(self.fps)) and not self.retries[i]:
                         LOGGER.warning(f"Waiting for stream {i}")
                 frame = self.imgs[i].pop(0) if self.imgs[i] else None  # unbuffered readers store only the latest
             if frame is None:  # the reader stopped

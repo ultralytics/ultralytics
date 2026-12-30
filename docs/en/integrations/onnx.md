@@ -277,11 +277,11 @@ The tables below compare PyTorch with FP32, FP16, and INT8 ONNX models of every 
 
     | Model   | PyTorch | ONNX FP32 | ONNX FP16 | ONNX INT8 |
     | ------- | ------- | --------- | --------- | --------- |
-    | YOLO26n | 40.8    | 40.9      | 40.9      | 39.1      |
-    | YOLO26s | 48.6    | 48.5      | 48.5      | 46.0      |
-    | YOLO26m | 53.1    | 53.2      | 53.2      | 51.4      |
-    | YOLO26l | 55.0    | 54.9      | 54.8      | 53.0      |
-    | YOLO26x | 57.5    | 57.5      | 57.4      | 56.0      |
+    | YOLO26n | 40.8    | 40.9      | 40.9      | 39.6      |
+    | YOLO26s | 48.6    | 48.5      | 48.5      | 47.4      |
+    | YOLO26m | 53.1    | 53.2      | 53.2      | 52.2      |
+    | YOLO26l | 55.0    | 54.9      | 54.8      | 53.9      |
+    | YOLO26x | 57.5    | 57.5      | 57.4      | 56.8      |
 
 === "Size"
 
@@ -300,12 +300,12 @@ The tables below compare PyTorch with FP32, FP16, and INT8 ONNX models of every 
 | Metric                  | PyTorch | ONNX FP32 | ONNX FP16 | ONNX INT8 |
 | ----------------------- | ------- | --------- | --------- | --------- |
 | Latency (ms/image)      | 8.7     | 15.6      | 16.4      | 27.5      |
-| mAP<sup>val</sup> 50-95 | 40.8    | 40.9      | 40.9      | 39.1      |
+| mAP<sup>val</sup> 50-95 | 40.8    | 40.9      | 40.9      | 39.6      |
 
 - **FP16** halved the file size within 0.1 mAP of FP32 and ran up to 1.5 times faster than FP32 on the GPU (slightly slower for YOLO26n), with no speedup on the CPU.
-- **INT8** gave the smallest file but lost 1.5 to 2.5 mAP and ran slower than FP32 on both the GPU and the CPU.
+- **INT8** gave the smallest file but lost 0.7 to 1.3 mAP and ran slower than FP32 on both the GPU and the CPU.
 
-Measured with `ultralytics` 8.4.224, ONNX Runtime 1.32.0, PyTorch 2.15.0, and CUDA 13.2 at `batch=1`. Latency is the inference stage that `val` reports and does not include preprocessing or postprocessing. INT8 models were calibrated on the first 512 COCO train2017 images (`data=coco.yaml split=train fraction=512`).
+Measured with `ultralytics` 8.4.224, ONNX Runtime 1.32.0, PyTorch 2.15.0, and CUDA 13.2 at `batch=1`, except the INT8 accuracy, measured after 8.4.267 on the CPU. Latency is the inference stage that `val` reports and does not include preprocessing or postprocessing. INT8 models were calibrated on the first 512 COCO train2017 images (`data=coco.yaml split=train fraction=512`).
 
 ## About ONNX
 

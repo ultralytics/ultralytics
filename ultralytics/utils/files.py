@@ -152,7 +152,8 @@ def increment_path(path: str | Path, exist_ok: bool = False, sep: str = "-", mkd
 
     if mkdir:
         try:
-            path.resolve().mkdir(parents=True, exist_ok=exist_ok)  # make directory, also behind a dangling link
+            # make directory, or the missing target of a dangling link
+            (path.resolve() if os.path.lexists(path) else path).mkdir(parents=True, exist_ok=exist_ok)
         except FileExistsError:
             if exist_ok or not path.exists():  # a file is in the way
                 raise

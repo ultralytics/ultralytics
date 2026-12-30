@@ -747,6 +747,14 @@ def unset_deterministic():
     os.environ.pop("PYTHONHASHSEED", None)
 
 
+@functools.lru_cache
+def _linear_weights(n, size, scale_factor, align_corners, dtype, device):
+    """Return the (n, size) weights of the native 1D linear kernel, which deterministic mode keeps native."""
+    with torch.inference_mode(False):  # validation creates weights that training reuses
+        eye = torch.eye(n, device=device, dtype=dtype)[None]
+        return F.interpolate(eye, size, scale_factor, "linear", align_corners)[0]
+
+
 def interpolate_bilinear(x, size=None, scale_factor=None, align_corners=False):
     """Bilinearly resize a 4D tensor, as matmuls where deterministic mode makes torch decompose the native kernel.
 
@@ -763,11 +771,12 @@ def interpolate_bilinear(x, size=None, scale_factor=None, align_corners=False):
     if x.device.type == "cpu" or not decomposed or not torch.are_deterministic_algorithms_enabled():
         return F.interpolate(x, size, scale_factor, "bilinear", align_corners)
     with autocast(False, x.device.type):  # keep the input dtype, as the native kernel does
-        h, w = (  # per-axis weights from the native 1D linear kernel, which deterministic mode keeps native
-            F.interpolate(torch.eye(n, device=x.device, dtype=x.dtype)[None], s, scale_factor, "linear", align_corners)
+        h, w = (
+            _linear_weights(n, s, scale_factor, align_corners, x.dtype, x.device)
             for n, s in zip(x.shape[-2:], size or (None, None))
         )
-        return h[0].T @ x @ w[0]
+        # Real copies of h, as matmul broadcasts it with stride 0 and CUDA 13.2 reads past the end of such FP16 matrices
+        return h.T.repeat(*x.shape[:2], 1, 1) @ x @ w
 
 
 class ModelEMA:

@@ -826,7 +826,6 @@ class Results(SimpleClass, DataExportMixin):
             return str(txt_file)
         is_obb = self.obb is not None
         boxes = self.obb if is_obb else self.boxes
-        masks = self.masks
         probs = self.probs
         kpts = self.keypoints
         texts = []
@@ -836,28 +835,28 @@ class Results(SimpleClass, DataExportMixin):
         elif boxes:
             # Detect/segment/pose
             boxes = boxes.cpu()  # one host transfer avoids per-box GPU syncs in the loop below
-            coords = (boxes.xyxyxyxyn if is_obb else boxes.xywhn).reshape(len(boxes), -1).tolist()
             if kpts is not None:
                 kpts = kpts.cpu()
                 keypoints = kpts.xyn
                 if kpts.has_visible:
                     keypoints = torch.cat((torch.as_tensor(keypoints), torch.as_tensor(kpts.conf)[..., None]), 2)
                 keypoints = keypoints.reshape(len(kpts), -1).tolist()
-            segments = masks.xyn if masks else None
-            classes, confs = boxes.cls.tolist(), boxes.conf.tolist()
+            segments = self.masks.xyn if self.masks else None
+            rows = segments or (boxes.xyxyxyxyn if is_obb else boxes.xywhn).reshape(len(boxes), -1).tolist()
+            classes, confs = boxes.cls.tolist(), boxes.conf.tolist() if save_conf else None
             ids = boxes.id.tolist() if boxes.is_track else None
-            for j in range(len(coords)):
-                c, conf, id = int(classes[j]), confs[j], int(ids[j]) if ids is not None else None
-                line = (c, *coords[j])
-                if segments is not None:
-                    seg = segments[j]
-                    if len(seg) < 3:  # fewer than 3 points is not a polygon, and writes a row no loader accepts
+            tail = " %d" if ids is not None else ""
+            for j, row in enumerate(rows):
+                if segments:
+                    if len(row) < 3:  # fewer than 3 points is not a polygon, and writes a row no loader accepts
                         continue
-                    line = (c, *seg.reshape(-1))  # mask.xyn is (n, 2); flatten to match the other row formats
+                    row = row.reshape(-1).tolist()
                 if kpts is not None:
-                    line += (*keypoints[j],)
-                line += (conf,) * save_conf + (() if id is None else (id,))
-                texts.append(("%g " * len(line)).rstrip() % line)
+                    row = row + keypoints[j]
+                if confs is not None:
+                    row.append(confs[j])
+                line = (classes[j], *row, ids[j]) if ids is not None else (classes[j], *row)
+                texts.append(("%d" + " %g" * len(row) + tail) % line)
 
         if texts:
             Path(txt_file).parent.mkdir(parents=True, exist_ok=True)  # make directory

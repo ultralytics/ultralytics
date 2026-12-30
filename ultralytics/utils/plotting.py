@@ -241,8 +241,7 @@ def _spectral_lut() -> np.ndarray:
     return rgb.round().astype(np.uint8)[:, ::-1].reshape(256, 1, 3)  # RGB→BGR for cv2 convention
 
 
-_SPECTRAL_LUT = _spectral_lut()
-_DEPTH_CMAPS = {"inferno": cv2.COLORMAP_INFERNO, "jet": cv2.COLORMAP_JET, "spectral": None}
+_DEPTH_CMAPS = {"inferno": cv2.COLORMAP_INFERNO, "jet": cv2.COLORMAP_JET, "spectral": _spectral_lut()}
 
 
 def colorize_depth(
@@ -282,8 +281,7 @@ def colorize_depth(
         vmax = vmin + 1e-6
     dn = np.clip((v - vmin) / (vmax - vmin), 0.0, 1.0)
     dn[~valid] = 0
-    lut = _SPECTRAL_LUT if cmap == "spectral" else _DEPTH_CMAPS[cmap]
-    color = cv2.applyColorMap((dn * 255).astype(np.uint8), lut)  # BGR
+    color = cv2.applyColorMap((dn * 255).astype(np.uint8), _DEPTH_CMAPS[cmap])  # BGR
     color[~valid] = 0
     return color
 

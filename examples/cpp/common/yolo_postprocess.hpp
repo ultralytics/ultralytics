@@ -128,7 +128,7 @@ inline std::vector<Result> DecodeBoxes(const float* data, const std::vector<int6
     if (rows < 5 + tail) return results;
     const int nc = task == Task::Pose ? 1 : rows - 4 - tail;
     const int extras = rows - 4 - nc;
-    std::vector<cv::Rect2d> boxes;  // OpenCV's floating-point NMS overload
+    std::vector<cv::Rect> boxes;
     std::vector<float> confidences;
     std::vector<int> class_ids, anchors;
     for (int i = 0; i < cols; ++i) {
@@ -139,10 +139,13 @@ inline std::vector<Result> DecodeBoxes(const float* data, const std::vector<int6
             if (s > score) { score = s; best = c; }
         }
         if (score < conf_thr) continue;
-        boxes.push_back(CenterBox(data + i, cols, inv));
+        // Keep the existing pixel boxes for NMS so subpixel output does not change which predictions survive.
+        const cv::Rect2f box = CenterBox(data + i, cols, inv);
+        boxes.emplace_back(static_cast<int>(box.x), static_cast<int>(box.y),
+                           static_cast<int>(box.width), static_cast<int>(box.height));
         confidences.push_back(score);
         class_ids.push_back(best);
-        if (extras) anchors.push_back(i);
+        anchors.push_back(i);
     }
     std::vector<int> keep;
     cv::dnn::NMSBoxesBatched(boxes, confidences, class_ids, conf_thr, iou_thr, keep);  // axis-aligned proxy for OBB
@@ -151,8 +154,9 @@ inline std::vector<Result> DecodeBoxes(const float* data, const std::vector<int6
         Result& r = results.emplace_back();
         r.class_id = class_ids[idx];
         r.confidence = confidences[idx];
-        r.box = boxes[idx];
-        if (extras) extra(r, data + (4 + nc) * cols + anchors[idx], cols, extras);
+        const float* p = data + anchors[idx];
+        r.box = CenterBox(p, cols, inv);
+        if (extras) extra(r, p + (4 + nc) * cols, cols, extras);
     }
     return results;
 }

@@ -9,7 +9,7 @@ import torch
 
 from ultralytics.cfg import TASKS, TRACK_TASKS
 from ultralytics.engine.results import Boxes
-from ultralytics.utils import MACOS, MACOS_VERSION, YAML, IterableSimpleNamespace
+from ultralytics.utils import LOGGER, MACOS, MACOS_VERSION, YAML, IterableSimpleNamespace
 from ultralytics.utils.checks import check_version, check_yaml
 from ultralytics.utils.ops import clip_boxes
 from ultralytics.utils.torch_utils import TORCH_2_1
@@ -73,7 +73,6 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
 
     tracker = check_yaml(predictor.args.tracker)
     cfg = IterableSimpleNamespace(**YAML.load(tracker))
-    cfg.device = predictor.device  # run any ReID encoder on the predictor's device
     if cfg.tracker_type not in TRACKER_MAP:
         raise AssertionError(f"Only {sorted(TRACKER_MAP)} are supported for now, but got '{cfg.tracker_type}'")
 
@@ -85,11 +84,7 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
         del predictor._orig_postprocess
     spatial = cfg.tracker_type == "ultralytics-tracker"
     predictor._embed = None  # Detect feature maps for `BasePredictor.inference` to request from the model
-    if (
-        (spatial or cfg.tracker_type in {"botsort", "tracktrack", "deepocsort"})
-        and getattr(cfg, "with_reid", False)
-        and (spatial or getattr(cfg, "model", "auto") == "auto")
-    ):
+    if (spatial or cfg.tracker_type in {"botsort", "tracktrack", "deepocsort"}) and getattr(cfg, "with_reid", False):
         from ultralytics.nn.modules.head import Detect
 
         head = getattr(predictor.model.model, "model", [None])[-1] if predictor.model.format == "pt" else None
@@ -101,7 +96,10 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
             predictor._embed = None  # Older MPS runtimes lack device bilinear grid sampling.
         if not predictor._embed:
             if not spatial:
-                cfg.model = "yolo26n-cls.pt"
+                cfg.with_reid = False
+                LOGGER.warning(
+                    f"'with_reid=True' needs a PyTorch YOLO model with NMS, {cfg.tracker_type} tracks by motion only."
+                )
         else:
 
             def hook(module, input, output):

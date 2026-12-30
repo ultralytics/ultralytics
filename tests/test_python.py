@@ -793,20 +793,20 @@ def test_kalman_update_keeps_covariance_symmetric():
 
 
 @pytest.mark.parametrize("tracker_type", ["botsort", "deepocsort", "tracktrack", "ultralytics-tracker"])
-def test_track_reid_auto_user_detections(tracker_type):
-    """Native ReID (model='auto') must track user-supplied detections cleanly without encoding raw frame rows."""
+def test_track_reid_user_detections(tracker_type):
+    """ReID trackers must track user-supplied detections, which carry no appearance features."""
     from ultralytics.engine.results import Boxes
     from ultralytics.trackers.track import TRACKER_MAP
     from ultralytics.utils import ROOT, YAML, IterableSimpleNamespace
 
-    cfg = {**YAML.load(ROOT / f"cfg/trackers/{tracker_type}.yaml"), "with_reid": True, "model": "auto"}
+    cfg = {**YAML.load(ROOT / f"cfg/trackers/{tracker_type}.yaml"), "with_reid": True}
     tracker = TRACKER_MAP[tracker_type](IterableSimpleNamespace(**cfg))
-    img = np.full((640, 640, 3), 128, dtype=np.uint8)  # nonzero so bogus frame-derived features would not be dropped
+    img = np.full((640, 640, 3), 128, dtype=np.uint8)
     data = torch.tensor([[10, 10, 50, 50, 0.9, 0], [200, 200, 260, 260, 0.9, 0]], dtype=torch.float32)
     boxes = Boxes(data, img.shape[:2])
-    for _ in range(3):  # frame 2 used to crash in embedding_distance after storing image rows as track features
+    for _ in range(3):
         tracks = tracker.update(boxes, img)
-    assert len(tracks) == 2, f"native-ReID tracker must keep tracking without feats:\n{tracks}"
+    assert len(tracks) == 2, f"ReID tracker must keep tracking without feats:\n{tracks}"
     if tracker_type == "ultralytics-tracker":
         ids = tracks[:, 4].astype(int).tolist()
         feats = np.eye(len(ids), 16, dtype=np.float32)
@@ -818,8 +818,8 @@ def test_track_reid_auto_user_detections(tracker_type):
         assert all((forecast[i] > now[i]).all() for i in (1, 3))
         tracker.update(missing, dt=1.1)
         assert tracker.update(boxes, feats=feats, dt=0.1)[:, 4].tolist() == ids
-        smoothed = tracker.estimate(ids[0], last + 0.5)
-        assert all((smoothed[i] < forecast[i]).all() for i in (1, 3))
+        with pytest.raises(ValueError):
+            tracker.estimate(ids[0], last)
         tracker.update(missing, dt=10.1)
         assert not tracker.data["id"].size
         assert [track.track_id for track in tracker.removed_stracks_frame] == ids
@@ -862,10 +862,10 @@ def test_track_stream(model, tmp_path, solution_assets):
 
     if name == "yolo26n.pt":
         # Test Global Motion Compensation (GMC) methods and ReID on botsort
-        for gmc, reidm in zip(["orb", "sift", "ecc"], ["auto", "auto", "yolo26n-cls.pt"]):
+        for gmc in ("orb", "sift", "ecc"):
             default_args = YAML.load(ROOT / "cfg/trackers/botsort.yaml")
             custom_yaml = tmp_path / f"botsort-{gmc}.yaml"
-            YAML.save(custom_yaml, {**default_args, "gmc_method": gmc, "with_reid": True, "model": reidm})
+            YAML.save(custom_yaml, {**default_args, "gmc_method": gmc, "with_reid": True})
             model.track(video_url, imgsz=160, tracker=custom_yaml)
 
         # Track segmentation masks with default Ultralytics Tracker and two streams from a .streams manifest

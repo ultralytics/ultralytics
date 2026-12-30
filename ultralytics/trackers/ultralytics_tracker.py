@@ -24,9 +24,6 @@ _GRID_Y = np.linspace(0.08, 0.92, 12, dtype=np.float32)[None, :]
 _GRID_X = np.linspace(0.18, 0.82, 6, dtype=np.float32)[None, :]
 _H_LUT = ((np.arange(256, dtype=np.uint16) * 8) // 180).astype(np.intp)
 _MOTION = ("state", "velocity", "variance", "cross", "velocity_variance")
-# Columns of a stored history endpoint: time, camera pose, P3 time, P3 availability, the four-wide _MOTION fields,
-# the two motion residuals, then the P3 mean and variance. _remember writes them in this order.
-_POSE, _P3_TIME, _P3_KNOWN, _MOTION_COLUMNS, _RESIDUAL, _P3 = slice(1, 10), 10, 11, slice(12, 32), slice(32, 34), 34
 
 
 @lru_cache(maxsize=32)
@@ -112,7 +109,7 @@ def _warp_motion(state, velocity, variance, cross, velocity_variance, warp):
 
 
 def _advance_motion(state, velocity, variance, cross, velocity_variance, residual_noise, dt):
-    """Propagate the live and interpolated motion posteriors with the same transition."""
+    """Propagate the live motion posterior over dt seconds."""
     decay, step, integral, integrated = _transition(dt)
     state += step * velocity
     velocity *= decay
@@ -149,11 +146,9 @@ class UltralyticsTracker:
         self.reset()
 
     def reset(self):
-        """Clear sequence-local identities, scene statistics and camera coordinates."""
+        """Clear sequence-local identities, scene statistics, and camera state."""
         self.data = {}
         self.camera = GMC()
-        self.pose = np.eye(3)
-        self.gaps = {}
         self.removed_stracks_frame = []
         self.next_id = 1
         self.background = self.between = self.color_bg = self.color_var = None
@@ -715,7 +710,6 @@ class UltralyticsTracker:
             keep = self._keep(self.time)
             if not keep.all():
                 for identity in d["id"][~keep]:
-                    self.gaps.pop(identity, None)
                     retired = BaseTrack()
                     retired.track_id = int(identity)
                     retired.mark_removed()
@@ -731,7 +725,6 @@ class UltralyticsTracker:
         warp = camera_warp
         if warp is None:
             warp = self.camera._apply_retained_sparseoptflow(img) if img is not None else np.eye(2, 3, dtype=np.float32)
-        self.pose[:2] = warp @ self.pose
         quadrants = None
         if count:
             if motion_prior is None:
@@ -825,7 +818,6 @@ class UltralyticsTracker:
         seen = (match >= 0).nonzero()[0]
         k = match[seen]
         if len(k):
-            self._remember(k, dt)
             # Strong observations can start immediately. Otherwise require repeated, consistent evidence.
             score = conf[seen]
             confidence, hits, integral = d["confidence"][k], d["hits"][k], d["evidence"][k]
@@ -868,7 +860,6 @@ class UltralyticsTracker:
                     vis = self._visibility(coords, size, cls, prob, shape)
                     obs = np.arange(len(ids))
                     self._update_matches(obs, ids, np.ones(len(ids), bool), (coords, state, size), prob, vis, dt, pred)
-                    self._remember(ids, dt)
                     d["reported"][ids] = d["trusted"][ids] = self.time
                     k = np.concatenate((k, ids))
                     measured = np.concatenate((measured, coords))
@@ -892,118 +883,32 @@ class UltralyticsTracker:
         out[:, :-4], out[:, -4], out[:, -3], out[:, -2], out[:, -1] = output, d["id"][k], scores, d["label"][k], indices
         return out
 
-    def _remember(self, indices, dt):
-        """Keep two observed endpoints in each identity's row and the most recent gap per surviving identity."""
-        d = self.data
-        columns = [  # endpoint columns from _P3_TIME onward
-            d["appearance_time"][:, None],
-            d["has_feature"][:, None],
-            *(d[k] for k in _MOTION),
-            d["innovation_mean"],
-        ]
-        if "appearance" in d:
-            columns += [d["appearance"], d["appearance_var"]]
-        right = np.concatenate(columns, 1)[indices]
-        # Identities born this frame, and P3 columns first seen after births, start without stored endpoints.
-        width = _P3_TIME + right.shape[1]
-        history = d["history"] if "history" in d else np.empty((0, 2, width))
-        if history.shape[2] < width:
-            history = np.concatenate((history, np.full((len(history), 2, width - history.shape[2]), np.nan)), 2)
-        if len(history) < len(d["id"]):
-            history = np.concatenate((history, np.full((len(d["id"]) - len(history), 2, width), np.nan)))
-        d["history"] = history
-        history[indices, 0] = history[indices, 1]
-        history[indices, 1, 0] = self.time
-        history[indices, 1, _POSE] = self.pose.ravel()
-        history[indices, 1, _P3_TIME:] = right
-        for i in indices[self.time - history[indices, 0, 0] > 1.5 * dt]:
-            self.gaps[d["id"][i]] = history[i].copy()
-
-    def _snapshot(self, endpoint):
-        """Unpack a stored endpoint as time, pose, motion, residual noise, P3 mean, P3 variance and P3 time."""
-        if np.isnan(endpoint[0]):
-            return None
-        feat = spread = None
-        if endpoint[_P3_KNOWN]:
-            feat, spread = endpoint[_P3:].reshape(2, -1).astype(self.data["appearance"].dtype)
-        return (
-            float(endpoint[0]),
-            endpoint[_POSE].reshape(3, 3),
-            endpoint[_MOTION_COLUMNS].reshape(len(_MOTION), 4),
-            2 * np.minimum(4, endpoint[_RESIDUAL] ** 2),
-            feat,
-            spread,
-            endpoint[_P3_TIME],
-        )
-
-    @staticmethod
-    def _trajectory(snapshot, time, pose):
-        """Propagate the four position/velocity pairs into the requested camera coordinates."""
-        last, origin, state, extra = snapshot[:4]
-        x, v, p, c, u = state.astype(np.float64)  # copy: the motion updates below work in place
-        if pose is not origin:
-            warp = np.linalg.solve(origin.T, pose.T).T[:2]
-            _warp_motion(x, v, p, c, u, warp)
-        _, c, u = _advance_motion(x, v, p, c, u, extra, time - last)
-        cov = np.empty((4, 2, 2))
-        cov[:, 0, 0] = p
-        cov[:, 0, 1] = cov[:, 1, 0] = c
-        cov[:, 1, 1] = u
-        return np.stack((x, v), 1), cov
-
     def estimate(self, track_id: int, time: float) -> tuple:
-        """Return xywh, marginal box variance, P3 mean and P3 variance at a sequence time in seconds.
+        """Return xywh, marginal box variance, P3 mean, and P3 variance at the current or a future time in seconds.
 
-        Current and future estimates start from the live motion posterior in the current camera frame.
-        A closed gap uses the camera frame of the observation that ended it. Interpolation conditions a
-        damped motion trajectory on both filtered endpoints. Process noise includes recent motion residuals and
-        approximates scale changes during a gap.
-        Appearance uncertainty grows from the last trusted P3 observation, including through motion-only updates.
+        Forecasts propagate the live motion posterior in the current camera frame, including recent motion residuals
+        and approximate scale changes. Appearance uncertainty grows from the last trusted P3 observation, including
+        through motion-only updates.
         """
-        ids = self.data.get("id", ())
+        d = self.data
+        ids = d.get("id", ())
         row = np.searchsorted(ids, track_id)
         if row == len(ids) or ids[row] != track_id:
             raise KeyError(track_id)
-        left, right = map(self._snapshot, self.data["history"][row])
-        if time >= right[0]:
-            snapshot = right
-            if time >= self.time:
-                state = np.stack([self.data[k][row] for k in _MOTION])
-                age = self.time - self.data["last"][row]
-                extra = 2 * np.minimum(4, self.data["innovation_mean"][row] ** 2) * np.exp(-2 * age / _INNOVATION_TIME)
-                snapshot = (self.time, self.pose, state, extra)
-            mean, cov = self._trajectory(snapshot, time, self.pose)
-            feat, spread, appearance_time = right[4:]
-            if spread is not None:
-                spread = spread * (1 + time - appearance_time)
-        else:
-            if left is None or time < left[0]:
-                if track_id not in self.gaps:
-                    raise ValueError("Time is outside the retained track intervals.")
-                left, right = map(self._snapshot, self.gaps[track_id])
-            if not left[0] <= time <= right[0]:
-                raise ValueError("Time is outside the retained track intervals.")
-            mean, cov = self._trajectory(left, time, right[1])
-            expected, prior = self._trajectory(left, right[0], right[1])
-            end, observed = self._trajectory(right, right[0], right[1])
-            decay, step, _, _ = _transition(right[0] - time)
-            transition = np.array([[1.0, step], [0.0, decay]])
-            cross = cov @ transition.T
-            gain = np.linalg.solve(prior, cross.transpose(0, 2, 1)).transpose(0, 2, 1)
-            mean += (gain @ (end - expected)[..., None])[..., 0]
-            cov += gain @ (observed - prior) @ gain.transpose(0, 2, 1)
-            feat, left_app, appearance_time = left[4:]
-            end_feat, end_app, end_appearance_time = right[4:]
-            elapsed = time - appearance_time
-            spread = None if left_app is None else left_app * (1 + elapsed)
-            if feat is not None and end_appearance_time > appearance_time:
-                duration = end_appearance_time - appearance_time
-                prior_app = left_app * (1 + duration)
-                weight = (1 + elapsed) / (1 + duration)
-                feat = feat + weight * (end_feat - feat)
-                spread = np.maximum(0, spread + weight**2 * (end_app - prior_app))
-        box = mean[:, 0].copy()
-        box[2:] = np.exp(np.clip(box[2:], 0, 10))
-        variance = np.maximum(0, cov[:, 0, 0])
-        variance[2:] *= box[2:] ** 2
-        return box, variance, None if feat is None else feat.copy(), spread
+        if time < self.time:
+            raise ValueError("Time is before the current tracker time.")
+        x, v, p, c, u = np.stack([d[k][row] for k in _MOTION]).astype(np.float64)
+        noise = (
+            2
+            * np.minimum(4, d["innovation_mean"][row] ** 2)
+            * np.exp(-2 * (self.time - d["last"][row]) / _INNOVATION_TIME)
+        )
+        _advance_motion(x, v, p, c, u, noise, time - self.time)
+        x[2:] = np.exp(np.clip(x[2:], 0, 10))
+        p = np.maximum(0, p)
+        p[2:] *= x[2:] ** 2
+        feat = spread = None
+        if d["has_feature"][row]:
+            feat = d["appearance"][row].copy()
+            spread = d["appearance_var"][row] * (1 + time - d["appearance_time"][row])
+        return x, p, feat, spread

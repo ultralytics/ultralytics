@@ -360,6 +360,10 @@ Below are code examples for using each source type:
         results = model(source=0, stream=True)  # generator of Results objects
         ```
 
+!!! note "When a live camera drops"
+
+    From Ultralytics 8.4.266, a live stream or webcam that stops responding is reopened automatically. While other cameras are live, blank frames stand in for the lost one, so they can appear in saved video, and its [tracks](track.md) age as if nothing were detected. A single camera, or a batch with every camera down, waits for a real frame instead. After ten consecutive failed attempts on one camera, inference ends for every stream in the batch, so restart it from your own code if it must keep running.
+
 ## Inference Arguments
 
 `model.predict()` accepts multiple arguments that can be passed at inference time to override defaults:

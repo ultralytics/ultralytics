@@ -208,9 +208,9 @@ class BaseTrainer:
             with torch_distributed_zero_first(LOCAL_RANK):  # avoid auto-downloading dataset multiple times
                 self.data = self.get_dataset()
         except BaseException:
-            for callback in self.callbacks["teardown"]:
-                if callback not in (_callbacks or {}).get("teardown", []):  # close integrations, skip user callbacks
-                    callback(self)
+            from ultralytics.utils.callbacks.platform import teardown
+
+            teardown(self)  # training never starts, so close the Platform run opened above
             raise
 
         self.ema = None

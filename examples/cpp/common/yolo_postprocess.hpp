@@ -111,8 +111,7 @@ inline std::vector<Result> PostprocessDetect(const float* data, const std::vecto
             Result r;
             r.class_id = static_cast<int>(std::lround(row[5]));
             r.confidence = conf;
-            r.box = cv::Rect(static_cast<int>(row[0] * inv), static_cast<int>(row[1] * inv),
-                             static_cast<int>((row[2] - row[0]) * inv), static_cast<int>((row[3] - row[1]) * inv));
+            r.box = cv::Rect2f(row[0] * inv, row[1] * inv, (row[2] - row[0]) * inv, (row[3] - row[1]) * inv);
             results.push_back(r);
         }
         return results;
@@ -135,8 +134,7 @@ inline std::vector<Result> PostprocessDetect(const float* data, const std::vecto
         }
         if (best_score < conf_thr) continue;
         const float cx = data[i], cy = data[a + i], w = data[2 * a + i], h = data[3 * a + i];
-        boxes.emplace_back(static_cast<int>((cx - 0.5f * w) * inv), static_cast<int>((cy - 0.5f * h) * inv),
-                           static_cast<int>(w * inv), static_cast<int>(h * inv));
+        boxes.emplace_back(cv::Rect2f((cx - 0.5f * w) * inv, (cy - 0.5f * h) * inv, w * inv, h * inv));
         confidences.push_back(best_score);
         class_ids.push_back(best);
     }
@@ -170,8 +168,7 @@ inline std::vector<Result> PostprocessPose(const float* data, const std::vector<
             Result r;
             r.class_id = static_cast<int>(std::lround(row[5]));
             r.confidence = conf;
-            r.box = cv::Rect(static_cast<int>(row[0] * inv), static_cast<int>(row[1] * inv),
-                             static_cast<int>((row[2] - row[0]) * inv), static_cast<int>((row[3] - row[1]) * inv));
+            r.box = cv::Rect2f(row[0] * inv, row[1] * inv, (row[2] - row[0]) * inv, (row[3] - row[1]) * inv);
             for (int k = 0; k < nkpt; ++k) {
                 const float* kp = row + 6 + k * 3;
                 r.keypoints.emplace_back(kp[0] * inv, kp[1] * inv);
@@ -194,8 +191,7 @@ inline std::vector<Result> PostprocessPose(const float* data, const std::vector<
         const float conf = data[4 * a + i];
         if (conf < conf_thr) continue;
         const float cx = data[i], cy = data[a + i], w = data[2 * a + i], h = data[3 * a + i];
-        boxes.emplace_back(static_cast<int>((cx - 0.5f * w) * inv), static_cast<int>((cy - 0.5f * h) * inv),
-                           static_cast<int>(w * inv), static_cast<int>(h * inv));
+        boxes.emplace_back(cv::Rect2f((cx - 0.5f * w) * inv, (cy - 0.5f * h) * inv, w * inv, h * inv));
         confidences.push_back(conf);
         std::vector<cv::Point2f> kp;
         std::vector<float> ks;
@@ -239,8 +235,7 @@ inline std::vector<Result> PostprocessObb(const float* data, const std::vector<i
             r.class_id = static_cast<int>(std::lround(row[5]));
             r.confidence = conf;
             r.angle = row[6];
-            r.box = cv::Rect(static_cast<int>(cx - 0.5f * w), static_cast<int>(cy - 0.5f * h),
-                             static_cast<int>(w), static_cast<int>(h));
+            r.box = cv::Rect2f(cx - 0.5f * w, cy - 0.5f * h, w, h);
             results.push_back(r);
         }
         return results;
@@ -263,8 +258,7 @@ inline std::vector<Result> PostprocessObb(const float* data, const std::vector<i
         }
         if (best_score < conf_thr) continue;
         const float cx = data[i] * inv, cy = data[a + i] * inv, w = data[2 * a + i] * inv, h = data[3 * a + i] * inv;
-        boxes.emplace_back(static_cast<int>(cx - 0.5f * w), static_cast<int>(cy - 0.5f * h),
-                           static_cast<int>(w), static_cast<int>(h));
+        boxes.emplace_back(cv::Rect2f(cx - 0.5f * w, cy - 0.5f * h, w, h));
         confidences.push_back(best_score);
         class_ids.push_back(best);
         Result r;
@@ -306,8 +300,8 @@ inline std::vector<Result> PostprocessSegment(const float* det, const std::vecto
             const float* row = det + i * dim2;
             const float conf = row[4];
             if (conf < conf_thr) continue;
-            boxes.emplace_back(static_cast<int>(row[0] * inv), static_cast<int>(row[1] * inv),
-                               static_cast<int>((row[2] - row[0]) * inv), static_cast<int>((row[3] - row[1]) * inv));
+            boxes.emplace_back(
+                cv::Rect2f(row[0] * inv, row[1] * inv, (row[2] - row[0]) * inv, (row[3] - row[1]) * inv));
             confidences.push_back(conf);
             class_ids.push_back(static_cast<int>(std::lround(row[5])));
             coeffs.push_back(cv::Mat(1, pc, CV_32F, const_cast<float*>(row + 6)).clone());
@@ -325,8 +319,7 @@ inline std::vector<Result> PostprocessSegment(const float* det, const std::vecto
             }
             if (best_score < conf_thr) continue;
             const float cx = det[i], cy = det[a + i], w = det[2 * a + i], h = det[3 * a + i];
-            boxes.emplace_back(static_cast<int>((cx - 0.5f * w) * inv), static_cast<int>((cy - 0.5f * h) * inv),
-                               static_cast<int>(w * inv), static_cast<int>(h * inv));
+            boxes.emplace_back(cv::Rect2f((cx - 0.5f * w) * inv, (cy - 0.5f * h) * inv, w * inv, h * inv));
             confidences.push_back(best_score);
             class_ids.push_back(best);
             cv::Mat coeff(1, pc, CV_32F);

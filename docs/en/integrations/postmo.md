@@ -51,7 +51,7 @@ Run `postmo-smi` on the host to check device visibility. Choose the launch instr
 
     ```bash
     docker run -it --name m50-dev --pid=host --privileged --shm-size=64g \
-        -v "$PWD:/hmdd" -w /hmdd "$IMAGE" /bin/bash
+      -v "$PWD:/hmdd" -w /hmdd "$IMAGE" /bin/bash
     ```
 
 - For **LQ50 DUO or multiple logical devices**, check the group and chip IDs with `postmo-smi info IPU` on the host. Follow [Houmo's multi-chip mapping instructions](https://developer.houmoai.com/hmdoc/v3/software/software-manual/getting-started/jcrjksrm/latest/quickstart_guide/setup/linux.html#multidocker) to pass the `/dev/xh2a_*` nodes for consecutive chip IDs in one group. Keep the checkout mounted at `/hmdd`. Ultralytics uses the logical device number inside the container.

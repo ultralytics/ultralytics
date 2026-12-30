@@ -1020,13 +1020,20 @@ class BaseTrainer:
 
     def save_metrics(self, metrics):
         """Save training metrics to a CSV file."""
-        keys, vals = list(metrics.keys()), list(metrics.values())
-        n = len(metrics) + 2  # number of cols
-        t = time.time() - self.train_time_start
+        values = (self.epoch + 1, time.time() - self.train_time_start, *metrics.values())
         self.csv.parent.mkdir(parents=True, exist_ok=True)  # ensure parent directory exists
-        s = "" if self.csv.exists() else ("%s," * n % ("epoch", "time", *keys)).rstrip(",") + "\n"
-        with open(self.csv, "a", encoding="utf-8") as f:
-            f.write(s + ("%.6g," * n % (self.epoch + 1, t, *vals)).rstrip(",") + "\n")
+        header = "" if self.csv.exists() else ",".join(("epoch", "time", *map(str, metrics))) + os.linesep
+        line = (header + ("%.6g," * len(values) % values).rstrip(",") + os.linesep).encode()
+        resume = self.epoch == self.start_epoch > 0 and not header
+        with self.csv.open("r+b" if resume else "ab") as f:
+            if resume:  # Older resumes appended duplicate epochs. Keep the last row for each completed epoch.
+                start = len(f.readline())  # preserve the header
+                history = {float(row.partition(b",")[0]): row for row in f if not row.isspace()}
+                f.seek(start)
+                f.writelines(history[i] for i in sorted(history) if i <= self.epoch)
+            f.write(line)
+            if resume:
+                f.truncate()
 
     def plot_metrics(self):
         """Plot metrics from a CSV file."""

@@ -349,9 +349,18 @@ class BaseTrainer:
     def _setup_train(self):
         """Configure model, optimizer, dataloaders, and training utilities before the training loop."""
         ckpt = self.setup_model()
-        if self.resume and ckpt:
-            init_seeds(self.args.seed + 2 + RANK + ckpt.get("epoch", -1), deterministic=self.args.deterministic)
         self.model = self.model.to(self.device)
+        self.set_model_attributes()
+        if self.resume and ckpt:
+            weights = ckpt.get("ema") or ckpt.get("model")
+            if isinstance(weights, DistillationModel):
+                # The checkpoint stores the student and projector but normally omits the teacher.
+                teacher = weights.teacher_model
+                if teacher is None:
+                    teacher = load_checkpoint(self.args.distill_model)[0]
+                self.model = DistillationModel(student_model=self.model, teacher_model=teacher)
+                self.model.projector.load_state_dict(weights.projector.state_dict())
+            init_seeds(self.args.seed + 2 + RANK + ckpt.get("epoch", -1), deterministic=self.args.deterministic)
         # channels_last (NHWC) is CUDA-only: lossless and Tensor-Core friendly there, but numerically wrong
         # on MPS and no benefit on CPU.
         channels_last = CUDA_NHWC if self.args.channels_last is None else self.args.channels_last
@@ -359,7 +368,6 @@ class BaseTrainer:
             self.model = self.model.to(memory_format=torch.channels_last)
         elif self.args.channels_last:
             LOGGER.warning(f"'channels_last=True' is only supported on CUDA, ignoring on '{self.device.type}'.")
-        self.set_model_attributes()
 
         # Check imgsz
         gs = max(int(self.model.stride.max() if hasattr(self.model, "stride") else 32), 32)  # grid size (max stride)
@@ -896,33 +904,12 @@ class BaseTrainer:
         if str(self.model).lower().endswith(".pt"):
             weights, ckpt = load_checkpoint(self.model)
             cfg = weights.yaml
-        if self.resume:  # load_checkpoint() returns the student, rebuild a distillation run from its wrapper
-            weights = ckpt.get("ema") or ckpt.get("model")
-        elif isinstance(self.args.pretrained, (str, Path)):
-            weights, _ = load_checkpoint(self.args.pretrained)
-        elif self.args.pretrained is False:
-            weights = None
-
-        # rebuild DistillationModel from resuming checkpoint
-        if isinstance(weights, DistillationModel):
-            if RANK in {-1, 0}:
-                LOGGER.info("Resuming training DistillationModel from checkpoint weights")
-            student_model = self.get_model(cfg=cfg, weights=weights.student_model, verbose=RANK in {-1, 0})
-            self.model = student_model
-            self.set_model_attributes()  # the loss reads the dataset attributes from the student, not from the wrapper
-            # teacher is stripped from the checkpoint to save memory/disk; rebuild it from the distill_model path
-            teacher_model = (
-                weights.teacher_model
-                if weights.teacher_model is not None
-                else load_checkpoint(self.args.distill_model)[0]
-            )
-            model = DistillationModel(student_model=student_model, teacher_model=teacher_model)
-            if getattr(weights, "projector", None) is not None:
-                model.projector.load_state_dict(weights.projector.state_dict())  # restore the trained projector
-            model.criterion = None
-            self.model = model
-        else:
-            self.model = self.get_model(cfg=cfg, weights=weights, verbose=RANK in {-1, 0})  # calls Model(cfg, weights)
+        if not self.resume:
+            if isinstance(self.args.pretrained, (str, Path)):
+                weights, _ = load_checkpoint(self.args.pretrained)
+            elif self.args.pretrained is False:
+                weights = None
+        self.model = self.get_model(cfg=cfg, weights=weights, verbose=RANK in {-1, 0})
         return ckpt
 
     def optimizer_step(self):

@@ -208,7 +208,7 @@ class LoadStreams:
                     continue
                 success, im = cap.read()
                 if not success or im is None:
-                    if not self.running or self.retries[i] >= (10 if math.isinf(f) else 1):
+                    if not self.running or math.isfinite(f) or self.retries[i] >= 10:
                         break
                     n -= 1  # retry this sample without advancing the tracker clock or skipping frames on reopen
                     self.retries[i] += 1

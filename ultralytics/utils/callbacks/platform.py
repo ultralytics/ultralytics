@@ -596,11 +596,11 @@ def on_train_end(trainer):
 
 
 def teardown(trainer):
-    """Stop console capture and report a new run whose model or dataset failed to load, so training never started."""
+    """Stop console capture and report a new run whose dataset failed to load, so training never started."""
     if ctx := getattr(trainer, "platform", None):
         ctx["console_logger"].stop_capture()
         if ctx["model_id"] and not trainer.args.resume and not hasattr(trainer, "data"):
-            _executor.submit(_send, "training_failed", {"error": traceback.format_exc()}, None, None, ctx["model_id"])
+            _send("training_failed", {"error": traceback.format_exc(chain=False)}, None, None, ctx["model_id"])
 
 
 callbacks = {

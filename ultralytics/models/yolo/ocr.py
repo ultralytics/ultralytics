@@ -582,8 +582,8 @@ class OCRPredictor(BasePredictor):
             cx1, cy1, cx2, cy2 = ctypes.c_int(), ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
 
             def to_px(left: float, bottom: float, right: float, top: float) -> tuple[float, float, float, float]:
-                pdfium_c.FPDF_PageToDevice(text_page.raw, 0, 0, width, height, 0, left, top, cx1, cy1)
-                pdfium_c.FPDF_PageToDevice(text_page.raw, 0, 0, width, height, 0, right, bottom, cx2, cy2)
+                pdfium_c.FPDF_PageToDevice(page.raw, 0, 0, width, height, 0, left, top, cx1, cy1)
+                pdfium_c.FPDF_PageToDevice(page.raw, 0, 0, width, height, 0, right, bottom, cx2, cy2)
                 return (
                     float(max(0, min(cx1.value, cx2.value))),
                     float(max(0, min(cy1.value, cy2.value))),
@@ -594,6 +594,7 @@ class OCRPredictor(BasePredictor):
             words: list[tuple[str, list[list[float]], int]] = []
             rot_rad = math.radians(text_page.get_rotation())
             angles: Counter[int] = Counter()
+            bad = 0
             with closing(text_page.get_textpage()) as tp:
                 cur_chars: list[str] = []
                 cur_box: list[float] | None = None
@@ -613,7 +614,7 @@ class OCRPredictor(BasePredictor):
                 for idx in range(tp.count_chars()):
                     code = pdfium_c.FPDFText_GetUnicode(tp.raw, idx)
                     if code == 2:
-                        code = 45  # PDFium encodes line-end soft hyphens as U+0002
+                        code = 45 if pdfium_c.FPDFText_IsHyphen(tp.raw, idx) == 1 else 0
                     if not code or 0xD800 <= code <= 0xDFFF or chr(code).isspace():
                         flush()
                         run -= code in {10, 13}
@@ -646,6 +647,7 @@ class OCRPredictor(BasePredictor):
                         if (dx > 0.35 * ch_s or dy > 0.6 * ch_s) if vert else (dy > 0.35 * ch_s or dx > 0.6 * ch_s):
                             flush()
                     cur_chars.append(chr(code))
+                    bad += code == 0xFFFD or pdfium_c.FPDFText_HasUnicodeMapError(tp.raw, idx) == 1
                     prev_box = (x1, y1, x2, y2)
                     cur_box = (
                         [x1, y1, x2, y2]
@@ -655,7 +657,7 @@ class OCRPredictor(BasePredictor):
                 flush()
 
             total = sum(len(w[0]) for w in words)
-            if total and sum(w[0].count("\ufffd") for w in words) > 0.2 * total:
+            if total and bad > 0.2 * total:
                 words.clear()  # corrupted ToUnicode CMap; fall back to neural OCR
             pdf_angle = math.radians(angles.most_common(1)[0][0]) if angles else 0.0
             objs = list(text_page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_FORM]))
@@ -691,7 +693,7 @@ class OCRPredictor(BasePredictor):
                             for b in [img_boxes.pop(i) for i in reversed(hit)]:
                                 x1, y1, x2, y2 = min(x1, b[0]), min(y1, b[1]), max(x2, b[2]), max(y2, b[3])
                         img_boxes.append((x1, y1, x2, y2))
-        crop_only = len(img_boxes) <= 8 and sum((b[2] - b[0]) * (b[3] - b[1]) for b in img_boxes) < 0.5 * width * height
+        crop_only = sum((b[2] - b[0] + 256) * (b[3] - b[1] + 256) for b in img_boxes) < 0.5 * width * height
         self._pdf_meta[page_path] = (words, img_boxes, pdf_angle, crop_only)
 
     def inference(self, im: torch.Tensor, *args, **kwargs):

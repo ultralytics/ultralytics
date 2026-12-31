@@ -52,10 +52,6 @@ keywords: Ultralytics, ultralytics.models.yolo.document, API reference, YOLO, Py
 
 <br><br><hr><br>
 
-## ::: ultralytics.models.yolo.document._half_sd
-
-<br><br><hr><br>
-
 ## ::: ultralytics.models.yolo.document._tap_backbone
 
 <br><br><hr><br>

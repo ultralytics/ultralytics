@@ -32,6 +32,7 @@ from ultralytics.nn.backends.base import BaseBackend
 from ultralytics.nn.tasks import OBBModel
 from ultralytics.utils import DEFAULT_CFG, DEFAULT_CFG_DICT, LOGGER, WINDOWS, YAML, nms, ops
 from ultralytics.utils.checks import check_requirements
+from ultralytics.utils.metrics import bbox_ioa
 from ultralytics.utils.torch_utils import TORCH_2_0, select_device, smart_inference_mode
 
 
@@ -562,8 +563,15 @@ class OCRPredictor(BasePredictor):
                         has_text = bool(raw_tp.count_chars() and raw_tp.get_text_bounded().strip())
                     if has_text:
                         tmp = stack.enter_context(closing(pdfium.PdfDocument.new()))
+                        # Copy page so inherited /MediaBox and /Resources are explicit before flattening
                         tmp.import_pages(page.parent, [self.dataset.pdf_page])
                         with closing(tmp[0]) as flat:
+                            for j in range(pdfium_c.FPDFPage_GetAnnotCount(flat)):
+                                a = pdfium_c.FPDFPage_GetAnnot(flat, j)
+                                flags = pdfium_c.FPDFAnnot_GetFlags(a)
+                                if flags & pdfium_c.FPDF_ANNOT_FLAG_NOVIEW:
+                                    pdfium_c.FPDFAnnot_SetFlags(a, flags | pdfium_c.FPDF_ANNOT_FLAG_HIDDEN)
+                                pdfium_c.FPDFPage_CloseAnnot(a)
                             ok = (
                                 pdfium_c.FPDFPage_Flatten(flat, pdfium_c.FLAT_NORMALDISPLAY) == pdfium_c.FLATTEN_SUCCESS
                             )
@@ -604,7 +612,9 @@ class OCRPredictor(BasePredictor):
 
                 for idx in range(tp.count_chars()):
                     code = pdfium_c.FPDFText_GetUnicode(tp.raw, idx)
-                    if not code or 0xD800 <= code <= 0xDFFF or code == 2 or chr(code).isspace():
+                    if code == 2:
+                        code = 45  # PDFium encodes line-end soft hyphens as U+0002
+                    if not code or 0xD800 <= code <= 0xDFFF or chr(code).isspace():
                         flush()
                         run -= code in {10, 13}
                         continue
@@ -963,22 +973,16 @@ class OCRPredictor(BasePredictor):
                 obb, texts = empty, []
 
             if pdf_words:  # pure digital PDF or hybrid PDF (digital text layer + neural OCR inside raster boxes)
-                pdf_rects = [
-                    (p[0][0], p[0][1], p[2][0], p[2][1], 0.5 * (p[0][0] + p[2][0]), 0.5 * (p[0][1] + p[2][1]))
-                    for _, p, _ in pdf_words
-                ]
                 kept = []
-                if img_boxes:
-                    for w in texts:
-                        poly = np.asarray(w["polygon"], dtype=np.float32)
+                if img_boxes and texts:
+                    pdf_boxes = np.array([(p[0][0], p[0][1], p[2][0], p[2][1]) for _, p, _ in pdf_words], np.float32)
+                    ocr_polys = np.array([w["polygon"] for w in texts], np.float32)
+                    ocr_boxes = np.concatenate([ocr_polys.min(1), ocr_polys.max(1)], 1)
+                    covered = bbox_ioa(pdf_boxes, ocr_boxes).sum(0) >= 0.5
+                    for w, poly, cov in zip(texts, ocr_polys, covered):
                         cx, cy = poly.mean(0).tolist()
-                        wx1, wy1 = poly.min(0).tolist()
-                        wx2, wy2 = poly.max(0).tolist()
-                        if (
+                        if not cov and (
                             crop_only or any(x1 <= cx <= x2 and y1 <= cy <= y2 for x1, y1, x2, y2 in img_boxes)
-                        ) and not any(
-                            (x1 <= cx <= x2 and y1 <= cy <= y2) or (wx1 <= px <= wx2 and wy1 <= py <= wy2)
-                            for x1, y1, x2, y2, px, py in pdf_rects
                         ):
                             kept.append(w)
                 merged = [

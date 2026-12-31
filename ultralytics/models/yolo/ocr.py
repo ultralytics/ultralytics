@@ -11,7 +11,7 @@ import re
 import unicodedata
 import uuid
 from collections import Counter
-from contextlib import closing
+from contextlib import ExitStack, closing
 from copy import deepcopy
 from functools import lru_cache, partial
 from pathlib import Path
@@ -548,13 +548,14 @@ class OCRPredictor(BasePredictor):
 
     def _on_pdf_page(self, page_path: str, page, width: int, height: int) -> None:
         """Extract word-level digital text and embedded raster image regions from an open PDFium page."""
+        import pypdfium2 as pdfium
         import pypdfium2.raw as pdfium_c
 
         cx1, cy1, cx2, cy2 = ctypes.c_int(), ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
 
-        def to_px(left: float, bottom: float, right: float, top: float) -> tuple[float, float, float, float]:
-            pdfium_c.FPDF_PageToDevice(page.raw, 0, 0, width, height, 0, left, top, cx1, cy1)
-            pdfium_c.FPDF_PageToDevice(page.raw, 0, 0, width, height, 0, right, bottom, cx2, cy2)
+        def to_px(src, left: float, bottom: float, right: float, top: float) -> tuple[float, float, float, float]:
+            pdfium_c.FPDF_PageToDevice(src.raw, 0, 0, width, height, 0, left, top, cx1, cy1)
+            pdfium_c.FPDF_PageToDevice(src.raw, 0, 0, width, height, 0, right, bottom, cx2, cy2)
             return (
                 float(max(0, min(cx1.value, cx2.value))),
                 float(max(0, min(cy1.value, cy2.value))),
@@ -563,64 +564,80 @@ class OCRPredictor(BasePredictor):
             )
 
         words: list[tuple[str, list[list[float]], int]] = []
-        rot_rad = math.radians(page.get_rotation())
         angles: Counter[int] = Counter()
-        with closing(page.get_textpage()) as tp:
-            cur_chars: list[str] = []
-            cur_box: list[float] | None = None
-            prev_box: tuple[float, float, float, float] | None = None
-            run = -1  # PDFium text line, so columns stay apart; raster words count lines from 0
-            box, ox, oy = pdfium_c.FS_RECTF(), ctypes.c_double(), ctypes.c_double()
+        with ExitStack() as stack:
+            text_page = page
+            for i in range(pdfium_c.FPDFPage_GetAnnotCount(page)):
+                annot = pdfium_c.FPDFPage_GetAnnot(page, i)
+                subtype = pdfium_c.FPDFAnnot_GetSubtype(annot)
+                pdfium_c.FPDFPage_CloseAnnot(annot)
+                if subtype != pdfium_c.FPDF_ANNOT_LINK:
+                    tmp = stack.enter_context(closing(pdfium.PdfDocument.new()))
+                    tmp.import_pages(page.parent, [self.dataset.pdf_page])
+                    with closing(tmp[0]) as flat:
+                        ok = pdfium_c.FPDFPage_Flatten(flat, pdfium_c.FLAT_NORMALDISPLAY) == pdfium_c.FLATTEN_SUCCESS
+                    if ok:
+                        text_page = stack.enter_context(closing(tmp[0]))
+                    break
+            rot_rad = math.radians(text_page.get_rotation())
+            with closing(text_page.get_textpage()) as tp:
+                cur_chars: list[str] = []
+                cur_box: list[float] | None = None
+                prev_box: tuple[float, float, float, float] | None = None
+                run = -1  # PDFium text line, so columns stay apart; raster words count lines from 0
+                box, ox, oy = pdfium_c.FS_RECTF(), ctypes.c_double(), ctypes.c_double()
 
-            def flush():
-                nonlocal cur_box, prev_box
-                if cur_chars and cur_box is not None:
-                    x1, y1, x2, y2 = cur_box
-                    if x2 > x1 and y2 > y1:
-                        words.append(("".join(cur_chars), [[x1, y1], [x2, y1], [x2, y2], [x1, y2]], run))
-                cur_chars.clear()
-                cur_box = prev_box = None
+                def flush():
+                    nonlocal cur_box, prev_box
+                    if cur_chars and cur_box is not None:
+                        x1, y1, x2, y2 = cur_box
+                        if x2 > x1 and y2 > y1:
+                            words.append(("".join(cur_chars), [[x1, y1], [x2, y1], [x2, y2], [x1, y2]], run))
+                    cur_chars.clear()
+                    cur_box = prev_box = None
 
-            for idx in range(tp.count_chars()):
-                code = pdfium_c.FPDFText_GetUnicode(tp.raw, idx)
-                if not code or 0xD800 <= code <= 0xDFFF or code == 2 or chr(code).isspace():
-                    flush()
-                    run -= code in {10, 13}
-                    continue
-                if not pdfium_c.FPDFText_GetLooseCharBox(tp.raw, idx, box):  # font height, so a dash stays on its line
-                    continue
-                left, bottom, right, top = box.left, box.bottom, box.right, box.top
-                c_ang = pdfium_c.FPDFText_GetCharAngle(tp.raw, idx)
-                ux, uy = (0.0, 1.0) if not c_ang else (math.sin(c_ang), math.cos(c_ang))
-                if min(abs(ux), abs(uy)) < 0.01 and pdfium_c.FPDFText_GetCharOrigin(tp.raw, idx, ox, oy):
-                    horiz = abs(uy) >= abs(ux)
-                    lo, hi, o, pos = (bottom, top, oy.value, uy > 0) if horiz else (left, right, ox.value, ux > 0)
-                    if hi > lo and (o - lo if pos else hi - o) > 0.45 * (hi - lo):
-                        t0, t1 = tp.get_charbox(idx)[horiz::2]
-                        if t1 > t0:  # trim fake math-font descent; keep tight box for top-origin glyphs (√, ∑, ∫)
-                            cut = (4 * o - (hi if pos else lo)) / 3
-                            a, b = (t0, t1) if (t0 < cut if pos else t1 > cut) else (cut, hi) if pos else (lo, cut)
-                            left, bottom, right, top = (left, a, right, b) if horiz else (a, bottom, b, top)
-                x1, y1, x2, y2 = to_px(left, bottom, right, top)
-                if x2 <= x1 and y2 <= y1:
-                    continue
-                ang = rot_rad + c_ang
-                angles[round(math.degrees(ang)) % 360] += 1
-                if prev_box is not None:
-                    px1, py1, px2, py2 = prev_box
-                    ch_s = max(px2 - px1, py2 - py1, x2 - x1, y2 - y1, 1.0)
-                    vert = bool(ang) and abs(math.sin(ang)) > abs(math.cos(ang))
-                    dx, dy = max(0.0, x1 - px2, px1 - x2), max(0.0, y1 - py2, py1 - y2)
-                    if (dx > 0.35 * ch_s or dy > 0.6 * ch_s) if vert else (dy > 0.35 * ch_s or dx > 0.6 * ch_s):
+                for idx in range(tp.count_chars()):
+                    code = pdfium_c.FPDFText_GetUnicode(tp.raw, idx)
+                    if not code or 0xD800 <= code <= 0xDFFF or code == 2 or chr(code).isspace():
                         flush()
-                cur_chars.append(chr(code))
-                prev_box = (x1, y1, x2, y2)
-                cur_box = (
-                    [x1, y1, x2, y2]
-                    if cur_box is None
-                    else [min(cur_box[0], x1), min(cur_box[1], y1), max(cur_box[2], x2), max(cur_box[3], y2)]
-                )
-            flush()
+                        run -= code in {10, 13}
+                        continue
+                    if not pdfium_c.FPDFText_GetLooseCharBox(
+                        tp.raw, idx, box
+                    ):  # font height, so a dash stays on its line
+                        continue
+                    left, bottom, right, top = box.left, box.bottom, box.right, box.top
+                    c_ang = pdfium_c.FPDFText_GetCharAngle(tp.raw, idx)
+                    ux, uy = (0.0, 1.0) if not c_ang else (math.sin(c_ang), math.cos(c_ang))
+                    if min(abs(ux), abs(uy)) < 0.01 and pdfium_c.FPDFText_GetCharOrigin(tp.raw, idx, ox, oy):
+                        horiz = abs(uy) >= abs(ux)
+                        lo, hi, o, pos = (bottom, top, oy.value, uy > 0) if horiz else (left, right, ox.value, ux > 0)
+                        if hi > lo and (o - lo if pos else hi - o) > 0.45 * (hi - lo):
+                            t0, t1 = tp.get_charbox(idx)[horiz::2]
+                            if t1 > t0:  # trim fake math-font descent; keep tight box for top-origin glyphs (√, ∑, ∫)
+                                cut = (4 * o - (hi if pos else lo)) / 3
+                                a, b = (t0, t1) if (t0 < cut if pos else t1 > cut) else (cut, hi) if pos else (lo, cut)
+                                left, bottom, right, top = (left, a, right, b) if horiz else (a, bottom, b, top)
+                    x1, y1, x2, y2 = to_px(text_page, left, bottom, right, top)
+                    if x2 <= x1 and y2 <= y1:
+                        continue
+                    ang = rot_rad + c_ang
+                    angles[round(math.degrees(ang)) % 360] += 1
+                    if prev_box is not None:
+                        px1, py1, px2, py2 = prev_box
+                        ch_s = max(px2 - px1, py2 - py1, x2 - x1, y2 - y1, 1.0)
+                        vert = bool(ang) and abs(math.sin(ang)) > abs(math.cos(ang))
+                        dx, dy = max(0.0, x1 - px2, px1 - x2), max(0.0, y1 - py2, py1 - y2)
+                        if (dx > 0.35 * ch_s or dy > 0.6 * ch_s) if vert else (dy > 0.35 * ch_s or dx > 0.6 * ch_s):
+                            flush()
+                    cur_chars.append(chr(code))
+                    prev_box = (x1, y1, x2, y2)
+                    cur_box = (
+                        [x1, y1, x2, y2]
+                        if cur_box is None
+                        else [min(cur_box[0], x1), min(cur_box[1], y1), max(cur_box[2], x2), max(cur_box[3], y2)]
+                    )
+                flush()
 
         total = sum(len(w[0]) for w in words)
         if total and sum(w[0].count("\ufffd") for w in words) > 0.2 * total:
@@ -636,7 +653,7 @@ class OCRPredictor(BasePredictor):
             else:
                 continue
             if target is not None:
-                x1, y1, x2, y2 = to_px(*target.get_bounds())
+                x1, y1, x2, y2 = to_px(page, *target.get_bounds())
                 if x2 - x1 >= 20 and y2 - y1 >= 20:
                     while hit := [
                         i
@@ -876,7 +893,7 @@ class OCRPredictor(BasePredictor):
 
     def _ocr_crops(self, orig_img: np.ndarray, boxes: list[tuple[float, float, float, float]]) -> list[dict[str, Any]]:
         """Run cached OCR on merged raster image crops of a hybrid PDF page."""
-        texts, line_off = [], 0
+        pad, texts, line_off = 128, [], 0
         for box in boxes:
             ix1, iy1, ix2, iy2 = map(int, box)
             crop = orig_img[iy1:iy2, ix1:ix2]
@@ -884,15 +901,17 @@ class OCRPredictor(BasePredictor):
                 continue
             key = (crop.shape[0], crop.shape[1], hashlib.blake2b(crop.tobytes(), digest_size=16).digest())
             if (words := self._crop_cache.get(key)) is None:
-                im = self.preprocess([crop])
+                padded = cv2.copyMakeBorder(crop, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=(255, 255, 255))
+                im = self.preprocess([padded])
                 raw_pred, cp0, cp2 = self.model(im)
-                words = self._decode(self._nms(raw_pred)[0], cp0, cp2, im.shape[2:], crop)[1]
+                words = self._decode(self._nms(raw_pred)[0], cp0, cp2, im.shape[2:], padded)[1]
                 if len(self._crop_cache) >= 256:
                     self._crop_cache.pop(next(iter(self._crop_cache)))
                 self._crop_cache[key] = words
             if words:
+                ox, oy = ix1 - pad, iy1 - pad
                 texts.extend(
-                    {**d, "line": d["line"] + line_off, "polygon": [[px + ix1, py + iy1] for px, py in d["polygon"]]}
+                    {**d, "line": d["line"] + line_off, "polygon": [[px + ox, py + oy] for px, py in d["polygon"]]}
                     for d in words
                 )
                 line_off += max(d["line"] for d in words) + 1

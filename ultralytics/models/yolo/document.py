@@ -518,9 +518,8 @@ class DocumentParser(nn.Module):
         y: list[torch.Tensor | None] = [None] * 4 + [p3.to(dt), None, p4.to(dt)]
         for m in self.layout.model[7:]:
             y.append(m(y[m.f] if isinstance(m.f, int) else [y[j] for j in m.f]))
-        raw = y[-1][0].float()
         thr = torch.tensor([self.cfg["thresholds"][c] for c in range(len(LAYOUT_TYPES))])
-        pred = nms.non_max_suppression(raw, thr.min().item(), 0.5, end2end=self.layout.end2end)[0].cpu()
+        pred = nms.non_max_suppression(y[-1][0].float(), thr.min().item(), 0.5, end2end=self.layout.end2end)[0].cpu()
         pred[:, :4] = ops.scale_boxes(x.shape[:2], pred[:, :4], img.shape[:2])
         pred = pred[pred[:, 4] >= thr[pred[:, 5].long()]].numpy().astype(np.float64)
         boxes, conf, cls = pred[:, :4], pred[:, 4], pred[:, 5].astype(int)

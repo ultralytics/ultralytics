@@ -561,7 +561,7 @@ class OCRPredictor(BasePredictor):
                 pdfium_c.FPDFPage_CloseAnnot(annot)
                 if subtype != pdfium_c.FPDF_ANNOT_LINK:
                     with closing(page.get_textpage()) as raw_tp:
-                        has_text = bool(raw_tp.count_chars() and raw_tp.get_text_bounded().strip())
+                        has_text = bool(raw_tp.get_text_bounded().strip())
                     if has_text:
                         tmp = stack.enter_context(closing(pdfium.PdfDocument.new()))
                         # Copy page so inherited /MediaBox and /Resources are explicit before flattening
@@ -617,7 +617,7 @@ class OCRPredictor(BasePredictor):
                     cur_chars.clear()
                     cur_box = prev_box = None
 
-                for idx in range(tp.count_chars()):
+                for idx in range(n_chars := tp.count_chars()):
                     code = pdfium_c.FPDFText_GetUnicode(tp.raw, idx)
                     bad += code in {0, 0xFFFD} or pdfium_c.FPDFText_HasUnicodeMapError(tp.raw, idx) == 1
                     if code == 2:
@@ -662,7 +662,7 @@ class OCRPredictor(BasePredictor):
                     )
                 flush()
 
-            if bad > 0.2 * sum(len(w[0]) for w in words):
+            if bad > 0.2 * n_chars:
                 words.clear()  # corrupted ToUnicode CMap; fall back to neural OCR
             pdf_angle = math.radians(angles.most_common(1)[0][0]) if angles else 0.0
             objs = list(text_page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_FORM]))

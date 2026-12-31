@@ -38,10 +38,10 @@ To try YOLO in a browser, [open the YOLO26 notebook in Colab](https://colab.rese
         conda activate ultralytics-env
         ```
 
-        In a CUDA environment, add the `pytorch-gpu` metapackage to the same command so conda resolves a CUDA-enabled PyTorch build. PyTorch no longer publishes new releases to the `pytorch` conda channel, so install everything from conda-forge:
+        In a CUDA environment, add `torchvision` and the `pytorch-gpu` metapackage to the same command so conda resolves matching CUDA-enabled builds. PyTorch no longer publishes new releases to the `pytorch` conda channel, so install everything from conda-forge:
 
         ```bash
-        conda create --name ultralytics-env -c conda-forge python=3.11 ultralytics pytorch-gpu -y
+        conda create --name ultralytics-env -c conda-forge python=3.11 ultralytics torchvision pytorch-gpu -y
         conda activate ultralytics-env
         ```
 

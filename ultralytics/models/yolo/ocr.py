@@ -12,6 +12,7 @@ import uuid
 from collections import Counter
 from contextlib import closing
 from copy import deepcopy
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +31,7 @@ from ultralytics.nn.backends.base import BaseBackend
 from ultralytics.nn.tasks import OBBModel
 from ultralytics.utils import DEFAULT_CFG, DEFAULT_CFG_DICT, LOGGER, WINDOWS, YAML, nms, ops
 from ultralytics.utils.checks import check_requirements
-from ultralytics.utils.torch_utils import TORCH_2_0, select_device
+from ultralytics.utils.torch_utils import TORCH_2_0, select_device, smart_inference_mode
 
 
 def _is_rtl(text: str) -> bool:
@@ -87,6 +88,14 @@ class _DetNet(nn.Module):
                 p2 = self.p2_lin(x)
             y.append(x if i in self.route else None)
         return (x[0] if isinstance(x, (tuple, list)) else x), p0, p2
+
+    def tap(self, imgs: np.ndarray) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Return the (P2, P3, P4) backbone features of uint8 RGB `(B, H, W, 3)` images for the document heads."""
+        w, s, m = self.p2_lin.weight, self.stem, self.det.model
+        x = torch.from_numpy(np.ascontiguousarray(imgs.transpose(0, 3, 1, 2))).to(w.device, w.dtype) * (1.0 / 255.0)
+        p2 = m[2](m[1](F.silu(s.orig(x)) + s.to_p1(F.silu(s.p0_conv(x)))))
+        p3 = m[4](m[3](p2))
+        return p2, p3, m[6](m[5](p3))
 
 
 class _Stage(nn.Module):
@@ -221,6 +230,7 @@ class OCRModel(nn.Module):
         self.det = _DetNet(det, stem, ckpt["p2_lin"].float()).eval()
         self.head = _Head(ckpt["head"], ckpt.get("attn_heads")).float().eval()
         self.head.load_state_dict(ckpt["head"])
+        self.document, self.parser = ckpt.get("document"), None  # document heads are built on first use
         self.vocab, self.yaml, self.pt_path = list(ckpt["vocab"]), ckpt["yaml"], pt_path
         self.stride = torch.tensor([32.0])
         self.args = {**DEFAULT_CFG_DICT, "task": "ocr", "imgsz": int(ckpt.get("imgsz", 1920))}
@@ -252,7 +262,18 @@ class OCRModel(nn.Module):
             "detail_stem": _half(self.det.stem.state_dict()),
             "p2_lin": self.det.p2_lin.weight.detach().cpu().half().contiguous(),
             "head": _half(self.head.state_dict()),
+            **({"document": self.document} if self.document else {}),
         }
+
+    @smart_inference_mode(False)
+    def parse(self, img: np.ndarray, texts: list[dict[str, Any]], imgsz: int) -> list[dict[str, Any]]:
+        """Parse a BGR page and its OCR words into reading-order document blocks."""
+        if self.parser is None:
+            from ultralytics.models.yolo.document import DocumentParser
+
+            w = self.det.p2_lin.weight
+            self.parser = DocumentParser(self.document).to(w.device, w.dtype)
+        return self.parser.parse(img, texts, self.det, imgsz)
 
     def export(
         self,
@@ -829,6 +850,9 @@ class OCRPredictor(BasePredictor):
         else:
             dets, p0, p2 = [img.new_empty((0, 7)) for _ in orig_imgs], None, None
 
+        parse = (
+            self.model.model.parse if self.model.format == "pt" and self.model.model.document and TORCH_2_0 else None
+        )
         results = []
         for i, (pred, orig_img, img_path, pdf_info) in enumerate(zip(dets, orig_imgs, self.batch[0], pdf_batch)):
             pdf_words, img_boxes, pdf_angle = pdf_info if pdf_info is not None else ([], [], 0.0)
@@ -874,5 +898,8 @@ class OCRPredictor(BasePredictor):
                 )
                 obb = torch.cat([xywhr, dconfs], dim=-1)
 
-            results.append(Results(orig_img, path=img_path, names=self.model.names, obb=obb, texts=texts))
+            blocks = lru_cache(1)(partial(parse, orig_img, texts, max(self.imgsz))) if parse else None
+            results.append(
+                Results(orig_img, path=img_path, names=self.model.names, obb=obb, texts=texts, blocks=blocks)
+            )
         return results

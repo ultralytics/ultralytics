@@ -1,22 +1,24 @@
 ---
-title: YOLO-OCR - Unified Scene and Document Text Recognition with YOLO26
+title: YOLO-OCR - Unified Scene Text and Document Parsing with YOLO26
 comments: true
-description: Run unified crop-free YOLO26-OCR directly in YOLO to detect, read, and order text across 9 global scripts at any rotation using PyTorch, presaved OpenVINO CPU checkpoints, or presaved TensorRT GPU engines.
-keywords: Ultralytics, YOLO-OCR, YOLO26, OCR, scene text, document OCR, text detection, text recognition, OpenVINO OCR, TensorRT OCR, multilingual OCR, Korean OCR, Cyrillic OCR, Arabic OCR, Devanagari OCR, Thai OCR
+description: Run unified crop-free YOLO26-OCR directly in YOLO to detect, read, and order text across 9 global scripts—and lazily parse full documents into structured blocks, tables, LaTeX formulas, and Markdown—using PyTorch, OpenVINO, or TensorRT.
+keywords: Ultralytics, YOLO-OCR, YOLO26, OCR, scene text, document OCR, document parsing, Markdown OCR, table extraction, formula LaTeX OCR, text detection, text recognition, OpenVINO OCR, TensorRT OCR, multilingual OCR
 ---
 
-# Ultralytics YOLO-OCR for Scene and Document Text
+# Ultralytics YOLO-OCR for Scene Text and Document Parsing
 
 [YOLO-OCR](https://www.yolo-ocr.ai) reads photos, screenshots, and scanned documents with a **single unified crop-free
 YOLO26-OCR model** loaded directly through `YOLO("yolo26m-ocr.pt")`. One backbone detects oriented words and reads all
 9 global scripts from shared features—no second recognizer model, no crop pipeline, and no ONNX Runtime dependency. Each
-`Results` object returns ordered `result.texts` alongside `result.obb`, `result.plot()`, and `result.to_json()`.
+`Results` object returns ordered `result.texts` alongside `result.obb`, `result.plot()`, and `result.to_json()`, plus
+lazy full-document parsing (`result.blocks` and `result.to_markdown()`) for layout, tables, display LaTeX formulas, and
+multi-column reading order with zero overhead when only reading `result.texts`.
 
 ## Run Scene and Document OCR with YOLO26
 
-[Install](../quickstart.md) `ultralytics>=8.4.253` to run these examples.
-YOLO26-OCR supports Python 3.8+ on CPU and GPU. The first run downloads `yolo26m-ocr.pt` (82 MB). Reuse one `YOLO`
-instance across files to load the model once.
+[Install](../quickstart.md) `ultralytics>=8.4.269` for full document parsing (`>=8.4.253` for plain OCR).
+YOLO26-OCR supports Python 3.8+ on CPU and GPU (`torch>=2.0` required for structured `result.blocks`). The first run
+downloads `yolo26m-ocr.pt` (114 MB). Reuse one `YOLO` instance across files to load the model once.
 
 !!! example "Read an image, run presaved OpenVINO / TensorRT, scan a PDF, or use the CLI"
 
@@ -43,6 +45,27 @@ instance across files to load the model once.
         images, a PIL image, a NumPy array (BGR), a tensor, or a CSV file of paths. For several PDFs use a pattern that
         ends in `.pdf`: a folder skips them and a list cannot hold them. Open raw image bytes with PIL first, and save
         PDF bytes to a `.pdf` file. See [every input source](../modes/predict.md#inference-sources).
+
+    === "Document Markdown"
+
+        Call `result.to_markdown()` or `result.blocks` on any PyTorch `.pt` result (`torch>=2.0`) to extract headings,
+        paragraphs, tables, and display LaTeX formulas in reading order—sharing the same backbone with zero extra cost
+        when you only access `result.texts`:
+
+        ```python
+        from ultralytics import YOLO
+
+        model = YOLO("yolo26m-ocr.pt")
+
+        # Parse a single page image directly into Markdown
+        result = model("page.jpg")[0]
+        print(result.to_markdown())
+
+        # Or stream a multi-page PDF into one Markdown document
+        pages = [r.to_markdown() for r in model("document.pdf", stream=True)]
+        with open("document.md", "w", encoding="utf-8") as f:
+            f.write("\n\n---\n\n".join(pages))
+        ```
 
     === "CPU (Presaved OpenVINO)"
 
@@ -155,6 +178,41 @@ with open("words.json", "w", encoding="utf-8") as f:
     json.dump(words, f, ensure_ascii=False)
 ```
 
+### Document Blocks and Markdown
+
+PyTorch `yolo26*-ocr.pt` models also parse full documents into structured reading-order blocks. `result.to_markdown()`
+renders the page as Markdown (with headings, lists, Markdown or HTML tables, and `$$...$$` display LaTeX formulas,
+omitting running page headers and footers), and `result.blocks` returns the same blocks as a list of dictionaries.
+The document heads are built and run lazily on the first access to `result.blocks` or `result.to_markdown()`, so plain
+OCR (`result.texts`) pays zero extra load time, GPU memory, or latency:
+
+```python
+from ultralytics import YOLO
+
+model = YOLO("yolo26m-ocr.pt")
+result = model("page.jpg")[0]
+
+markdown = result.to_markdown()
+for block in result.blocks or []:
+    print(block["type"], block["bbox"], block["text"][:60])
+```
+
+Each entry in `result.blocks` has the following keys:
+
+| Key          | Type          | Description                                                                                                                                                 |
+| ------------ | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`       | `str`         | One of 11 layout types: `title`, `section_header`, `text`, `list_item`, `table`, `formula`, `caption`, `footnote`, `picture`, `page_header`, `page_footer`. |
+| `confidence` | `float`       | Layout region confidence (`0.0` for orphan text lines outside detected regions).                                                                            |
+| `bbox`       | `list[float]` | Axis-aligned `[x1, y1, x2, y2]` bounding box in original image coordinates.                                                                                 |
+| `text`       | `str`         | Block content: joined prose, Markdown table (or HTML table when cells merge), or display LaTeX for `formula` blocks.                                        |
+| `html`       | `str \| None` | `<table>...</table>` HTML markup for `table` blocks (`None` for all other block types).                                                                     |
+| `level`      | `int \| None` | Heading depth (`1` for `title`, `2`–`6` for `section_header`, `None` for other blocks).                                                                     |
+
+Structured `result.blocks` requires a `.pt` checkpoint with document heads and `torch>=2.0`. Otherwise—such as with
+exported OpenVINO or TensorRT models or `torch<2.0`—`result.blocks` is `None` and `result.to_markdown()` returns the
+line-grouped plain text. Note that pickling a PyTorch OCR `Results` object resolves pending lazy `result.blocks` before
+serialization.
+
 ### Read Text Inside Your Own Detections
 
 To read only a label, a license plate, or a screen, find it with your own detector and pass each crop to the OCR model:
@@ -200,9 +258,9 @@ Export once to OpenVINO for CPU or TensorRT for NVIDIA GPUs and load the presave
 
 | Goal                         | Load with `YOLO(...)`                | Trade-off                                                                                             |
 | ---------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| Balanced accuracy & speed    | `YOLO("yolo26m-ocr.pt")`             | Single 82 MB 9-script checkpoint, FP16 on CUDA, HW BF16 on modern CPUs.                               |
-| Peak accuracy                | `YOLO("yolo26x-ocr.pt")`             | Highest accuracy across scene text, receipts, and multilingual forms (258 MB).                        |
-| Smallest download / fastest  | `YOLO("yolo26n-ocr.pt")`             | Compact 9.4 MB nano checkpoint ideal for CI and edge devices.                                         |
+| Balanced accuracy & speed    | `YOLO("yolo26m-ocr.pt")`             | Single 114 MB 9-script OCR + document checkpoint, FP16 on CUDA, HW BF16 on modern CPUs.               |
+| Peak accuracy                | `YOLO("yolo26x-ocr.pt")`             | Highest accuracy across scene text, receipts, and full-page documents (291 MB).                       |
+| Smallest download / fastest  | `YOLO("yolo26n-ocr.pt")`             | Compact 30 MB nano checkpoint ideal for CI and edge devices.                                          |
 | Fast CPU inference           | `YOLO("yolo26m-ocr_openvino_model")` | Presaved OpenVINO IR exported via `model.export(format="openvino")` (~1.9x faster on CPU, 4 threads). |
 | Peak NVIDIA GPU throughput   | `YOLO("yolo26m-ocr.engine")`         | Presaved FP16 TensorRT engine exported via `model.export(format="engine")`.                           |
 | Lower latency on clean scans | `model("page.jpg", imgsz=1600)`      | Faster throughput on clean high-DPI scans; pass `imgsz=2048` for very dense pages.                    |
@@ -239,6 +297,10 @@ Check `len(result.obb)` after reading a page. It includes detections with empty 
    words are re-read.
 3. **Reading order & RTL support**: Words are grouped by baseline, split at gaps wider than 1.25 text heights, and
    Arabic lines automatically restore logical bidirectional reading order.
+4. **Lazy shared-backbone document parsing**: When `result.blocks` or `result.to_markdown()` is accessed on a PyTorch
+   `.pt` model (`torch>=2.0`), lightweight layout, table-structure (2D axial edge-merge), and syntax-constrained LaTeX
+   formula heads tap `(P2, P3, P4)` directly from the same frozen YOLO26 backbone (zero duplicated backbone weights) and
+   order all blocks via iterative XY-cut multi-column and vertical-CJK reading order.
 
 ## Supported Scripts and Languages
 
@@ -271,23 +333,23 @@ its **default single-checkpoint configuration without per-language switching**�
 languages) plus public Korean-200K (60 pages) and Arabic `arocrbench` (50 pages, character similarity `1 - NED`; `0.0`
 indicates that a baseline's default single checkpoint omits that script):
 
-| Model / System           | 9-Script | Size (MB) | XFUND Char / Word F1 (%) | GPU Blackwell (ms) | CPU EPYC 4t (ms) | Korean / Arabic Sim (%) |
-| ------------------------ | :------: | --------: | :----------------------: | -----------------: | ---------------: | :---------------------: |
-| `yolo26n-ocr.pt`         |    ✅    |      9.39 |      97.55 / 92.94       |           **24.6** |        **677.4** |       88.4 / 95.9       |
-| `yolo26s-ocr.pt`         |    ✅    |     31.93 |      98.09 / 95.13       |               26.2 |          1,151.3 |       91.7 / 98.1       |
-| **`yolo26m-ocr.pt`**     |    ✅    | **82.26** |    **98.49 / 96.68**     |           **36.1** |      **2,904.4** |     **91.4 / 99.3**     |
-| `yolo26l-ocr.pt`         |    ✅    |    117.68 |    **98.56** / 96.79     |               47.1 |          4,395.2 |     88.7 / **99.5**     |
-| **`yolo26x-ocr.pt`**     |    ✅    |    257.59 |    98.53 / **96.97**     |               69.2 |          9,132.9 |   **92.2** / **99.5**   |
-| PP-OCRv6 Tiny (native)   |    —     |       ~16 |      96.00 / 87.82       |              174.3 |          3,693.4 |       9.5 / 10.7        |
-| PP-OCRv6 Small (native)  |    —     |       ~30 |      98.40 / 96.05       |              478.1 |          6,076.7 |        3.8 / 0.0        |
-| PP-OCRv6 Medium (native) |    —     |       ~80 |      98.32 / 96.63       |              714.3 |         18,219.4 |        5.9 / 0.0        |
-| PP-OCRv5 Mobile (native) |    —     |       ~16 |      97.33 / 91.80       |              258.0 |          8,083.5 |        6.5 / 5.7        |
-| PP-OCRv5 Server (native) |    —     |      ~100 |      96.95 / 82.68       |              418.4 |         23,186.2 |       10.6 / 2.3        |
-| PP-OCRv4 Mobile (native) |    —     |       ~16 |      93.90 / 67.53       |              264.7 |          7,786.6 |        2.2 / 1.4        |
-| PP-OCRv4 Server (native) |    —     |      ~100 |      94.83 / 78.91       |              363.6 |         27,868.9 |        6.4 / 1.7        |
-| RapidOCR (PP-OCRv4 ONNX) |    —     |       ~20 |      93.09 / 65.31       |              219.4 |          2,284.5 |        1.6 / 0.8        |
-| docTR (Mindee)           |    —     |      ~120 |      86.78 / 60.69       |               95.2 |          4,633.7 |       0.0 / 12.1        |
-| EasyOCR                  |    —     |      ~150 |      85.23 / 58.27       |            1,167.6 |         23,675.4 |       4.7 / 12.2        |
+| Model / System           | 9-Script |  Size (MB) | XFUND Char / Word F1 (%) | GPU Blackwell (ms) | CPU EPYC 4t (ms) | Korean / Arabic Sim (%) |
+| ------------------------ | :------: | ---------: | :----------------------: | -----------------: | ---------------: | :---------------------: |
+| `yolo26n-ocr.pt`         |    ✅    |      29.94 |      97.55 / 92.94       |           **24.6** |        **677.4** |       88.4 / 95.9       |
+| `yolo26s-ocr.pt`         |    ✅    |      59.70 |      98.09 / 95.13       |               26.2 |          1,151.3 |       91.7 / 98.1       |
+| **`yolo26m-ocr.pt`**     |    ✅    | **114.16** |    **98.49 / 96.68**     |           **36.1** |      **2,904.4** |     **91.4 / 99.3**     |
+| `yolo26l-ocr.pt`         |    ✅    |     149.58 |    **98.56** / 96.79     |               47.1 |          4,395.2 |     88.7 / **99.5**     |
+| **`yolo26x-ocr.pt`**     |    ✅    |     291.34 |    98.53 / **96.97**     |               69.2 |          9,132.9 |   **92.2** / **99.5**   |
+| PP-OCRv6 Tiny (native)   |    —     |        ~16 |      96.00 / 87.82       |              174.3 |          3,693.4 |       9.5 / 10.7        |
+| PP-OCRv6 Small (native)  |    —     |        ~30 |      98.40 / 96.05       |              478.1 |          6,076.7 |        3.8 / 0.0        |
+| PP-OCRv6 Medium (native) |    —     |        ~80 |      98.32 / 96.63       |              714.3 |         18,219.4 |        5.9 / 0.0        |
+| PP-OCRv5 Mobile (native) |    —     |        ~16 |      97.33 / 91.80       |              258.0 |          8,083.5 |        6.5 / 5.7        |
+| PP-OCRv5 Server (native) |    —     |       ~100 |      96.95 / 82.68       |              418.4 |         23,186.2 |       10.6 / 2.3        |
+| PP-OCRv4 Mobile (native) |    —     |        ~16 |      93.90 / 67.53       |              264.7 |          7,786.6 |        2.2 / 1.4        |
+| PP-OCRv4 Server (native) |    —     |       ~100 |      94.83 / 78.91       |              363.6 |         27,868.9 |        6.4 / 1.7        |
+| RapidOCR (PP-OCRv4 ONNX) |    —     |        ~20 |      93.09 / 65.31       |              219.4 |          2,284.5 |        1.6 / 0.8        |
+| docTR (Mindee)           |    —     |       ~120 |      86.78 / 60.69       |               95.2 |          4,633.7 |       0.0 / 12.1        |
+| EasyOCR                  |    —     |       ~150 |      85.23 / 58.27       |            1,167.6 |         23,675.4 |       4.7 / 12.2        |
 
 For the test conditions, the cases where other systems score higher, and a script to compare the five sizes on your own
 pages, read the [YOLO26-OCR benchmark article](https://www.ultralytics.com/blog/ocr-benchmark).
@@ -299,10 +361,26 @@ plotting):
 
 | Runtime                           | Model / Checkpoint               | Device                            | Workload                         | Mean Latency (ms) | Notes                                                          |
 | --------------------------------- | -------------------------------- | --------------------------------- | -------------------------------- | ----------------: | -------------------------------------------------------------- |
-| PyTorch (default, FP16)           | `yolo26m-ocr.pt`                 | NVIDIA RTX PRO 6000 Blackwell     | XFUND-350 dense forms            |              66.1 | Zero export step, auto-downloads 82 MB checkpoint.             |
+| PyTorch (default, FP16)           | `yolo26m-ocr.pt`                 | NVIDIA RTX PRO 6000 Blackwell     | XFUND-350 dense forms            |              66.1 | Zero export step, auto-downloads 114 MB checkpoint.            |
 | **TensorRT (presaved `.engine`)** | **`yolo26m-ocr.engine`**         | **NVIDIA RTX PRO 6000 Blackwell** | **XFUND-350 dense forms**        |          **36.1** | **1.83x faster** on GPU via `model.export(format="engine")`.   |
 | PyTorch (HW BF16)                 | `yolo26m-ocr.pt`                 | CPU (AMD EPYC 9655)               | Dense XFUND form (4 threads)     |           4,142.3 | Pure PyTorch, zero extra runtime packages.                     |
 | **OpenVINO (FP16 IR / HW BF16)**  | **`yolo26m-ocr_openvino_model`** | **CPU (AMD EPYC 9655)**           | **Dense XFUND form (4 threads)** |       **2,142.3** | **1.93x faster** on CPU via `model.export(format="openvino")`. |
+
+### Document Parsing Benchmarks (`result.to_markdown()`)
+
+All five `yolo26*-ocr.pt` checkpoints include shared-backbone layout, table, and display-formula heads evaluated on
+external **DocParsingBench** (1,400 pages, full-page edit distance—lower is better), **olmOCR-bench** (8,413 unit tests
+across math, tables, reading order, headers/footers—higher is better), and `pdflatex` compile rate across >3,100
+extracted display formulas per scale (plain OCR stays bit-exact with zero latency overhead; calling `.to_markdown()` adds
+~41–54 ms per page on RTX PRO 6000 Blackwell):
+
+| Checkpoint           |  Size (MB) | DocParsingBench FullEdit (↓) | olmOCR-bench (↑) | LaTeX Compiles (↑) |
+| -------------------- | ---------: | ---------------------------: | ---------------: | -----------------: |
+| `yolo26n-ocr.pt`     |      29.94 |                       0.3725 |            48.0% |             99.56% |
+| `yolo26s-ocr.pt`     |      59.70 |                       0.3133 |            49.7% |             99.54% |
+| **`yolo26m-ocr.pt`** | **114.16** |                   **0.2605** |        **54.0%** |             99.18% |
+| `yolo26l-ocr.pt`     |     149.58 |                       0.2552 |            52.5% |         **99.75%** |
+| **`yolo26x-ocr.pt`** |     291.34 |                   **0.2502** |            53.2% |             99.60% |
 
 ## Migrate from solutions.OCR
 

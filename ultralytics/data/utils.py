@@ -934,7 +934,8 @@ def check_cls_dataset(dataset: str | Path, split: str = "") -> dict[str, Any]:
     if (ndjson_names := data_dir / ".ndjson.yaml").is_file():
         names = YAML.load(ndjson_names)["names"]
     else:
-        names = dict(enumerate(sorted(x.name for x in (data_dir / "train").iterdir() if x.is_dir())))
+        dirs = (x.name for x in (data_dir / "train").iterdir() if x.is_dir())
+        names = dict(enumerate(sorted(x for x in dirs if not x.startswith("."))))  # skip e.g. .ipynb_checkpoints
     nc = len(names)
 
     # Print to console
@@ -947,7 +948,7 @@ def check_cls_dataset(dataset: str | Path, split: str = "") -> dict[str, Any]:
             n = [  # images per class directory, counted as torchvision ImageFolder finds them
                 sum(f.lower().endswith(ext) for _, _, fs in os.walk(d, followlinks=True) for f in fs)
                 for d in v.iterdir()
-                if d.is_dir()
+                if d.is_dir() and not d.name.startswith(".")
             ]
             nf = sum(n)  # number of files
             nd = sum(x > 0 for x in n)  # number of classes

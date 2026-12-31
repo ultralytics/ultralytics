@@ -473,13 +473,8 @@ def convert_segment_masks_to_yolo_seg(masks_dir: str, output_dir: str, classes: 
 
             for contour in contours:
                 if len(contour) >= 3:  # YOLO requires at least 3 points for a valid segmentation
-                    contour = contour.squeeze()  # Remove single-dimensional entries
-                    yolo_format = [class_index]
-                    for point in contour:
-                        # Normalize the coordinates
-                        yolo_format.append(round(point[0] / img_width, 6))  # Rounding to 6 decimal places
-                        yolo_format.append(round(point[1] / img_height, 6))
-                    yolo_format_data.append(yolo_format)
+                    points = (contour.reshape(-1, 2) / (img_width, img_height)).round(6)  # normalize, 6 decimal places
+                    yolo_format_data.append([class_index, *points.reshape(-1).tolist()])
         # Save Ultralytics YOLO format data to file
         output_path = output_dir / f"{mask_path.stem}.txt"
         with open(output_path, "w", encoding="utf-8") as file:

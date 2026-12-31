@@ -269,6 +269,8 @@ class OCRModel(nn.Module):
     @smart_inference_mode(False)
     def parse(self, img: np.ndarray, texts: list[dict[str, Any]], imgsz: int) -> list[dict[str, Any]]:
         """Parse a BGR page and its OCR words into reading-order document blocks."""
+        if not texts and (not img.size or (img == img[0, 0]).all()):
+            return []
         w = self.det.p2_lin.weight
         if self.parser is None:
             from ultralytics.models.yolo.document import DocumentParser

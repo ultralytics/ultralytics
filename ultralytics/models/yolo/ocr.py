@@ -680,12 +680,15 @@ class OCRPredictor(BasePredictor):
                     or 0xFB1D <= u <= 0xFEFF
                     for i in range(tp.count_chars())
                 )
-            if needs_repair and (
-                repaired := self._repair_pdf_cmaps(
-                    text_page.parent, 0 if text_page is not page else self.dataset.pdf_page
-                )
-            ):
-                text_page = stack.enter_context(closing(stack.enter_context(closing(repaired))[0]))
+            if needs_repair:
+                try:
+                    if repaired := self._repair_pdf_cmaps(
+                        text_page.parent, 0 if text_page is not page else self.dataset.pdf_page
+                    ):
+                        repaired = stack.enter_context(closing(repaired))
+                        text_page = stack.enter_context(closing(repaired[0]))
+                except pdfium.PdfiumError:
+                    pass
 
             words: list[tuple[str, list[list[float]], int]] = []
             rot_rad = math.radians(text_page.get_rotation())
@@ -709,9 +712,10 @@ class OCRPredictor(BasePredictor):
 
                 for idx in range(n_chars := tp.count_chars()):
                     code = pdfium_c.FPDFText_GetUnicode(tp.raw, idx)
-                    is_ctrl = code == 0xFFFD or (0 < code < 32 and code not in {2, 9, 10, 11, 12, 13})
+                    err = code == 0 or pdfium_c.FPDFText_HasUnicodeMapError(tp.raw, idx) == 1
+                    is_ctrl = not err and (code == 0xFFFD or (code < 32 and code not in {2, 9, 10, 11, 12, 13}))
                     ctrl += is_ctrl
-                    bad += is_ctrl or code == 0 or pdfium_c.FPDFText_HasUnicodeMapError(tp.raw, idx) == 1
+                    bad += err or is_ctrl
                     if code == 2:
                         code = 45 if pdfium_c.FPDFText_IsHyphen(tp.raw, idx) == 1 else 0
                     if not code or 0xD800 <= code <= 0xDFFF or chr(code).isspace():

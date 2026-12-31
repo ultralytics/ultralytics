@@ -67,7 +67,7 @@ def onnx2xilinx(
         config = QConfig(
             global_config=VINT8_QCONFIG.global_config,
             exclude=exclude,
-            algo_config=[CLEConfig()],  # cross-layer equalization, which the legacy Config API ran by default
+            algo_config=[CLEConfig(replace_clip6_relu=True)],  # cross-layer equalization, as legacy Config ran
             extra_options={
                 **VINT8_QCONFIG.extra_options["extra_options"],  # the VINT8 preset's graph and QDQ options
                 "EnableNPUCnn": True,

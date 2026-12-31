@@ -2543,7 +2543,11 @@ def test_load_yolo_dota_whitespace_lines(tmp_path):
 
 
 def test_ocr(tmp_path):
-    """Test native YOLO26-OCR inference, line grouping, checkpoint metadata, and JSON export with yolo26n-ocr.pt."""
+    """Test native YOLO26-OCR inference, line grouping, document parsing hooks, checkpoint metadata, and export."""
+    import pickle
+
+    from ultralytics.engine.results import Results
+    from ultralytics.models.yolo.document import blocks_to_markdown
     from ultralytics.models.yolo.ocr import OCRPredictor
 
     polygons = np.array(
@@ -2558,11 +2562,39 @@ def test_ocr(tmp_path):
     model = YOLO(WEIGHTS_DIR / "yolo26n-ocr.pt")
     assert model.task == "ocr"
     assert model.ckpt.get("format") == "yolo26-ocr-v1"
-    assert not ({"detector", "detail_stem", "p2_lin", "head"} & model.ckpt.keys())
+    assert not ({"detector", "detail_stem", "p2_lin", "head", "document"} & model.ckpt.keys())
     saved = tmp_path / "ocr.pt"
     model.save(saved)
-    assert YOLO(saved).ckpt.get("format") == "yolo26-ocr-v1"
+    reloaded = YOLO(saved)
+    assert reloaded.ckpt.get("format") == "yolo26-ocr-v1"
+    assert not ({"detector", "detail_stem", "p2_lin", "head", "document"} & reloaded.ckpt.keys())
     result = model(SOURCE, imgsz=320, verbose=False)[0]
     assert result.texts is not None and result.obb is not None
     assert result.plot().shape == result.orig_img.shape
     assert result.to_json()
+    assert isinstance(result.to_markdown(), str)
+    if model.model.document is not None:
+        assert result.blocks is not None
+        assert pickle.loads(pickle.dumps(result)).to_markdown() == result.to_markdown()
+        assert reloaded(SOURCE, imgsz=320, verbose=False)[0].to_markdown() == result.to_markdown()
+
+    # Verify lazy .blocks resolution, slice isolation, pickling, and Markdown rendering
+    calls = []
+    sample_blocks = [
+        {"type": "title", "level": 1, "text": "Report"},
+        {"type": "text", "text": "Summary line."},
+        {"type": "formula", "text": "E = mc^2"},
+    ]
+    lazy_res = Results(
+        result.orig_img,
+        path=result.path,
+        names=result.names,
+        obb=result.obb.data if len(result.obb) else None,
+        texts=result.texts,
+        _blocks_fn=lambda: calls.append(1) or sample_blocks,
+    )
+    assert not calls
+    if len(lazy_res):
+        assert lazy_res[:1].blocks is None and not calls
+    assert lazy_res.to_markdown() == blocks_to_markdown(sample_blocks) and len(calls) == 1
+    assert pickle.loads(pickle.dumps(lazy_res)).blocks == sample_blocks

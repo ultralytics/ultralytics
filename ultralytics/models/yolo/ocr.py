@@ -12,6 +12,7 @@ import uuid
 from collections import Counter
 from contextlib import closing
 from copy import deepcopy
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +31,7 @@ from ultralytics.nn.backends.base import BaseBackend
 from ultralytics.nn.tasks import OBBModel
 from ultralytics.utils import DEFAULT_CFG, DEFAULT_CFG_DICT, LOGGER, WINDOWS, YAML, nms, ops
 from ultralytics.utils.checks import check_requirements
-from ultralytics.utils.torch_utils import TORCH_2_0, select_device
+from ultralytics.utils.torch_utils import TORCH_1_10, TORCH_2_0, select_device
 
 
 def _is_rtl(text: str) -> bool:
@@ -221,6 +222,14 @@ class OCRModel(nn.Module):
         self.det = _DetNet(det, stem, ckpt["p2_lin"].float()).eval()
         self.head = _Head(ckpt["head"], ckpt.get("attn_heads")).float().eval()
         self.head.load_state_dict(ckpt["head"])
+        if "document" in ckpt and TORCH_1_10:
+            from ultralytics.models.yolo.document import DocumentParser
+
+            self.document: nn.Module | None = DocumentParser(ckpt["document"]).eval()
+        else:
+            if "document" in ckpt:
+                LOGGER.warning("Document parsing requires torch>=1.10; falling back to plain OCR.")
+            self.document = None
         self.vocab, self.yaml, self.pt_path = list(ckpt["vocab"]), ckpt["yaml"], pt_path
         self.stride = torch.tensor([32.0])
         self.args = {**DEFAULT_CFG_DICT, "task": "ocr", "imgsz": int(ckpt.get("imgsz", 1920))}
@@ -241,7 +250,7 @@ class OCRModel(nn.Module):
                 for k, v in sd.items()
             }
 
-        return {
+        out = {
             "task": "ocr",
             "format": "yolo26-ocr-v1",
             "imgsz": int(self.args.get("imgsz", 1920)),
@@ -253,6 +262,9 @@ class OCRModel(nn.Module):
             "p2_lin": self.det.p2_lin.weight.detach().cpu().half().contiguous(),
             "head": _half(self.head.state_dict()),
         }
+        if self.document is not None:
+            out["document"] = self.document.state_dict_ckpt()
+        return out
 
     def export(
         self,
@@ -829,6 +841,8 @@ class OCRPredictor(BasePredictor):
         else:
             dets, p0, p2 = [img.new_empty((0, 7)) for _ in orig_imgs], None, None
 
+        doc = getattr(self.model.model, "document", None) if self.model.format == "pt" else None
+        ocr_det, sz = (self.model.model.det, int(self.imgsz[0])) if doc is not None else (None, 1920)
         results = []
         for i, (pred, orig_img, img_path, pdf_info) in enumerate(zip(dets, orig_imgs, self.batch[0], pdf_batch)):
             pdf_words, img_boxes, pdf_angle = pdf_info if pdf_info is not None else ([], [], 0.0)
@@ -874,5 +888,8 @@ class OCRPredictor(BasePredictor):
                 )
                 obb = torch.cat([xywhr, dconfs], dim=-1)
 
-            results.append(Results(orig_img, path=img_path, names=self.model.names, obb=obb, texts=texts))
+            blocks_fn = partial(doc.parse, orig_img, texts, ocr_det, self.lines, sz) if doc is not None else None
+            results.append(
+                Results(orig_img, path=img_path, names=self.model.names, obb=obb, texts=texts, _blocks_fn=blocks_fn)
+            )
         return results

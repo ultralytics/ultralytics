@@ -1921,7 +1921,7 @@ def load_checkpoint(weight, device=None, inplace=True, fuse=False):
         from ultralytics.models.yolo.ocr import OCRModel
 
         return OCRModel(ckpt, str(weight), device=device), {
-            k: v for k, v in ckpt.items() if k not in {"detector", "detail_stem", "p2_lin", "head"}
+            k: v for k, v in ckpt.items() if k not in {"detector", "detail_stem", "p2_lin", "head", "document"}
         }
     args = {**DEFAULT_CFG_DICT, **(ckpt.get("train_args", {}))}  # combine model and default args, preferring model args
     candidate = ckpt.get("ema") or ckpt.get("model")

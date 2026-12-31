@@ -219,6 +219,7 @@ class Results(SimpleClass, DataExportMixin):
         keypoints (Keypoints | None): Detected keypoints.
         obb (OBB | None): Oriented bounding boxes.
         texts (list[dict] | None): Per-word OCR records with text, confidence, polygon, line, and detection index.
+        blocks (list[dict] | None): Lazily parsed reading-order document blocks with type, bbox, text, and html.
         semantic_mask (SemanticMask | None): Semantic segmentation class map.
         depth (DepthMap | None): Per-pixel depth map.
         speed (dict): Dictionary containing inference speed information.
@@ -244,6 +245,7 @@ class Results(SimpleClass, DataExportMixin):
         to_df: Return detection results as a built-in table.
         to_json: Convert detection results to JSON format.
         to_csv: Convert detection results to a CSV format.
+        to_markdown: Render structured document blocks or plain OCR lines as Markdown.
 
     Examples:
         >>> results = model("path/to/image.jpg")
@@ -268,6 +270,8 @@ class Results(SimpleClass, DataExportMixin):
         semantic_mask: torch.Tensor | None = None,
         depth: torch.Tensor | None = None,
         texts: list[dict[str, Any]] | None = None,
+        blocks: list[dict[str, Any]] | None = None,
+        _blocks_fn: Any = None,
     ) -> None:
         """Initialize the Results class for storing and manipulating inference results.
 
@@ -285,6 +289,7 @@ class Results(SimpleClass, DataExportMixin):
             semantic_mask (torch.Tensor | None): A 2D tensor of class IDs for semantic segmentation results.
             depth (torch.Tensor | None): A 2D float tensor of per-pixel depth values (H, W).
             texts (list[dict[str, Any]] | None): Ordered OCR word records with text, confidence, line, and polygon.
+            blocks (list[dict[str, Any]] | None): Ordered structured document blocks with type, bbox, text, and html.
 
         Notes:
             For the default pose model, keypoint indices for human body pose estimation are:
@@ -303,6 +308,8 @@ class Results(SimpleClass, DataExportMixin):
         self.semantic_mask = SemanticMask(semantic_mask, self.orig_shape) if semantic_mask is not None else None
         self.depth = DepthMap(depth, self.orig_shape) if depth is not None else None
         self.texts = texts
+        self._blocks = blocks
+        self._blocks_fn = _blocks_fn
         self.speed = speed if speed is not None else {"preprocess": None, "inference": None, "postprocess": None}
         self.names = names
         self.colors = None
@@ -455,6 +462,8 @@ class Results(SimpleClass, DataExportMixin):
                 ]
             elif fn != "__getitem__":
                 r.texts = self.texts
+        if fn != "__getitem__":
+            r._blocks, r._blocks_fn = self._blocks, self._blocks_fn
         for k in self._keys:
             v = getattr(self, k)
             if v is None:
@@ -1020,6 +1029,35 @@ class Results(SimpleClass, DataExportMixin):
             results.append(result)
 
         return results
+
+    @property
+    def blocks(self) -> list[dict[str, Any]] | None:
+        """Lazily parse and return reading-order document blocks when available."""
+        if self._blocks is None and self._blocks_fn is not None:
+            self._blocks, self._blocks_fn = self._blocks_fn(), None
+        return self._blocks
+
+    @blocks.setter
+    def blocks(self, value: list[dict[str, Any]] | None) -> None:
+        """Set structured document blocks and clear any pending lazy resolver."""
+        self._blocks, self._blocks_fn = value, None
+
+    def __getstate__(self) -> dict[str, Any]:
+        """Resolve pending lazy document blocks before pickling."""
+        if self._blocks_fn is not None:
+            _ = self.blocks
+        return self.__dict__.copy()
+
+    def to_markdown(self) -> str:
+        """Render structured document blocks (or plain OCR lines) as Markdown."""
+        if self.blocks is not None:
+            from ultralytics.models.yolo.document import blocks_to_markdown
+
+            return blocks_to_markdown(self.blocks)
+        by_line: dict[int, list[str]] = {}
+        for t in self.texts or ():
+            by_line.setdefault(int(t.get("line", 0)), []).append(t["text"])
+        return "\n".join(" ".join(ws) for _, ws in sorted(by_line.items()))
 
 
 class Boxes(BaseTensor):

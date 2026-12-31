@@ -553,19 +553,22 @@ class OCRPredictor(BasePredictor):
 
         with ExitStack() as stack:
             text_page = page
-            with closing(page.get_textpage()) as raw_tp:
-                has_text = bool(raw_tp.count_chars() and raw_tp.get_text_bounded().strip())
-            for i in range(pdfium_c.FPDFPage_GetAnnotCount(page) if has_text else 0):
+            for i in range(pdfium_c.FPDFPage_GetAnnotCount(page)):
                 annot = pdfium_c.FPDFPage_GetAnnot(page, i)
                 subtype = pdfium_c.FPDFAnnot_GetSubtype(annot)
                 pdfium_c.FPDFPage_CloseAnnot(annot)
                 if subtype != pdfium_c.FPDF_ANNOT_LINK:
-                    tmp = stack.enter_context(closing(pdfium.PdfDocument.new()))
-                    tmp.import_pages(page.parent, [self.dataset.pdf_page])
-                    with closing(tmp[0]) as flat:
-                        ok = pdfium_c.FPDFPage_Flatten(flat, pdfium_c.FLAT_NORMALDISPLAY) == pdfium_c.FLATTEN_SUCCESS
-                    if ok:
-                        text_page = stack.enter_context(closing(tmp[0]))
+                    with closing(page.get_textpage()) as raw_tp:
+                        has_text = bool(raw_tp.count_chars() and raw_tp.get_text_bounded().strip())
+                    if has_text:
+                        tmp = stack.enter_context(closing(pdfium.PdfDocument.new()))
+                        tmp.import_pages(page.parent, [self.dataset.pdf_page])
+                        with closing(tmp[0]) as flat:
+                            ok = (
+                                pdfium_c.FPDFPage_Flatten(flat, pdfium_c.FLAT_NORMALDISPLAY) == pdfium_c.FLATTEN_SUCCESS
+                            )
+                        if ok:
+                            text_page = stack.enter_context(closing(tmp[0]))
                     break
 
             cx1, cy1, cx2, cy2 = ctypes.c_int(), ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
@@ -605,9 +608,8 @@ class OCRPredictor(BasePredictor):
                         flush()
                         run -= code in {10, 13}
                         continue
-                    if not pdfium_c.FPDFText_GetLooseCharBox(
-                        tp.raw, idx, box
-                    ):  # font height, so a dash stays on its line
+                    # Use font height so dashes and short punctuation stay on their text line
+                    if not pdfium_c.FPDFText_GetLooseCharBox(tp.raw, idx, box):
                         continue
                     left, bottom, right, top = box.left, box.bottom, box.right, box.top
                     c_ang = pdfium_c.FPDFText_GetCharAngle(tp.raw, idx)
@@ -646,9 +648,22 @@ class OCRPredictor(BasePredictor):
             if total and sum(w[0].count("\ufffd") for w in words) > 0.2 * total:
                 words.clear()  # corrupted ToUnicode CMap; fall back to neural OCR
             pdf_angle = math.radians(angles.most_common(1)[0][0]) if angles else 0.0
+            objs = list(text_page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_FORM]))
+            wrap = (
+                max(
+                    (i for i, o in enumerate(objs) if o.level == 0 and o.type == pdfium_c.FPDF_PAGEOBJ_FORM), default=-1
+                )
+                if text_page is not page
+                and pdfium_c.FPDFPage_CountObjects(text_page) > pdfium_c.FPDFPage_CountObjects(page)
+                else -1
+            )
             img_boxes, top_form = [], None
-            for obj in text_page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_FORM]):
-                if obj.level == 0:
+            for i, obj in enumerate(objs):
+                if i == wrap:
+                    top_form = None
+                    continue
+                level = obj.level - (wrap >= 0 and i > wrap)
+                if level == 0:
                     top_form = obj if obj.type == pdfium_c.FPDF_PAGEOBJ_FORM else None
                     target = obj if obj.type == pdfium_c.FPDF_PAGEOBJ_IMAGE else None
                 elif obj.type == pdfium_c.FPDF_PAGEOBJ_IMAGE and top_form is not None:
@@ -948,14 +963,23 @@ class OCRPredictor(BasePredictor):
                 obb, texts = empty, []
 
             if pdf_words:  # pure digital PDF or hybrid PDF (digital text layer + neural OCR inside raster boxes)
-                pdf_rects = [(p[0][0], p[0][1], p[2][0], p[2][1]) for _, p, _ in pdf_words]
+                pdf_rects = [
+                    (p[0][0], p[0][1], p[2][0], p[2][1], 0.5 * (p[0][0] + p[2][0]), 0.5 * (p[0][1] + p[2][1]))
+                    for _, p, _ in pdf_words
+                ]
                 kept = []
                 if img_boxes:
                     for w in texts:
-                        cx, cy = np.asarray(w["polygon"], dtype=np.float32).mean(0).tolist()
+                        poly = np.asarray(w["polygon"], dtype=np.float32)
+                        cx, cy = poly.mean(0).tolist()
+                        wx1, wy1 = poly.min(0).tolist()
+                        wx2, wy2 = poly.max(0).tolist()
                         if (
                             crop_only or any(x1 <= cx <= x2 and y1 <= cy <= y2 for x1, y1, x2, y2 in img_boxes)
-                        ) and not any(x1 <= cx <= x2 and y1 <= cy <= y2 for x1, y1, x2, y2 in pdf_rects):
+                        ) and not any(
+                            (x1 <= cx <= x2 and y1 <= cy <= y2) or (wx1 <= px <= wx2 and wy1 <= py <= wy2)
+                            for x1, y1, x2, y2, px, py in pdf_rects
+                        ):
                             kept.append(w)
                 merged = [
                     {"text": txt, "confidence": 1.0, "detection_confidence": 1.0, "detection_index": j, "polygon": poly}

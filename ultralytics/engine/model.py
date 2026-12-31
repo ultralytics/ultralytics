@@ -564,7 +564,7 @@ class Model(torch.nn.Module):
         def setup():
             p = cls(overrides=args, _callbacks=callbacks)
             p.setup_model(model=self.model, verbose=is_cli and p.args.verbose)
-            if self.predictor is current:  # a queued stream must not replace a newer call's setup
+            if self.predictor is current or args["mode"] == "track":  # keep the latest tracker for persist=True
                 self.predictor = p
             return p, p.args
 

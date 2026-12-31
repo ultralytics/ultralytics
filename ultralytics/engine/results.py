@@ -220,7 +220,7 @@ class Results(SimpleClass, DataExportMixin):
         keypoints (Keypoints | None): Detected keypoints.
         obb (OBB | None): Oriented bounding boxes.
         texts (list[dict] | None): Per-word OCR records with text, confidence, polygon, line, and detection index.
-        blocks (list[dict] | None): Lazily parsed reading-order document blocks with type, bbox, text, and html.
+        blocks (list[dict] | None): Reading-order document blocks, parsed from the page on first access.
         semantic_mask (SemanticMask | None): Semantic segmentation class map.
         depth (DepthMap | None): Per-pixel depth map.
         speed (dict): Dictionary containing inference speed information.
@@ -246,7 +246,7 @@ class Results(SimpleClass, DataExportMixin):
         to_df: Return detection results as a built-in table.
         to_json: Convert detection results to JSON format.
         to_csv: Convert detection results to a CSV format.
-        to_markdown: Render structured document blocks or plain OCR lines as Markdown.
+        to_markdown: Convert document blocks, or plain OCR lines, to Markdown.
 
     Examples:
         >>> results = model("path/to/image.jpg")
@@ -271,7 +271,7 @@ class Results(SimpleClass, DataExportMixin):
         semantic_mask: torch.Tensor | None = None,
         depth: torch.Tensor | None = None,
         texts: list[dict[str, Any]] | None = None,
-        blocks: list[dict[str, Any]] | Callable[[], list[dict[str, Any]] | None] | None = None,
+        blocks: Callable[[], list[dict[str, Any]]] | None = None,
     ) -> None:
         """Initialize the Results class for storing and manipulating inference results.
 
@@ -289,7 +289,7 @@ class Results(SimpleClass, DataExportMixin):
             semantic_mask (torch.Tensor | None): A 2D tensor of class IDs for semantic segmentation results.
             depth (torch.Tensor | None): A 2D float tensor of per-pixel depth values (H, W).
             texts (list[dict[str, Any]] | None): Ordered OCR word records with text, confidence, line, and polygon.
-            blocks (list[dict[str, Any]] | None): Ordered structured document blocks with type, bbox, text, and html.
+            blocks (Callable | None): Function that parses the page into document blocks when they are first needed.
 
         Notes:
             For the default pose model, keypoint indices for human body pose estimation are:
@@ -308,10 +308,7 @@ class Results(SimpleClass, DataExportMixin):
         self.semantic_mask = SemanticMask(semantic_mask, self.orig_shape) if semantic_mask is not None else None
         self.depth = DepthMap(depth, self.orig_shape) if depth is not None else None
         self.texts = texts
-        if callable(blocks):
-            self._blocks_fn = blocks
-        else:
-            self.blocks = blocks
+        self._blocks = blocks
         self.speed = speed if speed is not None else {"preprocess": None, "inference": None, "postprocess": None}
         self.names = names
         self.colors = None
@@ -465,11 +462,7 @@ class Results(SimpleClass, DataExportMixin):
             elif fn != "__getitem__":
                 r.texts = self.texts
         if fn != "__getitem__":
-            if "blocks" in self.__dict__:
-                r.blocks = self.__dict__["blocks"]
-            elif "_blocks_fn" in self.__dict__:
-                r._blocks_fn = self._blocks_fn
-                r.__dict__.pop("blocks", None)
+            r._blocks = self._blocks
         for k in self._keys:
             v = getattr(self, k)
             if v is None:
@@ -1037,31 +1030,22 @@ class Results(SimpleClass, DataExportMixin):
         return results
 
     def __getattr__(self, attr: str) -> Any:
-        """Lazily resolve document blocks on first access, delegating other lookups to `SimpleClass`."""
-        if attr == "blocks":
-            fn = self.__dict__.pop("_blocks_fn", None)
-            self.blocks = fn() if fn is not None else None
-            return self.blocks
-        return super().__getattr__(attr)
+        """Parse `blocks` on first access; unlike a property, this keeps `print(results)` from running the parser."""
+        if attr != "blocks":
+            return super().__getattr__(attr)
+        if callable(self._blocks):
+            self._blocks = self._blocks()
+        return self._blocks
 
     def __getstate__(self) -> dict[str, Any]:
-        """Resolve pending lazy document blocks before pickling."""
-        if "blocks" not in self.__dict__ and "_blocks_fn" in self.__dict__:
-            _ = self.blocks
-        if "_blocks_fn" in self.__dict__:
-            return {k: v for k, v in self.__dict__.items() if k != "_blocks_fn"}
-        return self.__dict__
+        """Return the picklable state, with document blocks parsed."""
+        return {**self.__dict__, "_blocks": self.blocks}
 
     def to_markdown(self) -> str:
-        """Render structured document blocks (or plain OCR lines) as Markdown."""
-        if self.blocks is not None:
-            from ultralytics.models.yolo.document import blocks_to_markdown
+        """Return document blocks as Markdown, or plain OCR lines for models without document heads."""
+        from ultralytics.models.yolo.document import blocks_to_markdown, lines_to_text
 
-            return blocks_to_markdown(self.blocks)
-        by_line: dict[int, list[str]] = {}
-        for t in self.texts or ():
-            by_line.setdefault(int(t.get("line", 0)), []).append(t["text"])
-        return "\n".join(" ".join(ws) for _, ws in sorted(by_line.items()))
+        return lines_to_text(self.texts or []) if self.blocks is None else blocks_to_markdown(self.blocks)
 
 
 class Boxes(BaseTensor):

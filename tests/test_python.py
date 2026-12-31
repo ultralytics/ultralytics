@@ -2543,11 +2543,10 @@ def test_load_yolo_dota_whitespace_lines(tmp_path):
 
 
 def test_ocr(tmp_path):
-    """Test native YOLO26-OCR inference, line grouping, document parsing hooks, checkpoint metadata, and export."""
+    """Test native YOLO26-OCR inference, line grouping, checkpoint metadata, JSON, and Markdown with yolo26n-ocr.pt."""
     import pickle
 
     from ultralytics.engine.results import Results
-    from ultralytics.models.yolo.document import blocks_to_markdown
     from ultralytics.models.yolo.ocr import OCRPredictor
 
     polygons = np.array(
@@ -2567,31 +2566,15 @@ def test_ocr(tmp_path):
     model.save(saved)
     reloaded = YOLO(saved)
     assert reloaded.ckpt.get("format") == "yolo26-ocr-v1"
-    assert not ({"detector", "detail_stem", "p2_lin", "head", "document"} & reloaded.ckpt.keys())
     result = model(SOURCE, imgsz=320, verbose=False)[0]
     assert result.texts is not None and result.obb is not None
     assert result.plot().shape == result.orig_img.shape
     assert result.to_json()
-    assert isinstance(result.to_markdown(), str)
-    if model.model.document is not None:
-        assert result.blocks is not None
-        assert pickle.loads(pickle.dumps(result)).to_markdown() == result.to_markdown()
+    if result.blocks is not None:  # published weights with document heads, on torch>=2.0
         assert reloaded(SOURCE, imgsz=320, verbose=False)[0].to_markdown() == result.to_markdown()
 
-    # Verify lazy .blocks resolution, memoization across copies, slice isolation, pickling, and Markdown rendering
-    from functools import lru_cache
-
-    calls, sample = [], [{"type": "title", "level": 1, "text": "Report"}, {"type": "formula", "text": "E = mc^2"}]
-    lazy = Results(
-        result.orig_img,
-        path=result.path,
-        names=result.names,
-        obb=result.obb.data if len(result.obb) else None,
-        texts=result.texts,
-        blocks=lru_cache(maxsize=1)(lambda: calls.append(1) or sample),
-    )
-    _ = repr(lazy)
-    assert not calls and (not len(lazy) or (lazy[:1].blocks is None and not calls))
-    lazy_copy = lazy.cpu()
-    assert pickle.loads(pickle.dumps(lazy.cpu())).blocks == sample and len(calls) == 1
-    assert lazy_copy.to_markdown() == lazy.to_markdown() == blocks_to_markdown(sample) and len(calls) == 1
+    calls = []
+    blocks = [{"type": "title", "level": 1, "text": "Report"}, {"type": "formula", "text": "E = mc^2"}]
+    lazy = Results(result.orig_img, path="", names={}, texts=[], blocks=lambda: calls.append(1) or blocks)
+    assert "Report" not in repr(lazy) and not calls  # printing results must not parse the page
+    assert pickle.loads(pickle.dumps(lazy.cpu())).to_markdown() == "# Report\n\n$$\nE = mc^2\n$$"

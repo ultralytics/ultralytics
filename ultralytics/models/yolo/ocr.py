@@ -31,22 +31,7 @@ from ultralytics.nn.backends.base import BaseBackend
 from ultralytics.nn.tasks import OBBModel
 from ultralytics.utils import DEFAULT_CFG, DEFAULT_CFG_DICT, LOGGER, WINDOWS, YAML, nms, ops
 from ultralytics.utils.checks import check_requirements
-from ultralytics.utils.torch_utils import TORCH_1_10, TORCH_2_0, select_device, smart_inference_mode
-
-
-def _half_sd(sd: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
-    """Convert floating-point state_dict tensors to contiguous CPU FP16."""
-    return {
-        k: (v.detach().cpu().half() if v.is_floating_point() else v.detach().cpu()).contiguous() for k, v in sd.items()
-    }
-
-
-def _sdpa(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, mask: torch.Tensor | None = None) -> torch.Tensor:
-    """Compute scaled dot-product attention with PyTorch <2.0 and export-safe manual fallback."""
-    if hasattr(F, "scaled_dot_product_attention") and not torch.jit.is_tracing() and not torch.onnx.is_in_onnx_export():
-        return F.scaled_dot_product_attention(q, k, v, attn_mask=mask)
-    s = q @ k.transpose(-2, -1) * (q.size(-1) ** -0.5)
-    return (s.masked_fill(~mask, float("-inf")) if mask is not None else s).softmax(-1) @ v
+from ultralytics.utils.torch_utils import TORCH_2_0, select_device, smart_inference_mode
 
 
 def _is_rtl(text: str) -> bool:
@@ -77,12 +62,10 @@ class _DetailStem(nn.Module):
         self.p0_r2 = nn.Conv2d(c0, c0, 3, 1, 1)
         self.to_p1 = nn.Conv2d(c0, c1, 3, 2, 1)
 
-    def forward(self, x: torch.Tensor, detail: bool = True) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
+    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         p0_raw = F.silu(self.p0_conv(x))
-        p1 = F.silu(self.orig(x)) + self.to_p1(p0_raw)
-        if not detail:
-            return p1
-        return p1, F.silu(p0_raw + self.p0_r2(F.silu(self.p0_r1(p0_raw))))
+        p0 = F.silu(p0_raw + self.p0_r2(F.silu(self.p0_r1(p0_raw))))
+        return F.silu(self.orig(x)) + self.to_p1(p0_raw), p0
 
 
 class _DetNet(nn.Module):
@@ -106,17 +89,13 @@ class _DetNet(nn.Module):
             y.append(x if i in self.route else None)
         return (x[0] if isinstance(x, (tuple, list)) else x), p0, p2
 
-    def tap(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        """Return shared `(P2, P3, P4)` backbone features without running the P0 detail residual or OBB neck."""
-        x = self.stem(x, detail=False)
-        p2 = p3 = x
-        for i in range(1, 7):
-            x = self.det.model[i](x)
-            if i == 2:
-                p2 = x
-            elif i == 4:
-                p3 = x
-        return p2, p3, x
+    def tap(self, imgs: np.ndarray) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Return the (P2, P3, P4) backbone features of uint8 RGB `(B, H, W, 3)` images for the document heads."""
+        w, s, m = self.p2_lin.weight, self.stem, self.det.model
+        x = torch.from_numpy(np.ascontiguousarray(imgs.transpose(0, 3, 1, 2))).to(w.device, w.dtype) * (1.0 / 255.0)
+        p2 = m[2](m[1](F.silu(s.orig(x)) + s.to_p1(F.silu(s.p0_conv(x)))))
+        p3 = m[4](m[3](p2))
+        return p2, p3, m[6](m[5](p3))
 
 
 class _Stage(nn.Module):
@@ -154,7 +133,15 @@ class _Attend(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         q, k, v = self.qkv(x).reshape(x.shape[0], -1, 3, self.nh, self.hd).permute(2, 0, 3, 1, 4).unbind()
-        x = x + self.proj(_sdpa(q, k, v).transpose(1, 2).flatten(2))
+        if (
+            hasattr(F, "scaled_dot_product_attention")
+            and not torch.jit.is_tracing()
+            and not torch.onnx.is_in_onnx_export()
+        ):
+            attn = F.scaled_dot_product_attention(q, k, v)
+        else:
+            attn = (q @ k.transpose(-2, -1) * (self.hd**-0.5)).softmax(-1) @ v
+        x = x + self.proj(attn.transpose(1, 2).flatten(2))
         return x + self.ff(x)
 
 
@@ -243,14 +230,7 @@ class OCRModel(nn.Module):
         self.det = _DetNet(det, stem, ckpt["p2_lin"].float()).eval()
         self.head = _Head(ckpt["head"], ckpt.get("attn_heads")).float().eval()
         self.head.load_state_dict(ckpt["head"])
-        self.document: nn.Module | None = None
-        if "document" in ckpt:
-            if TORCH_1_10:
-                from ultralytics.models.yolo.document import DocumentParser
-
-                self.document = DocumentParser(ckpt["document"]).eval()
-            else:
-                LOGGER.warning("Document parsing requires torch>=1.10; falling back to plain OCR.")
+        self.document, self.parser = ckpt.get("document"), None  # document heads are built on first use
         self.vocab, self.yaml, self.pt_path = list(ckpt["vocab"]), ckpt["yaml"], pt_path
         self.stride = torch.tensor([32.0])
         self.args = {**DEFAULT_CFG_DICT, "task": "ocr", "imgsz": int(ckpt.get("imgsz", 1920))}
@@ -264,21 +244,36 @@ class OCRModel(nn.Module):
 
     def state_dict_ckpt(self) -> dict[str, Any]:
         """Return native `yolo26-ocr-v1` weight tensors in FP16 CPU format for `Model.save()`."""
-        out = {
+
+        def _half(sd: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+            return {
+                k: (v.detach().cpu().half() if v.is_floating_point() else v.detach().cpu()).contiguous()
+                for k, v in sd.items()
+            }
+
+        return {
             "task": "ocr",
             "format": "yolo26-ocr-v1",
             "imgsz": int(self.args.get("imgsz", 1920)),
             "attn_heads": self.head.temporal[0].nh,
             "yaml": self.yaml,
             "vocab": list(self.vocab),
-            "detector": _half_sd(self.det.det.state_dict()),
-            "detail_stem": _half_sd(self.det.stem.state_dict()),
+            "detector": _half(self.det.det.state_dict()),
+            "detail_stem": _half(self.det.stem.state_dict()),
             "p2_lin": self.det.p2_lin.weight.detach().cpu().half().contiguous(),
-            "head": _half_sd(self.head.state_dict()),
+            "head": _half(self.head.state_dict()),
+            **({"document": self.document} if self.document else {}),
         }
-        if self.document is not None:
-            out["document"] = self.document.state_dict_ckpt()
-        return out
+
+    @smart_inference_mode(False)
+    def parse(self, img: np.ndarray, texts: list[dict[str, Any]], imgsz: int) -> list[dict[str, Any]]:
+        """Parse a BGR page and its OCR words into reading-order document blocks."""
+        if self.parser is None:
+            from ultralytics.models.yolo.document import DocumentParser
+
+            w = self.det.p2_lin.weight
+            self.parser = DocumentParser(self.document).to(w.device, w.dtype)
+        return self.parser.parse(img, texts, self.det, imgsz)
 
     def export(
         self,
@@ -532,7 +527,6 @@ class OCRPredictor(BasePredictor):
         self.args.task = "ocr"
         self._pdf_meta: dict[str, tuple] = {}
 
-    @smart_inference_mode(False)
     def setup_model(self, model, verbose: bool = True):
         """Initialize PyTorch, OpenVINO, or TensorRT OCR runtime."""
         self.model = _OCRRuntime(model or self.args.model, device=self.args.device, quantize=self.args.quantize)
@@ -856,8 +850,9 @@ class OCRPredictor(BasePredictor):
         else:
             dets, p0, p2 = [img.new_empty((0, 7)) for _ in orig_imgs], None, None
 
-        doc = getattr(self.model.model, "document", None) if self.model.format == "pt" else None
-        ocr_det, sz = (self.model.model.det, int(max(self.imgsz))) if doc is not None else (None, 1920)
+        parse = (
+            self.model.model.parse if self.model.format == "pt" and self.model.model.document and TORCH_2_0 else None
+        )
         results = []
         for i, (pred, orig_img, img_path, pdf_info) in enumerate(zip(dets, orig_imgs, self.batch[0], pdf_batch)):
             pdf_words, img_boxes, pdf_angle = pdf_info if pdf_info is not None else ([], [], 0.0)
@@ -903,11 +898,7 @@ class OCRPredictor(BasePredictor):
                 )
                 obb = torch.cat([xywhr, dconfs], dim=-1)
 
-            blocks = (
-                lru_cache(maxsize=1)(partial(doc.parse, orig_img, texts, ocr_det, self.lines, sz))
-                if doc is not None
-                else None
-            )
+            blocks = lru_cache(1)(partial(parse, orig_img, texts, max(self.imgsz))) if parse else None
             results.append(
                 Results(orig_img, path=img_path, names=self.model.names, obb=obb, texts=texts, blocks=blocks)
             )

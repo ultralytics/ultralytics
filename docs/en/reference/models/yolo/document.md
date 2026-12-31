@@ -20,7 +20,7 @@ keywords: Ultralytics, ultralytics.models.yolo.document, API reference, YOLO, Py
 
 <br><br><hr><br>
 
-## ::: ultralytics.models.yolo.document._CachedDecoderLayer
+## ::: ultralytics.models.yolo.document._DecoderLayer
 
 <br><br><hr><br>
 
@@ -32,15 +32,15 @@ keywords: Ultralytics, ultralytics.models.yolo.document, API reference, YOLO, Py
 
 <br><br><hr><br>
 
-## ::: ultralytics.models.yolo.document._area
+## ::: ultralytics.models.yolo.document._join_words
 
 <br><br><hr><br>
 
-## ::: ultralytics.models.yolo.document._inter
+## ::: ultralytics.models.yolo.document.lines_to_text
 
 <br><br><hr><br>
 
-## ::: ultralytics.models.yolo.document._poly_xyxy
+## ::: ultralytics.models.yolo.document.blocks_to_markdown
 
 <br><br><hr><br>
 
@@ -48,18 +48,6 @@ keywords: Ultralytics, ultralytics.models.yolo.document, API reference, YOLO, Py
 
 <br><br><hr><br>
 
-## ::: ultralytics.models.yolo.document._tf_enc
-
-<br><br><hr><br>
-
-## ::: ultralytics.models.yolo.document._is_cjk
-
-<br><br><hr><br>
-
-## ::: ultralytics.models.yolo.document._join_tokens
-
-<br><br><hr><br>
-
-## ::: ultralytics.models.yolo.document.blocks_to_markdown
+## ::: ultralytics.models.yolo.document._encoder
 
 <br><br>

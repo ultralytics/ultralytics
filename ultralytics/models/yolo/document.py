@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import html as html_lib
+import html
 import math
 import re
-from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -15,1280 +15,694 @@ from PIL import Image
 from torch import nn
 
 from ultralytics.data.augment import LetterBox
-from ultralytics.models.yolo.ocr import _half_sd, _sdpa
+from ultralytics.models.yolo.ocr import OCRPredictor
 from ultralytics.nn.modules.transformer import AIFI
 from ultralytics.nn.tasks import DetectionModel
 from ultralytics.utils import nms, ops
-from ultralytics.utils.torch_utils import TORCH_2_0, smart_inference_mode
+from ultralytics.utils.metrics import bbox_ioa
+from ultralytics.utils.torch_utils import smart_inference_mode
 
-LAYOUT_TYPES: dict[int, str] = {
-    0: "caption",
-    1: "footnote",
-    2: "formula",
-    3: "list_item",
-    4: "page_footer",
-    5: "page_header",
-    6: "picture",
-    7: "section_header",
-    8: "table",
-    9: "text",
-    10: "title",
-}
-_PROSE_TYPES = frozenset({"caption", "footnote", "list_item", "section_header", "text", "title"})
-_FLOAT_TYPES = frozenset({"picture", "table"})
-_OMIT_MD_TYPES = frozenset({"page_header", "page_footer"})
-_TABLE_BUCKETS = ((640, 640), (896, 448), (448, 896), (1280, 320), (320, 1280))
-_FORMULA_BUCKETS = ((64, 256), (64, 512), (96, 512), (96, 768), (128, 512), (160, 640), (256, 640))
-_HEADING_NUM_RE = re.compile(r"^\s*(\d+(?:\.\d+){1,4})\b")
-_LIST_PREFIX_RE = re.compile(r"^([-*•]|\d+[.)])\s")
-_LATEX_DELIMS = (
-    frozenset({"(", ")", "[", "]", "|", ".", "/", r"\{", r"\}", r"\langle", r"\rangle", r"\lfloor", r"\rfloor"})
-    | frozenset({r"\lceil", r"\rceil", r"\lvert", r"\rvert", r"\|", r"\vert", r"\Vert", r"\backslash"})
-    | frozenset({r"\uparrow", r"\downarrow", r"\Uparrow", r"\Downarrow", r"\updownarrow", r"\Updownarrow"})
+LAYOUT_TYPES = (
+    *("caption", "footnote", "formula", "list_item", "page_footer", "page_header"),
+    *("picture", "section_header", "table", "text", "title"),
 )
-_LATEX_FRAC = frozenset({r"\frac", r"\tfrac", r"\dfrac", r"\binom", r"\tbinom", r"\dbinom", r"\cfrac"})
-_LATEX_TEXT = frozenset({r"\text", r"\mbox", r"\textrm", r"\textbf", r"\textit", r"\textsf", r"\texttt"})
-_LATEX_ACCENT = frozenset({r"\vec", r"\hat", r"\bar", r"\tilde", r"\dot", r"\ddot", r"\overline"}) | frozenset(
-    {r"\underline", r"\widehat", r"\widetilde", r"\acute", r"\grave", r"\breve", r"\check"}
-)
-_LATEX_TEXT_SAFE = frozenset({r"\%", r"\#", r"\&", r"\_", r"\$", r"\{", r"\}", r"\,", r"\;", r"\:", r"\!", "\\ "}) | {
-    r"\quad",
-    r"\qquad",
+_FORMULA, _PICTURE, _TABLE = 2, 6, 8  # LAYOUT_TYPES indices with their own handling
+_RUNNING = {"page_header", "page_footer"}  # repeated page furniture, left out of Markdown
+_TABLE_SIZES = ((640, 640), (896, 448), (448, 896), (1280, 320), (320, 1280))  # training (w, h) buckets
+_FORMULA_SIZES = ((64, 256), (64, 512), (96, 512), (96, 768), (128, 512), (160, 640), (256, 640))  # (h, w) buckets
+_CJK = "\u3000-\u30ff\u4e00-\u9fff\uff00-\uffef"
+
+# LaTeX constructs opened by a token, as (kind, *tokens that close it), outermost first
+_ARG = ("arg", "{", "}")
+_LATEX_OPEN: dict[str, tuple[tuple[str, ...], ...]] = {
+    **dict.fromkeys((r"\frac", r"\tfrac", r"\dfrac", r"\cfrac", r"\binom", r"\tbinom", r"\dbinom"), (_ARG, _ARG)),
+    **dict.fromkeys((r"\vec", r"\hat", r"\bar", r"\tilde", r"\dot", r"\ddot", r"\acute", r"\grave"), (_ARG,)),
+    **dict.fromkeys((r"\breve", r"\check", r"\overline", r"\underline", r"\widehat", r"\widetilde"), (_ARG,)),
+    **dict.fromkeys(("^", "_"), (_ARG,)),
+    **dict.fromkeys((r"\text", r"\mbox", r"\textrm", r"\textbf", r"\textit", r"\textsf", r"\texttt"), (("text", "}"),)),
+    "{": (("group", "}"),),
+    r"\substack": (("substack", "}"),),
+    r"\left": (("left", r"\right", "."), ("delim", ".")),
+    r"\begin": (("name",),),
 }
+_LATEX_COMMANDS = {  # commands with arguments that, unlike those above, can be an argument themselves
+    **dict.fromkeys((r"\mathrm", r"\mathbf", r"\mathbb", r"\mathcal", r"\mathsf", r"\mathfrak", r"\mathit"), (_ARG,)),
+    **dict.fromkeys((r"\mathtt", r"\boldsymbol", r"\pmb", r"\operatorname", r"\sqrt", r"\boxed", r"\pmod"), (_ARG,)),
+    **dict.fromkeys((r"\underbrace", r"\overbrace", r"\overrightarrow", r"\overleftarrow", r"\mathop"), (_ARG,)),
+    **dict.fromkeys((r"\overset", r"\underset", r"\stackrel"), (_ARG, _ARG)),
+    **{rf"\{b}{s}": (("delim", "."),) for b in ("big", "Big", "bigg", "Bigg") for s in ("", "l", "r", "m")},
+}
+_LATEX_BANNED = {"$", "%", "#", r"\hspace", r"\vspace", r"\kern", r"\mkern"}  # comments, math shifts, and pure spacing
+_LATEX_ENVS = ("aligned", "array", "bmatrix", "cases", "pmatrix", "matrix", "vmatrix", "Vmatrix", "Bmatrix", "gathered")
+_LATEX_DELIMS = {
+    *(*"()[]|./ ", r"\{", r"\}", r"\|", r"\langle", r"\rangle", r"\lfloor", r"\rfloor", r"\lceil", r"\rceil"),
+    *(r"\vert", r"\Vert", r"\backslash", r"\uparrow", r"\downarrow", r"\Downarrow"),
+}
+_LATEX_TEXT = {r"\%", r"\#", r"\&", r"\_", r"\$", r"\{", r"\}", r"\,", r"\;", r"\:", r"\!", r"\quad", r"\qquad"}
 
 
-def _area(b: Any) -> float:
-    """Return clamped positive area of a `[x1, y1, x2, y2]` box."""
-    return max(1.0, (b[2] - b[0]) * (b[3] - b[1]))
+def _join_words(words: list[str]) -> str:
+    """Join words with spaces, except between two CJK characters."""
+    return re.sub(f"(?<=[{_CJK}]) (?=[{_CJK}])", "", " ".join(w for w in words if w))
 
 
-def _inter(a: Any, b: Any) -> float:
-    """Return axis-aligned intersection area between two `[x1, y1, x2, y2]` boxes."""
-    return max(0.0, min(a[2], b[2]) - max(a[0], b[0])) * max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
-
-
-def _poly_xyxy(poly: Any) -> tuple[float, float, float, float]:
-    """Convert a polygon array to `(x1, y1, x2, y2)` floats."""
-    p = np.asarray(poly, dtype=np.float32)
-    return float(p[:, 0].min()), float(p[:, 1].min()), float(p[:, 0].max()), float(p[:, 1].max())
-
-
-def _conv_gn(ci: int, co: int, k: int = 3, s: int = 1, p: int = 1, g: int = 16) -> nn.Sequential:
-    """Build a Conv2d + GroupNorm + SiLU block."""
-    return nn.Sequential(nn.Conv2d(ci, co, k, s, p, bias=False), nn.GroupNorm(g, co), nn.SiLU(inplace=True))
-
-
-def _tf_enc(d: int, nh: int, ff: int, nl: int, dropout: float = 0.1) -> nn.TransformerEncoder:
-    """Build a pre-LN GELU TransformerEncoder compatible with PyTorch 1.10+ and 2.x."""
-    kw = {"enable_nested_tensor": False} if TORCH_2_0 else {}
-    layer = nn.TransformerEncoderLayer(d, nh, ff, dropout=dropout, activation="gelu", batch_first=True, norm_first=True)
-    return nn.TransformerEncoder(layer, num_layers=nl, **kw)
-
-
-def _is_cjk(ch: str) -> bool:
-    """Return True if a character is a CJK ideograph, Kana, or CJK punctuation."""
-    return "\u4e00" <= ch <= "\u9fff" or "\u3000" <= ch <= "\u30ff" or "\uff00" <= ch <= "\uffef"
-
-
-def _join_tokens(tokens: list[str]) -> str:
-    """Join word tokens omitting spaces between adjacent CJK characters."""
-    tokens = [t for t in tokens if t]
-    if not tokens:
-        return ""
-    out = [tokens[0]]
-    for t in tokens[1:]:
-        out.append(t if _is_cjk(out[-1][-1]) and _is_cjk(t[0]) else f" {t}")
-    return "".join(out)
+def lines_to_text(words: list[dict[str, Any]]) -> str:
+    """Join OCR words into one text line per detected line."""
+    lines: dict[int, list[str]] = {}
+    for w in words:
+        lines.setdefault(w.get("line", 0), []).append(w["text"])
+    return "\n".join(_join_words(lines[k]) for k in sorted(lines))
 
 
 def blocks_to_markdown(blocks: list[dict[str, Any]]) -> str:
-    """Render ordered document blocks as a Markdown string (omitting running page headers and footers)."""
-    parts: list[str] = []
+    """Render ordered document blocks as Markdown, omitting running page headers and footers."""
+    parts = []
     for b in blocks:
-        btype, txt = b["type"], (b.get("text") or "").strip()
-        if btype in _OMIT_MD_TYPES:
+        kind, text = b["type"], b["text"].strip()
+        if not text or kind in _RUNNING:
             continue
-        if btype == "table":
-            if out := (txt or (b.get("html") or "").strip()):
-                parts.append(out)
-        elif not txt:
-            continue
-        elif btype == "formula":
-            parts.append(txt if txt.startswith("$$") else f"$$\n{txt}\n$$")
-        elif btype == "title":
-            parts.extend(f"# {p}" for p in txt.split("\n\n") if p)
-        elif btype == "section_header":
-            pfx = "#" * max(2, min(6, b.get("level") or 2))
-            parts.extend(f"{pfx} {p}" for p in txt.split("\n\n") if p)
-        elif btype == "list_item":
-            parts.append(txt if _LIST_PREFIX_RE.match(txt) else f"- {txt}")
-        elif btype == "caption":
-            parts.extend(f"*{p}*" for p in txt.split("\n\n") if p)
-        elif btype == "footnote":
-            parts.append(f"> {txt}")
-        else:
-            parts.append(txt)
+        if kind == "formula":
+            text = f"$$\n{text}\n$$"
+        elif kind == "footnote":
+            text = f"> {text}"
+        elif kind == "list_item" and not re.match(r"([-*•]|\d+[.)])\s", text):
+            text = f"- {text}"
+        elif kind in {"title", "section_header", "caption"}:
+            pre, post = ("*", "*") if kind == "caption" else ("#" * b["level"] + " ", "")
+            text = "\n\n".join(f"{pre}{p}{post}" for p in text.split("\n\n"))
+        parts.append(text)
     return "\n\n".join(parts)
 
 
-class _AxialBlock(nn.Module):
-    """2D axial self-attention block over an `(R, C, D)` table cell grid."""
+def _conv_gn(ci: int, co: int, k: int = 3, s: int = 1, p: int = 1, g: int = 16) -> nn.Sequential:
+    """Build a Conv2d, GroupNorm, and SiLU block."""
+    return nn.Sequential(nn.Conv2d(ci, co, k, s, p, bias=False), nn.GroupNorm(g, co), nn.SiLU(inplace=True))
 
-    def __init__(self, d: int = 192, nhead: int = 6):
+
+def _encoder(d: int, nh: int, ff: int, n: int) -> nn.TransformerEncoder:
+    """Build a pre-norm GELU transformer encoder."""
+    layer = nn.TransformerEncoderLayer(d, nh, ff, activation="gelu", batch_first=True, norm_first=True)
+    return nn.TransformerEncoder(layer, n, enable_nested_tensor=False)
+
+
+class _AxialBlock(nn.Module):
+    """Self-attention along the rows and then the columns of an `(R, C, D)` table cell grid."""
+
+    def __init__(self, d: int, nh: int):
         super().__init__()
-        self.row_norm, self.row_attn = nn.LayerNorm(d), nn.MultiheadAttention(d, nhead, batch_first=True)
-        self.col_norm, self.col_attn = nn.LayerNorm(d), nn.MultiheadAttention(d, nhead, batch_first=True)
+        self.row_norm, self.row_attn = nn.LayerNorm(d), nn.MultiheadAttention(d, nh, batch_first=True)
+        self.col_norm, self.col_attn = nn.LayerNorm(d), nn.MultiheadAttention(d, nh, batch_first=True)
         self.ff = nn.Sequential(nn.LayerNorm(d), nn.Linear(d, d * 2), nn.SiLU(), nn.Linear(d * 2, d))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        xr = self.row_norm(x)
-        x = x + self.row_attn(xr, xr, xr, need_weights=False)[0]
-        xc = self.col_norm(x.transpose(0, 1))
-        x = x + self.col_attn(xc, xc, xc, need_weights=False)[0].transpose(0, 1)
+        y = self.row_norm(x)
+        x = x + self.row_attn(y, y, y, need_weights=False)[0]
+        y = self.col_norm(x.transpose(0, 1))
+        x = x + self.col_attn(y, y, y, need_weights=False)[0].transpose(0, 1)
         return x + self.ff(x)
 
 
 class _TableNet(nn.Module):
-    """Parallel 1D-split and 2D-axial edge-merge table structure head sharing the frozen OCR backbone."""
+    """Table structure head that splits a crop into rows and columns, then merges cells across missing edges."""
 
     def __init__(self, cfg: dict[str, Any]):
         super().__init__()
-        d = self.d = int(cfg.get("d", 192))
-        nh = self.nhead = int(cfg.get("nhead", 4 if d == 128 else 6))
-        self.thresh = float(cfg.get("thresh", 0.50))
-        self.min_dist = int(cfg.get("min_dist", 2))
-        self.edge_thresh = float(cfg.get("edge_thresh", 0.50))
-        sd = cfg["state_dict"]
-        c2, c3, c4 = sd["lat2.weight"].shape[1], sd["lat3.weight"].shape[1], sd["lat4.weight"].shape[1]
-        self.lat2, self.lat3, self.lat4 = nn.Conv2d(c2, d, 1), nn.Conv2d(c3, d, 1), nn.Conv2d(c4, d, 1)
+        self.cfg, sd = cfg, cfg["state_dict"]
+        d, nh = cfg["d"], cfg["nhead"]
+        self.lat2, self.lat3, self.lat4 = (nn.Conv2d(sd[f"lat{i}.weight"].shape[1], d, 1) for i in (2, 3, 4))
         self.fuse = nn.Sequential(*_conv_gn(d, d), *_conv_gn(d, d))
-        self.row_proj, self.row_tf = nn.Linear(2 * d, d), _tf_enc(d, nh, d * 2, 2)
+        self.row_proj, self.row_tf = nn.Linear(2 * d, d), _encoder(d, nh, d * 2, 2)
         self.row_head, self.row_off = nn.Linear(d, 1), nn.Linear(d, 1)
-        self.col_proj, self.col_tf = nn.Linear(2 * d, d), _tf_enc(d, nh, d * 2, 2)
+        self.col_proj, self.col_tf = nn.Linear(2 * d, d), _encoder(d, nh, d * 2, 2)
         self.col_head, self.col_off = nn.Linear(d, 1), nn.Linear(d, 1)
         self.pos_y, self.pos_x = nn.Parameter(torch.zeros(1, d, 320)), nn.Parameter(torch.zeros(1, d, 320))
         self.cell_proj = nn.Sequential(nn.Linear(d * 8 + 4, d), nn.LayerNorm(d), nn.SiLU(inplace=True))
-        self.axial = nn.ModuleList([_AxialBlock(d, nhead=nh) for _ in range(3)])
+        self.axial = nn.ModuleList(_AxialBlock(d, nh) for _ in range(3))
         self.left_edge_head = nn.Sequential(nn.Linear(d * 4, d), nn.SiLU(inplace=True), nn.Linear(d, 1))
         self.up_edge_head = nn.Sequential(nn.Linear(d * 4, d), nn.SiLU(inplace=True), nn.Linear(d, 1))
-        self.load_state_dict(sd, strict=True)
+        self.load_state_dict(sd)
 
-    def state_dict_ckpt(self) -> dict[str, Any]:
-        """Serialize TableNet head configuration and FP16 weights (zero duplicated backbone weights)."""
-        return {
-            "d": self.d,
-            "nhead": self.nhead,
-            "thresh": self.thresh,
-            "min_dist": self.min_dist,
-            "edge_thresh": self.edge_thresh,
-            "state_dict": _half_sd(self.state_dict()),
-        }
-
-    @staticmethod
-    def _decode_1d_splits(
-        probs: np.ndarray,
-        offsets: np.ndarray,
-        thresh: float,
-        min_dist: int,
-        lo: float,
-        hi: float,
-        plateau: bool = False,
-    ) -> list[float]:
-        """Decode 1D split probabilities and sub-bin offsets into normalized `[0, 1]` grid boundaries."""
-        n = len(probs)
-        margin = max(0.008 * (hi - lo), 1.0 / max(n - 1, 1))
-        i_lo, i_hi = max(1, math.ceil((lo + margin) * (n - 1))), min(n - 2, math.floor((hi - margin) * (n - 1)))
+    def _splits(self, probs: np.ndarray, offsets: np.ndarray, lo: float, hi: float, wide: bool = False) -> np.ndarray:
+        """Decode split probabilities and sub-bin offsets into sorted grid boundaries from `lo` to `hi`."""
+        n = len(probs) - 1
+        margin = max(0.008 * (hi - lo), 1.0 / n)
+        i_lo, i_hi = max(1, math.ceil((lo + margin) * n)), min(n - 1, math.floor((hi - margin) * n))
         peaks: list[int] = []
         for i in range(i_lo, i_hi + 1):
-            if probs[i] >= thresh and probs[i] >= probs[i - 1] and probs[i] >= probs[i + 1]:
-                if not peaks or (i - peaks[-1]) >= min_dist:
+            if probs[i] >= max(self.cfg["thresh"], probs[i - 1], probs[i + 1]):
+                if not peaks or i - peaks[-1] >= self.cfg["min_dist"]:
                     peaks.append(i)
                 elif probs[i] > probs[peaks[-1]]:
                     peaks[-1] = i
-        cands = [p + float(np.clip(offsets[p], -0.5, 0.5)) for p in peaks]
-        if plateau:
-            i = i_lo
-            while i <= i_hi:
-                if probs[i] >= 0.12:
-                    j = i
-                    while j <= i_hi and probs[j] >= 0.12:
-                        j += 1
-                    if not any(i - 2 <= p <= j + 1 for p in peaks) and (mass := float(probs[i:j].sum())) >= 2.0:
-                        cands.append(float((np.arange(i, j, dtype=np.float64) * probs[i:j]).sum() / mass))
-                    i = j
-                else:
-                    i += 1
-        bounds = [float(lo)]
-        for pos in sorted(cands):
-            if (b := float(np.clip(pos / (n - 1), lo + margin * 0.5, hi - margin * 0.5))) > bounds[-1] + 1e-4:
-                bounds.append(b)
-        return [*bounds, float(hi)]
+        cuts = [p + float(offsets[p]) for p in peaks]
+        if wide:  # a wide gutter spreads its probability over many bins without a clear peak
+            idx = np.flatnonzero(probs[i_lo : i_hi + 1] >= 0.12) + i_lo
+            for run in np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1):
+                if len(run) and probs[run].sum() >= 2.0 and not any(run[0] - 2 <= p <= run[-1] + 2 for p in peaks):
+                    cuts.append(float((run * probs[run]).sum() / probs[run].sum()))
+        cuts = [min(max(c / n, lo + margin * 0.5), hi - margin * 0.5) for c in sorted(cuts)]
+        return np.array([lo, *(c for c, prev in zip(cuts, [lo, *cuts]) if c > prev + 1e-4), hi])
 
-    @staticmethod
-    def _parse_spans(ml: np.ndarray, mu: np.ndarray) -> list[list[tuple[int, int, int, int]]]:
-        """Convert left/up boolean merge masks into non-overlapping `(row, col, rowspan, colspan)` cells."""
-        R, C = ml.shape
-        claimed = [[False] * C for _ in range(R)]
-        rows_cells = []
-        for r in range(R):
-            row_c = []
-            for c in range(C):
-                if claimed[r][c]:
-                    continue
-                cs = 1
-                while c + cs < C and not claimed[r][c + cs] and ml[r, c + cs] and not (r > 0 and mu[r, c + cs]):
-                    cs += 1
-                rs = 1
-                while r + rs < R and all(
-                    not claimed[r + rs][cc] and (mu[r + rs, cc] if cc == c else (ml[r + rs, cc] or mu[r + rs, cc]))
-                    for cc in range(c, c + cs)
-                ):
-                    rs += 1
-                for rr in range(r, r + rs):
-                    for cc in range(c, c + cs):
-                        claimed[rr][cc] = True
-                row_c.append((r, c, rs, cs))
-            rows_cells.append(row_c)
-        return rows_cells
-
-    @smart_inference_mode()
     def predict(
-        self,
-        crop_bgr: np.ndarray,
-        crop_xyxy: tuple[float, float, float, float],
-        words: list[dict[str, Any]],
-        ocr_det: nn.Module,
-    ) -> tuple[str | None, str]:
-        """Predict table grid structure using shared `ocr_det` features and render `(html, markdown)`."""
-        H, W = crop_bgr.shape[:2]
-        if H < 4 or W < 4:
-            return None, ""
-        log_ar = math.log(max(W, 1) / max(H, 1))
-        wt, ht = min(_TABLE_BUCKETS, key=lambda wh: abs(math.log(wh[0] / wh[1]) - log_ar))
-        sc = min(wt / max(W, 1), ht / max(H, 1))
+        self, img: np.ndarray, x1: int, y1: int, words: list[dict[str, Any]], boxes: np.ndarray, det: nn.Module
+    ) -> tuple[str, str] | None:
+        """Return the `(html, markdown)` of a BGR table crop with its corner at `(x1, y1)`, or None if not a table."""
+        H, W = img.shape[:2]
+        wt, ht = min(_TABLE_SIZES, key=lambda s: abs(math.log(s[0] / s[1]) - math.log(W / H)))
+        sc = min(wt / W, ht / H)
         nw, nh = max(1, round(W * sc)), max(1, round(H * sc))
-        rgb = np.ascontiguousarray(crop_bgr[..., ::-1])
-        pad_l, pad_t = (wt - nw) // 2, (ht - nh) // 2
-        canvas = np.empty((ht, wt, 3), dtype=np.uint8)
-        canvas[:] = np.median(rgb[:4].reshape(-1, 3), axis=0).astype(np.uint8)
-        img_rs = Image.fromarray(rgb).resize((nw, nh), Image.BILINEAR)
-        canvas[pad_t : pad_t + nh, pad_l : pad_l + nw] = np.asarray(img_rs, dtype=np.uint8)
-
-        dev, dt, det_dt = self.lat2.weight.device, self.lat2.weight.dtype, next(ocr_det.parameters()).dtype
-        inp = torch.from_numpy(canvas.transpose(2, 0, 1))[None].to(device=dev, dtype=det_dt) * (1.0 / 255.0)
-        p2, p3, p4 = ocr_det.tap(inp)
+        px, py = (wt - nw) // 2, (ht - nh) // 2
+        rgb = np.ascontiguousarray(img[..., ::-1])
+        canvas = np.full((ht, wt, 3), np.median(rgb[:4].reshape(-1, 3), axis=0).astype(np.uint8))
+        canvas[py : py + nh, px : px + nw] = Image.fromarray(rgb).resize((nw, nh), Image.BILINEAR)
+        p2, p3, p4 = (f.to(self.pos_x.dtype) for f in det.tap(canvas[None]))
         fh, fw = p2.shape[-2:]
-        f3 = F.interpolate(self.lat3(p3.to(dt)), size=(fh, fw), mode="bilinear", align_corners=False)
-        f4 = F.interpolate(self.lat4(p4.to(dt)), size=(fh, fw), mode="bilinear", align_corners=False)
-        fm = self.fuse(self.lat2(p2.to(dt)) + f3 + f4)
+        fm = self.lat2(p2)
+        for f in (self.lat3(p3), self.lat4(p4)):
+            fm = fm + F.interpolate(f, size=(fh, fw), mode="bilinear", align_corners=False)
+        fm = self.fuse(fm)
 
-        py = F.interpolate(self.pos_y, size=fh, mode="linear", align_corners=False).transpose(1, 2)
-        px = F.interpolate(self.pos_x, size=fw, mode="linear", align_corners=False).transpose(1, 2)
-        r_seq = self.row_tf(self.row_proj(torch.cat([fm.mean(3), fm.amax(3)], 1).transpose(1, 2)) + py)
-        c_seq = self.col_tf(self.col_proj(torch.cat([fm.mean(2), fm.amax(2)], 1).transpose(1, 2)) + px)
-        r_p, r_o = (
-            torch.sigmoid(self.row_head(r_seq)[0, :, 0].float()),
-            torch.tanh(self.row_off(r_seq)[0, :, 0].float()) * 0.5,
-        )
-        c_p, c_o = (
-            torch.sigmoid(self.col_head(c_seq)[0, :, 0].float()),
-            torch.tanh(self.col_off(c_seq)[0, :, 0].float()) * 0.5,
-        )
-        sp = torch.cat([r_p, r_o, c_p, c_o]).cpu().numpy()
-        rb_lb = self._decode_1d_splits(
-            sp[:fh], sp[fh : 2 * fh], self.thresh, self.min_dist, pad_t / ht, (pad_t + nh) / ht
-        )
-        cb_lb = self._decode_1d_splits(
-            sp[2 * fh : 2 * fh + fw], sp[2 * fh + fw :], self.thresh, self.min_dist, pad_l / wt, (pad_l + nw) / wt, True
-        )
-        R, C = len(rb_lb) - 1, len(cb_lb) - 1
-        if C <= 1:
-            return None, ""
+        out = []
+        for dim, n, pos, proj, tf, head, off in (
+            (3, fh, self.pos_y, self.row_proj, self.row_tf, self.row_head, self.row_off),
+            (2, fw, self.pos_x, self.col_proj, self.col_tf, self.col_head, self.col_off),
+        ):
+            pe = F.interpolate(pos, size=n, mode="linear", align_corners=False).transpose(1, 2)
+            seq = tf(proj(torch.cat([fm.mean(dim), fm.amax(dim)], 1).transpose(1, 2)) + pe)
+            out += [head(seq)[0, :, 0].float().sigmoid(), off(seq)[0, :, 0].float().tanh() * 0.5]
+        rp, ro, cp, co = np.split(torch.cat(out).cpu().numpy(), np.cumsum([fh, fh, fw]))
+        ys = self._splits(rp, ro, py / ht, (py + nh) / ht)
+        xs = self._splits(cp, co, px / wt, (px + nw) / wt, wide=True)
+        R, C = len(ys) - 1, len(xs) - 1
+        if C < 2:
+            return None
+
+        def grid(*edges: np.ndarray) -> torch.Tensor:
+            """Stack per-column x and per-row y edges into flat `(R * C, 4)` boxes."""
+            cells = np.stack(
+                [np.broadcast_to(e if i % 2 == 0 else e[:, None], (R, C)) for i, e in enumerate(edges)], -1
+            )
+            return torch.from_numpy(cells.reshape(-1, 4).astype(np.float32)).to(fm.device)
 
         from torchvision.ops import roi_align
 
+        fx, fy = xs[:-1] * fw, ys[:-1] * fh
+        fx2, fy2 = np.maximum(xs[1:] * fw, fx + 0.5), np.maximum(ys[1:] * fh, fy + 0.5)
         dx, dy = max(1.0, 0.012 * fw), max(1.0, 0.012 * fh)
-        boxes, l_boxes, t_boxes, coords = [], [], [], []
-        for r in range(R):
-            ry1, ry2 = rb_lb[r], rb_lb[r + 1]
-            fy1, fy2 = ry1 * fh, max(ry2 * fh, ry1 * fh + 0.5)
-            for c in range(C):
-                cx1, cx2 = cb_lb[c], cb_lb[c + 1]
-                fx1, fx2 = cx1 * fw, max(cx2 * fw, cx1 * fw + 0.5)
-                boxes.append([0.0, fx1, fy1, fx2, fy2])
-                l_boxes.append([0.0, max(0.0, fx1 - dx), fy1, min(float(fw), fx1 + dx), fy2])
-                t_boxes.append([0.0, fx1, max(0.0, fy1 - dy), fx2, min(float(fh), fy1 + dy)])
-                coords.append([cx1, ry1, cx2, ry2])
-
-        f32 = fm.float()
-        pooled, l_strip, t_strip = (
-            roi_align(f32, torch.tensor(bxs, device=dev, dtype=torch.float32), sz, aligned=True).to(dt).flatten(1)
-            for bxs, sz in ((boxes, (2, 2)), (l_boxes, (2, 1)), (t_boxes, (1, 2)))
+        cell, left, top = (
+            roi_align(fm.float(), [b], size, aligned=True).to(fm.dtype).flatten(1)
+            for b, size in (
+                (grid(fx, fy, fx2, fy2), (2, 2)),
+                (grid(np.maximum(0, fx - dx), fy, np.minimum(fw, fx + dx), fy2), (2, 1)),
+                (grid(fx, np.maximum(0, fy - dy), fx2, np.minimum(fh, fy + dy)), (1, 2)),
+            )
         )
-        ct = torch.tensor(coords, device=dev, dtype=dt)
-        grid_f = self.cell_proj(torch.cat([pooled, l_strip, t_strip, ct], -1)).view(R, C, self.d)
+        coords = grid(xs[:-1], ys[:-1], xs[1:], ys[1:]).to(fm.dtype)
+        g = self.cell_proj(torch.cat([cell, left, top, coords], -1)).view(R, C, -1)
         for blk in self.axial:
-            grid_f = blk(grid_f)
-
-        left_nb = torch.cat([torch.zeros_like(grid_f[:, :1, :]), grid_f[:, :-1, :]], dim=1)
-        up_nb = torch.cat([torch.zeros_like(grid_f[:1, :, :]), grid_f[:-1, :, :]], dim=0)
-        l_log = self.left_edge_head(torch.cat([grid_f, left_nb, l_strip.view(R, C, -1)], -1)).squeeze(-1)
-        u_log = self.up_edge_head(torch.cat([grid_f, up_nb, t_strip.view(R, C, -1)], -1)).squeeze(-1)
-        ml, mu = (torch.sigmoid(torch.stack([l_log, u_log]).float()) >= self.edge_thresh).cpu().numpy()
-        rb = [0.0, *(float(np.clip((b * ht - pad_t) / max(nh, 1), 0.005, 0.995)) for b in rb_lb[1:-1]), 1.0]
-        cb = [0.0, *(float(np.clip((b * wt - pad_l) / max(nw, 1), 0.005, 0.995)) for b in cb_lb[1:-1]), 1.0]
-        return self._render_table(self._parse_spans(ml, mu), rb, cb, crop_xyxy, words)
+            g = blk(g)
+        ml = self.left_edge_head(torch.cat([g, F.pad(g, (0, 0, 1, 0))[:, :-1], left.view(R, C, -1)], -1))
+        mu = self.up_edge_head(torch.cat([g, F.pad(g, (0, 0, 0, 0, 1, 0))[:-1], top.view(R, C, -1)], -1))
+        ml, mu = (torch.cat([ml, mu], -1).float().sigmoid() >= self.cfg["edge_thresh"]).cpu().numpy().transpose(2, 0, 1)
+        xs = x1 + W * np.array([0, *((xs[1:-1] * wt - px) / nw).clip(0.005, 0.995), 1])
+        ys = y1 + H * np.array([0, *((ys[1:-1] * ht - py) / nh).clip(0.005, 0.995), 1])
+        return self._render(ml, mu, xs, ys, words, boxes)
 
     @staticmethod
-    def _render_table(
-        rows_cells: list[list[tuple[int, int, int, int]]],
-        rb: list[float],
-        cb: list[float],
-        crop_xyxy: tuple[float, float, float, float],
-        words: list[dict[str, Any]],
+    def _render(
+        ml: np.ndarray, mu: np.ndarray, xs: np.ndarray, ys: np.ndarray, words: list[dict[str, Any]], boxes: np.ndarray
     ) -> tuple[str, str]:
-        """Assign OCR words to grid cells and render `(html, markdown)`."""
-        if not rows_cells:
-            return "<table></table>", ""
-        x1, y1, x2, y2 = crop_xyxy
-        W, H = max(x2 - x1, 1.0), max(y2 - y1, 1.0)
-        col_xs = [x1 + b * W for b in cb[1:-1]]
-        cells = [
-            {
-                "rs": rs,
-                "cs": cs,
-                "box": (
-                    x1 + cb[c] * W,
-                    y1 + rb[r] * H,
-                    x1 + cb[min(c + cs, len(cb) - 1)] * W,
-                    y1 + rb[min(r + rs, len(rb) - 1)] * H,
-                ),
-                "words": [],
-            }
-            for row_c in rows_cells
-            for r, c, rs, cs in row_c
-        ]
-        has_span = any(c["rs"] > 1 or c["cs"] > 1 for c in cells)
+        """Merge grid cells by their left/up masks, fill them with OCR words, and render `(html, markdown)`."""
+        (R, C), cells = ml.shape, []
+        free = np.ones((R, C), bool)
+        for r in range(R):
+            for c in range(C):
+                if free[r, c]:
+                    rs = cs = 1
+                    while c + cs < C and ml[r, c + cs] and free[r, c + cs] and not (r and mu[r, c + cs]):
+                        cs += 1
+                    span = slice(c + 1, c + cs)
+                    while r + rs < R and (free & mu)[r + rs, c] and (free & (ml | mu))[r + rs, span].all():
+                        rs += 1
+                    free[r : r + rs, c : c + cs] = False
+                    cells.append((r, c, rs, cs))
+        cell_boxes = np.array([(xs[c], ys[r], xs[c + cs], ys[r + rs]) for r, c, rs, cs in cells])
 
-        def _assign(box: tuple[float, float, float, float], seg: str, ln: int) -> None:
-            wa = _area(box)
-            best_ci, best_ov = -1, 0.0
-            for ci, cell in enumerate(cells):
-                if (ov := _inter(box, cell["box"]) / wa) > best_ov:
-                    best_ov, best_ci = ov, ci
-            if best_ci >= 0:
-                cells[best_ci]["words"].append((seg, ln))
+        fill: list[dict[int, list[str]]] = [{} for _ in cells]  # cell -> text line -> words
+        ioa = bbox_ioa(cell_boxes, boxes)
+        for i in np.flatnonzero(ioa.sum(0) > 0.5):  # words mostly inside the table
+            fill[ioa[:, i].argmax()].setdefault(words[i]["line"], []).append(words[i]["text"])
+        texts = [_join_words([_join_words(line) for _, line in sorted(f.items())]) for f in fill]
 
-        for w in words:
-            wx1, wy1, wx2, wy2 = _poly_xyxy(w["polygon"])
-            wy_mid = 0.5 * (wy1 + wy2)
-            if not ((x1 - 4) <= 0.5 * (wx1 + wx2) <= (x2 + 4) and (y1 - 4) <= wy_mid <= (y2 + 4)):
-                continue
-            txt, w_box, w_line = w.get("text", ""), wx2 - wx1, int(w.get("line", 0))
-            cuts = []
-            if len(txt) >= 2 and w_box > 4.0:
-                row_xs = sorted(
-                    {c["box"][2] for c in cells if c["box"][1] <= wy_mid <= c["box"][3] and c["box"][2] < x2 - 2.0}
-                )
-                margin = max(4.0, min(0.25 * w_box, 1.15 * w_box / len(txt)))
-                cuts = [sx for sx in (row_xs or col_xs) if (sx - wx1) >= margin and (wx2 - sx) >= margin]
-            if cuts:
-                pts, pos_c = [wx1, *sorted(cuts), wx2], 0
-                for pi in range(len(pts) - 1):
-                    if pos_c >= len(txt):
-                        break
-                    if pi == len(pts) - 2:
-                        end_c = len(txt)
-                    else:
-                        end_c = max(
-                            pos_c + 1, min(len(txt) - 1, pos_c + round((pts[pi + 1] - pts[pi]) / w_box * len(txt)))
-                        )
-                        for off in (0, -1, 1, -2, 2):
-                            if pos_c < end_c + off < len(txt) and txt[end_c + off].isspace():
-                                end_c += off
-                                break
-                    if seg := txt[pos_c:end_c].strip():
-                        _assign((pts[pi], wy1, pts[pi + 1], wy2), seg, w_line)
-                    pos_c = end_c
-            else:
-                _assign((wx1, wy1, wx2, wy2), txt, w_line)
-
-        html_out, md_rows, ci = ["<table>"], [], 0
-        for row_c in rows_cells:
-            html_out.append("<tr>")
-            md_r: list[str] = []
-            for _ in row_c:
-                cell, ci = cells[ci], ci + 1
-                by_line: dict[int, list[str]] = {}
-                for seg, ln in cell["words"]:
-                    by_line.setdefault(ln, []).append(seg)
-                cell_txt = _join_tokens([_join_tokens(lw) for _, lw in sorted(by_line.items())])
-                attrs = (f' colspan="{cell["cs"]}"' if cell["cs"] > 1 else "") + (
-                    f' rowspan="{cell["rs"]}"' if cell["rs"] > 1 else ""
-                )
-                html_out.append(f"<td{attrs}>{html_lib.escape(cell_txt)}</td>")
-                md_r.append(cell_txt.replace("|", "\\|").replace("\n", " "))
-            html_out.append("</tr>")
-            md_rows.append(md_r)
-        html_str = "".join([*html_out, "</table>"])
-        if not has_span and md_rows and md_rows[0]:
-            ncols = max(len(r) for r in md_rows)
-            norm = [r + [""] * (ncols - len(r)) for r in md_rows]
-            return html_str, "\n".join("| " + " | ".join(r) + " |" for r in (norm[0], ["---"] * ncols, *norm[1:]))
-        return html_str, html_str
+        rows: list[list[str]] = [[] for _ in range(R)]
+        for (r, _, rs, cs), t in zip(cells, texts):
+            span = (f' colspan="{cs}"' if cs > 1 else "") + (f' rowspan="{rs}"' if rs > 1 else "")
+            rows[r].append(f"<td{span}>{html.escape(t)}</td>")
+        out = "<table>" + "".join(f"<tr>{''.join(r)}</tr>" for r in rows) + "</table>"
+        if len(cells) < R * C or not any(texts):  # Markdown tables cannot hold merged cells
+            return out, out if any(texts) else ""
+        md = ["| " + " | ".join(t.replace("|", "\\|") for t in texts[r * C : r * C + C]) + " |" for r in range(R)]
+        return out, "\n".join([md[0], "| " + " | ".join(["---"] * C) + " |", *md[1:]])
 
 
-class _CachedDecoderLayer(nn.Module):
-    """Pre-LN Transformer decoder layer with self-KV and pre-projected cross-KV caching."""
+class _DecoderLayer(nn.Module):
+    """Pre-norm transformer decoder layer with cached self-attention and cross-attention keys and values."""
 
-    def __init__(self, d_model: int, nhead: int, dim_ff: int):
+    def __init__(self, d: int, nh: int, ff: int):
         super().__init__()
-        self.nhead, self.head_dim = nhead, d_model // nhead
-        self.norm1, self.self_qkv, self.self_out = (
-            nn.LayerNorm(d_model),
-            nn.Linear(d_model, 3 * d_model),
-            nn.Linear(d_model, d_model),
-        )
-        self.norm2, self.cross_q = nn.LayerNorm(d_model), nn.Linear(d_model, d_model)
-        self.cross_kv, self.cross_out = nn.Linear(d_model, 2 * d_model), nn.Linear(d_model, d_model)
-        self.norm3 = nn.LayerNorm(d_model)
-        self.ffn = nn.Sequential(
-            nn.Linear(d_model, dim_ff), nn.GELU(), nn.Dropout(0.0), nn.Linear(dim_ff, d_model), nn.Dropout(0.0)
-        )
+        self.nh = nh
+        self.norm1, self.self_qkv, self.self_out = nn.LayerNorm(d), nn.Linear(d, 3 * d), nn.Linear(d, d)
+        self.norm2, self.cross_q = nn.LayerNorm(d), nn.Linear(d, d)
+        self.cross_kv, self.cross_out = nn.Linear(d, 2 * d), nn.Linear(d, d)
+        self.norm3 = nn.LayerNorm(d)
+        self.ffn = nn.Sequential(nn.Linear(d, ff), nn.GELU(), nn.Identity(), nn.Linear(ff, d))
 
-    def project_memory(self, mem: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        return (
-            self.cross_kv(mem)
-            .view(mem.shape[0], mem.shape[1], 2, self.nhead, self.head_dim)
-            .permute(2, 0, 3, 1, 4)
-            .unbind()
-        )
+    def heads(self, x: torch.Tensor, n: int) -> tuple[torch.Tensor, ...]:
+        """Split `(B, T, n * D)` projections into `n` tensors shaped `(B, heads, T, head_dim)`."""
+        return x.view(*x.shape[:2], n, self.nh, -1).permute(2, 0, 3, 1, 4).unbind()
 
-    def forward_step(
-        self,
-        x: torch.Tensor,
-        mem_kv: tuple[torch.Tensor, torch.Tensor],
-        cache: tuple[torch.Tensor, torch.Tensor] | None,
-        mem_mask: torch.Tensor | None = None,
-    ) -> tuple[torch.Tensor, tuple[torch.Tensor, torch.Tensor]]:
-        B, _, D = x.shape
-        q, kn, vn = (
-            self.self_qkv(self.norm1(x)).view(B, 1, 3, self.nhead, self.head_dim).permute(2, 0, 3, 1, 4).unbind()
-        )
-        k, v = (torch.cat([cache[0], kn], 2), torch.cat([cache[1], vn], 2)) if cache is not None else (kn, vn)
-        x = x + self.self_out(_sdpa(q, k, v).transpose(1, 2).reshape(B, 1, D))
-        cq = self.cross_q(self.norm2(x)).view(B, 1, self.nhead, self.head_dim).transpose(1, 2)
-        x = x + self.cross_out(_sdpa(cq, mem_kv[0], mem_kv[1], mem_mask).transpose(1, 2).reshape(B, 1, D))
+    def forward(self, x: torch.Tensor, mem: tuple, cache: tuple | None, mask: torch.Tensor | None) -> tuple:
+        q, k, v = self.heads(self.self_qkv(self.norm1(x)), 3)
+        if cache is not None:
+            k, v = torch.cat([cache[0], k], 2), torch.cat([cache[1], v], 2)
+        x = x + self.self_out(F.scaled_dot_product_attention(q, k, v).transpose(1, 2).flatten(2))
+        q = self.heads(self.cross_q(self.norm2(x)), 1)[0]
+        x = x + self.cross_out(F.scaled_dot_product_attention(q, *mem, attn_mask=mask).transpose(1, 2).flatten(2))
         return x + self.ffn(self.norm3(x)), (k, v)
 
 
 class _FormulaNet(nn.Module):
-    """Display formula LaTeX recognizer sharing the frozen YOLO26-OCR backbone with constrained decoding."""
+    """Autoregressive LaTeX recognizer for display formulas with syntax-constrained greedy decoding."""
 
-    PAD, BOS, EOS = 0, 1, 2
+    BOS, EOS, MAX_LEN = 1, 2, 256
 
     def __init__(self, cfg: dict[str, Any]):
         super().__init__()
-        self.vocab: list[str] = list(cfg["vocab"])
-        d = self.d_model = int(cfg["d_model"])
-        self.nhead, self.dim_ff, self.max_seq_len = (
-            int(cfg["nhead"]),
-            int(cfg["dim_ff"]),
-            int(cfg.get("max_seq_len", 320)),
-        )
-        enc_layers, dec_layers = int(cfg["enc_layers"]), int(cfg["dec_layers"])
-
-        sd = dict(cfg["state_dict"])
-        c2, c3, c4 = sd["p2_down.0.weight"].shape[1], sd["p3_proj.0.weight"].shape[1], sd["p4_proj.0.weight"].shape[1]
-        self.p2_down = _conv_gn(c2, 128, 3, 2, 1, 16)
-        self.p3_proj = _conv_gn(c3, 192, 1, 1, 0, 16)
-        self.p4_proj = _conv_gn(c4, 128, 1, 1, 0, 16)
-        self.fuse = _conv_gn(448, d, 3, 1, 1, 24 if d % 24 == 0 else 32)
-        self.vis_enc = _tf_enc(d, self.nhead, self.dim_ff, enc_layers, dropout=0.0) if enc_layers > 0 else nn.Identity()
-        self.vis_norm = nn.LayerNorm(d)
-        self.tok_emb = nn.Embedding(len(self.vocab), d, padding_idx=self.PAD)
-        self.pos_emb = nn.Embedding(self.max_seq_len, d)
-        self.dec_layers = nn.ModuleList([_CachedDecoderLayer(d, self.nhead, self.dim_ff) for _ in range(dec_layers)])
+        sd, d, nh, ff = cfg["state_dict"], cfg["d_model"], cfg["nhead"], cfg["dim_ff"]
+        self.vocab: list[str] = cfg["vocab"]
+        self.p2_down = _conv_gn(sd["p2_down.0.weight"].shape[1], 128, 3, 2, 1)
+        self.p3_proj = _conv_gn(sd["p3_proj.0.weight"].shape[1], 192, 1, 1, 0)
+        self.p4_proj = _conv_gn(sd["p4_proj.0.weight"].shape[1], 128, 1, 1, 0)
+        self.fuse = _conv_gn(448, d, g=24 if d % 24 == 0 else 32)
+        self.vis_enc, self.vis_norm = _encoder(d, nh, ff, cfg["enc_layers"]), nn.LayerNorm(d)
+        self.tok_emb, self.pos_emb = nn.Embedding(len(self.vocab), d), nn.Embedding(cfg["max_seq_len"], d)
+        self.dec_layers = nn.ModuleList(_DecoderLayer(d, nh, ff) for _ in range(cfg["dec_layers"]))
         self.dec_norm = nn.LayerNorm(d)
-        self.lm_head = nn.Linear(d, len(self.vocab), bias=False)
-        self.lm_head.weight = self.tok_emb.weight
-        sd["lm_head.weight"] = sd["tok_emb.weight"]
-        self.load_state_dict(sd, strict=True)
+        self.load_state_dict(sd)
 
-        t2i = self._t2i = {t: i for i, t in enumerate(self.vocab)}
-        V = len(self.vocab)
-        pend_toks = {
-            r"\begin": "begin",
-            r"\left": "left_delim",
-            r"\right": "right_delim",
-            r"\substack": "substack",
-            **dict.fromkeys(_LATEX_FRAC, "frac1"),
-            **dict.fromkeys(_LATEX_TEXT, "text"),
-            **dict.fromkeys(_LATEX_ACCENT, "accent"),
-        }
-        self._pend_map = {t2i[k]: v for k, v in pend_toks.items() if k in t2i}
-        atom_bad = {"}", "&", r"\\", r"\end", r"\middle", "^", "_"} | pend_toks.keys()
-        text_bad = {"$", "^", "_", "&", r"\\"}
-        self._delim_mask = np.fromiter((t in _LATEX_DELIMS or t == " " for t in self.vocab), bool, V)
-        self._envc_mask = np.fromiter((len(t) == 1 and (t.isalpha() or t == "*") for t in self.vocab), bool, V)
-        self._colspec_mask = np.fromiter((len(t) == 1 and t in "lcrpmb|@ " for t in self.vocab), bool, V)
-        self._text_ban = np.fromiter(
-            (t in text_bad or (t.startswith("\\") and t not in _LATEX_TEXT_SAFE) for t in self.vocab), bool, V
+        self.ids = {t: i for i, t in enumerate(self.vocab)}
+
+        def ids(cond: Any) -> np.ndarray:
+            return np.array([i for i, t in enumerate(self.vocab) if cond(t)])
+
+        self.openers = ids(lambda t: t in _LATEX_OPEN or t in _LATEX_COMMANDS)
+        self.banned = ids(_LATEX_BANNED.__contains__)
+        self.not_delim = ids(lambda t: t not in _LATEX_DELIMS)
+        self.not_atom = ids(
+            lambda t: (
+                t in {"<PAD>", "<BOS>", "<EOS>", "}", "&", r"\\", r"\end", r"\right", r"\middle"}
+                or (t in _LATEX_OPEN and t != "{")
+            )
         )
-        self._atom_ban = np.fromiter((i < 3 or t in atom_bad for i, t in enumerate(self.vocab)), bool, V)
-        self._low_rem_ids = np.array(
-            [tid for tid, v in self._pend_map.items() if v != "right_delim"]
-            + [tid for k in ("^", "_", "{") if (tid := t2i.get(k)) is not None],
-            dtype=np.intp,
-        )
+        self.not_text = ids(lambda t: t in {*"^_&"} or (t[0] == "\\" and t not in _LATEX_TEXT))
 
-    def state_dict_ckpt(self) -> dict[str, Any]:
-        """Serialize FormulaNet head configuration, vocabulary, and FP16 weights (zero duplicated backbone)."""
-        sd = _half_sd({k: v for k, v in self.state_dict().items() if k != "lm_head.weight"})
-        return {
-            "vocab": list(self.vocab),
-            "d_model": self.d_model,
-            "nhead": self.nhead,
-            "enc_layers": 0 if isinstance(self.vis_enc, nn.Identity) else len(self.vis_enc.layers),
-            "dec_layers": len(self.dec_layers),
-            "dim_ff": self.dim_ff,
-            "max_seq_len": self.max_seq_len,
-            "state_dict": sd,
-        }
+    def _constrain(self, row: np.ndarray, state: SimpleNamespace, rem: int) -> int:
+        """Return the best next token that keeps the LaTeX balanced and closable in `rem` more tokens.
 
-    def _decode_ids(self, ids: list[int]) -> str:
-        """Decode structural LaTeX token IDs with lossless UTF-8 byte fallback."""
-        parts, buf = [], bytearray()
-        for tid in ids:
-            if tid in {self.BOS, self.PAD}:
-                continue
-            if tid == self.EOS:
-                break
-            if 3 <= tid < 259:
-                buf.append(tid - 3)
+        `state.frames` is a stack of open constructs. Each frame knows the tokens that would close it, so running out of
+        budget or repeating tokens can always end in a valid formula by emitting them innermost first.
+        """
+
+        def push(kind: str, *close: str, cells: int = 0) -> None:
+            state.frames.append(SimpleNamespace(kind=kind, close=close, used="", buf="", cells=cells, left=cells))
+            if kind == "name":
+                update_name()
+            if kind in {"name", "cols", "text", "substack"}:
+                state.forced.append("{")
+
+        def update_name() -> None:
+            env = next(e for e in _LATEX_ENVS if e.startswith(state.frames[-1].buf))
+            cols = ("{", "c", "}") if env == "array" else ()
+            state.frames[-1].close = (*env[len(state.frames[-1].buf) :], "}", *cols, r"\end", "{", *env, "}")
+
+        frames, seq = state.frames, state.seq
+        need = 1 + sum(len(f.close) for f in frames)
+        looping = len(seq) >= 24 and any(seq[-k:] * 4 == seq[-4 * k :] for k in (1, 2, 3, 4, 6))
+        if not state.forced and (rem <= need or looping):
+            state.forced = [*(t for f in reversed(frames) for t in f.close), "<EOS>"]
+        if state.forced:
+            return self.ids[state.forced.pop(0)]
+
+        top = frames[-1]
+        kind, inner = top.kind, None
+        row[self.banned] = -np.inf
+        if kind == "name":
+            inner = {e[len(top.buf)] for e in _LATEX_ENVS if e.startswith(top.buf) and e != top.buf}
+            inner |= {"}"} if top.buf in _LATEX_ENVS else set()
+        elif kind == "cols":
+            inner = {*"lcr| "} | ({"}"} if set(top.buf) & set("lcr") else set())
+        if inner is not None:
+            tok = max(inner, key=lambda t: row[self.ids[t]])
+        else:
+            if kind in {"delim", "arg"}:
+                row[self.not_delim if kind == "delim" else self.not_atom] = -np.inf
             else:
-                if buf:
-                    parts.append(buf.decode("utf-8", errors="replace"))
-                    buf.clear()
-                if 0 <= tid < len(self.vocab):
-                    parts.append(self.vocab[tid])
-        if buf:
-            parts.append(buf.decode("utf-8", errors="replace"))
-        return "".join(parts).strip()
+                kinds = {f.kind for f in frames}
+                allowed = {
+                    "<EOS>": len(frames) == 1,
+                    "}": kind in {"group", "text", "substack"},
+                    "&": kind == "env" and top.left > 0,
+                    r"\\": kind in {"env", "substack"},
+                    r"\end": kind == "env",
+                    r"\right": kind == "left",
+                    r"\middle": "left" in kinds,
+                    "^": "^" not in top.used,
+                    "_": "_" not in top.used,
+                }
+                row[[self.ids[t] for t, ok in allowed.items() if not ok]] = -np.inf
+                if "text" in kinds:
+                    row[self.not_text] = -np.inf
+                if rem - need < 24:
+                    row[self.openers] = -np.inf
+            tok = self.vocab[int(row.argmax())]
 
-    def _grammar_close(self, st: dict[str, Any], sq: list[int]) -> list[int]:
-        """Build exact LIFO closing token IDs for any open LaTeX constructs."""
-        g, seq = self._t2i.get, []
-        ob, cb, dot, begin_id, end_id, r_id = g("{"), g("}"), g("."), g(r"\begin"), g(r"\end"), g(r"\right")
-        pair = [ob, cb] if ob is not None and cb is not None else []
-        pend = st["pending"]
-        if pend == "begin" and sq and sq[-1] == begin_id:
-            sq.pop()
-            pend = st["pending"] = ""
-        elif st["stack"] and st["stack"][-1] == ["brace", "begin_name"] and begin_id in sq:
-            del sq[len(sq) - 1 - sq[::-1].index(begin_id) :]
-            st["stack"].pop()
-            st["buf"] = ""
-        if pend in {"left_delim", "right_delim"} and dot is not None:
-            seq.append(dot)
-            if pend == "left_delim":
-                st["stack"].append(["left"])
-            elif st["stack"] and st["stack"][-1][0] == "left":
-                st["stack"].pop()
-        elif pair:
-            if pend == "colspec":
-                seq.extend([ob, c_id, cb] if (c_id := g("c")) is not None else pair)
-            elif pend == "frac1":
-                seq.extend(pair * 2)
-            elif pend in {"frac2", "text", "substack", "accent", "sup", "sub"}:
-                seq.extend(pair)
-        for frame in reversed(st["stack"]):
-            if frame[0] == "brace":
-                if frame[1] == "colspec" and not any(c in "lcrpmb" for c in st["buf"]) and (c_id := g("c")) is not None:
-                    seq.append(c_id)
-                if cb is not None:
-                    seq.append(cb)
-                if frame[1] == "frac1":
-                    seq.extend(pair)
-            elif frame[0] == "left" and r_id is not None and dot is not None:
-                seq.extend([r_id, dot])
-            elif frame[0] == "env" and end_id is not None and pair:
-                seq.extend([end_id, ob, *(self._t2i[c] for c in frame[1] if c in self._t2i), cb])
-        return [*seq, self.EOS]
-
-    def _grammar_pick(self, st: dict[str, Any], row: np.ndarray) -> int:
-        """Apply exact LaTeX grammar constraints to one CPU logit vector and return argmax token ID."""
-        if st["forced"]:
-            return st["forced"].pop(0)
-        g, pend, stack = self._t2i.get, st["pending"], st["stack"]
-        ob, cb = g("{"), g("}")
-        top = stack[-1] if stack else None
-        if pend in {"begin", "colspec", "text", "substack"}:
-            return ob if ob is not None else int(row.argmax())
-        if pend in {"left_delim", "right_delim"}:
-            row[~self._delim_mask] = -1e9
-            return int(row.argmax())
-        if top is not None and top[0] == "brace" and top[1] in {"begin_name", "colspec"}:
-            m = self._envc_mask if top[1] == "begin_name" else self._colspec_mask
-            can_close = bool(st["buf"]) if top[1] == "begin_name" else any(c in "lcrpmb" for c in st["buf"])
-            if cb is not None and can_close:
-                m = m.copy()
-                m[cb] = True
-            row[~m] = -1e9
-            return int(row.argmax())
-        if pend in {"frac1", "frac2", "accent", "sup", "sub"}:
-            row[self._atom_ban] = -1e9
-            return int(row.argmax())
-
-        in_text = any(f[0] == "brace" and f[1] == "text" for f in stack)
-        if in_text:
-            row[self._text_ban] = -1e9
-        t0 = top[0] if top is not None else ""
-        in_nl_ctx = t0 == "env" or (t0 == "brace" and top[1] == "substack")
-        for tid, cond in (
-            (cb, t0 != "brace"),
-            (g(r"\right"), t0 != "left"),
-            (g(r"\middle"), not any(f[0] == "left" for f in stack)),
-            (g(r"\end"), t0 != "env"),
-            (g("&"), t0 != "env" or top[3] >= top[2]),
-            (g(r"\\"), not in_nl_ctx),
-            (g("^"), st["sup_done"]),
-            (g("_"), st["sub_done"]),
-            (self.EOS, bool(stack or pend)),
-            (g(r"\begin"), in_text or st["rem"] < 14),
-            (g(r"\left"), in_text or st["rem"] < 6),
-        ):
-            if tid is not None and cond:
-                row[tid] = -1e9
-        if st["rem"] < 5:
-            row[self._low_rem_ids] = -1e9
-        return int(row.argmax())
-
-    def _grammar_step(self, st: dict[str, Any], tid: int) -> None:
-        """Advance LaTeX grammar state after emitting token `tid`."""
-        if tid in {self.PAD, self.EOS}:
-            return
-        g = self._t2i.get
-        tok = self.vocab[tid] if 0 <= tid < len(self.vocab) else ""
-        pend, stack = st["pending"], st["stack"]
-        top = stack[-1] if stack else None
-
-        if pend in {"left_delim", "right_delim"}:
+        if kind in {"delim", "arg"}:
             if tok != " ":
-                if pend == "left_delim":
-                    stack.append(["left"])
-                elif top is not None and top[0] == "left":
-                    stack.pop()
-                st["pending"] = ""
-            return
-        if pend in {"begin", "colspec", "text", "substack"}:
-            if tid == g("{"):
-                stack.append(["brace", "begin_name" if pend == "begin" else pend])
-                if pend in {"begin", "colspec"}:
-                    st["buf"] = ""
-                st["pending"] = ""
-            return
-        if pend in {"frac1", "frac2", "accent", "sup", "sub"}:
-            if tok == " ":
-                return
-            if tid == g("{"):
-                stack.append(["brace", pend])
-                st["pending"] = ""
-            else:
-                st["pending"] = "frac2" if pend == "frac1" else ""
-                if pend in {"sup", "sub"}:
-                    st[f"{pend}_done"] = True
-            return
-
-        if top is not None and top[0] == "brace" and top[1] in {"begin_name", "colspec"}:
-            if tid == g("}"):
-                kind = stack.pop()[1]
-                buf, st["buf"] = st["buf"], ""
-                if kind == "begin_name":
-                    cap = 1 if buf in {"cases", "dcases", "rcases"} else 9 if "matrix" in buf else 10
-                    stack.append(["env", buf, cap, 0])
-                    if buf == "array":
-                        st["pending"] = "colspec"
-                elif stack and stack[-1][0] == "env":
-                    stack[-1][2] = max(0, sum(c in "lcrpmb" for c in buf) - 1)
-            else:
-                st["buf"] += tok
-            return
-
-        reset = True
-        if tid == g("{"):
-            stack.append(["brace", ""])
-        elif tid == g("}"):
-            if top is not None and top[0] == "brace":
-                tag = stack.pop()[1]
-                if tag == "frac1":
-                    st["pending"], reset = "frac2", False
-                elif tag in {"sup", "sub"}:
-                    st[f"{tag}_done"], reset = True, False
-        elif tid == g(r"\end"):
-            if top is not None and top[0] == "env" and g("{") is not None and g("}") is not None:
-                env = stack.pop()[1]
-                st["forced"] = [g("{"), *(self._t2i[c] for c in env if c in self._t2i), g("}")] + st["forced"]
-        elif tid in {g("&"), g(r"\\")}:
-            if top is not None and top[0] == "env":
-                top[3] = top[3] + 1 if tid == g("&") else 0
-        elif tid in {g("^"), g("_")}:
-            st["pending"], reset = ("sup" if tid == g("^") else "sub"), False
-        elif tid in self._pend_map:
-            st["pending"] = self._pend_map[tid]
-        elif tok == " ":
-            reset = False
-        if reset:
-            st["sup_done"] = st["sub_done"] = False
+                frames.pop()
+            if kind == "arg":
+                for frame in _LATEX_OPEN["{"] if tok == "{" else _LATEX_COMMANDS.get(tok, ()):
+                    push(*frame)
+        elif kind in {"name", "cols"} and tok != "}":
+            top.buf += tok
+            if kind == "name":
+                update_name()
+        elif tok == "}":
+            frames.pop()
+            if kind == "name":
+                push("env", r"\end", "{", *top.buf, "}", cells=1 if top.buf == "cases" else 9)
+                if top.buf == "array":
+                    push("cols", "c", "}")
+            elif kind == "cols":
+                frames[-1].cells = frames[-1].left = len(re.findall("[lcr]", top.buf)) - 1
+        elif tok == r"\end":
+            state.forced = list(frames.pop().close[1:])
+        elif tok == r"\right":
+            frames.pop()
+            push("delim", ".")
+        else:
+            if tok == "&":
+                top.left -= 1
+            elif tok == r"\\":
+                top.left = top.cells
+            top.used = top.used + tok if tok in {"^", "_"} else top.used if tok == " " else ""
+            for frame in _LATEX_OPEN.get(tok) or _LATEX_COMMANDS.get(tok, ()):
+                push(*frame)
+        return self.ids[tok]
 
     @staticmethod
-    def _preprocess_crop(crop_rgb: np.ndarray) -> tuple[np.ndarray, tuple[int, int]]:
-        """Resize formula crop into its aspect-matched bucket with white padding."""
-        h, w = crop_rgb.shape[:2]
+    def _preprocess(img: np.ndarray) -> np.ndarray:
+        """Resize an RGB crop into its best matching size bucket with white padding."""
+        h, w = img.shape[:2]
 
-        def _cost(b: tuple[int, int]) -> float:
-            s = min(b[0] / max(h, 1), b[1] / max(w, 1), 1.35)
+        def cost(size: tuple[int, int]) -> float:
+            s, area = min(size[0] / h, size[1] / w, 1.35), size[0] * size[1]
             return (
-                max(0.0, 1.0 - s) * 4.0
-                + max(0.0, 22.0 - h * s) * 0.15
-                + (1.0 - h * s * w * s / (b[0] * b[1])) * 0.35
-                + (b[0] * b[1]) / 1e6
+                4.0 * max(0.0, 1.0 - s)
+                + 0.15 * max(0.0, 22.0 - h * s)
+                + 0.35 * (1.0 - h * w * s * s / area)
+                + area / 1e6
             )
 
-        bh, bw = min(_FORMULA_BUCKETS, key=_cost)
-        sc = min(bh / max(h, 1), bw / max(w, 1), 1.5)
-        nw, nh = max(1, min(bw, round(w * sc))), max(1, min(bh, round(h * sc)))
-        canvas = np.full((bh, bw, 3), 255, dtype=np.uint8)
-        y0 = (bh - nh) // 2
-        filt = Image.BOX if sc < 1.0 else Image.BICUBIC
-        canvas[y0 : y0 + nh, 0:nw] = np.asarray(Image.fromarray(crop_rgb).resize((nw, nh), filt), dtype=np.uint8)
-        return canvas.transpose(2, 0, 1).astype(np.float32) * (1.0 / 255.0), (bh, bw)
+        bh, bw = min(_FORMULA_SIZES, key=cost)
+        s = min(bh / h, bw / w, 1.5)
+        nw, nh = max(1, round(w * s)), max(1, round(h * s))
+        canvas, top = np.full((bh, bw, 3), 255, np.uint8), (bh - nh) // 2
+        canvas[top : top + nh, :nw] = Image.fromarray(img).resize((nw, nh), Image.BOX if s < 1 else Image.BICUBIC)
+        return canvas
 
-    @smart_inference_mode()
-    def predict(self, crops_bgr: list[np.ndarray], ocr_det: nn.Module, max_len: int = 256) -> list[str]:
-        """Batch-recognize display formula crops using shared `ocr_det` features and syntax-constrained decoding."""
-        groups: dict[tuple[int, int], list[tuple[int, np.ndarray]]] = {}
-        for idx, crop in enumerate(crops_bgr):
-            if crop.size and crop.shape[0] >= 2 and crop.shape[1] >= 2:
-                chw, bkt = self._preprocess_crop(np.ascontiguousarray(crop[..., ::-1]))
-                groups.setdefault(bkt, []).append((idx, chw))
-        out = [""] * len(crops_bgr)
-        if not groups:
-            return out
+    def predict(self, crops: list[np.ndarray], det: nn.Module) -> list[str]:
+        """Recognize BGR display formula crops as LaTeX."""
+        groups: dict[tuple, list[int]] = {}
+        canvases = [self._preprocess(np.ascontiguousarray(c[..., ::-1])) for c in crops]
+        for i, c in enumerate(canvases):
+            groups.setdefault(c.shape, []).append(i)
+        feats: list[torch.Tensor] = []
+        for ids in groups.values():
+            p2, p3, p4 = (f.to(self.tok_emb.weight.dtype) for f in det.tap(np.stack([canvases[i] for i in ids])))
+            p3 = self.p3_proj(p3)
+            p4 = F.interpolate(self.p4_proj(p4), size=p3.shape[-2:], mode="bilinear", align_corners=False)
+            x = self.fuse(torch.cat([self.p2_down(p2), p3, p4], 1))
+            pe = AIFI.build_2d_sincos_position_embedding(x.shape[3], x.shape[2], x.shape[1], like=x).to(x.dtype)
+            feats.extend(self.vis_norm(self.vis_enc(x.flatten(2).transpose(1, 2) + pe)))
+        mem, mask = nn.utils.rnn.pad_sequence(feats, batch_first=True), None
+        if len(groups) > 1:
+            lens = torch.tensor([len(f) for f in feats], device=mem.device)
+            mask = (torch.arange(mem.shape[1], device=mem.device) < lens[:, None])[:, None, None]
 
-        dev, dt, det_dt = self.tok_emb.weight.device, self.tok_emb.weight.dtype, next(ocr_det.parameters()).dtype
-        all_idxs: list[int] = []
-        mem_parts: list[torch.Tensor] = []
-        for items in groups.values():
-            all_idxs.extend(i for i, _ in items)
-            batch = torch.stack([torch.from_numpy(c) for _, c in items]).to(device=dev, dtype=det_dt)
-            p2, p3, p4 = ocr_det.tap(batch)
-            f2, f3 = self.p2_down(p2.to(dt)), self.p3_proj(p3.to(dt))
-            f4 = F.interpolate(self.p4_proj(p4.to(dt)), size=f3.shape[-2:], mode="bilinear", align_corners=False)
-            feat = self.fuse(torch.cat([f2, f3, f4], dim=1))
-            _, D, h8, w8 = feat.shape
-            pe = AIFI.build_2d_sincos_position_embedding(w8, h8, D, like=feat).to(dt)
-            mem_parts.append(self.vis_norm(self.vis_enc(feat.flatten(2).transpose(1, 2) + pe)))
-
-        B, s_max = len(all_idxs), max(m.shape[1] for m in mem_parts)
-        if len(mem_parts) == 1:
-            mem, mem_mask = mem_parts[0], None
-        else:
-            mem = mem_parts[0].new_zeros((B, s_max, self.d_model))
-            mem_mask = torch.zeros((B, 1, 1, s_max), dtype=torch.bool, device=dev)
-            pos = 0
-            for m in mem_parts:
-                mem[pos : pos + m.shape[0], : m.shape[1]] = m
-                mem_mask[pos : pos + m.shape[0], :, :, : m.shape[1]] = True
-                pos += m.shape[0]
-
-        steps = min(max_len, self.max_seq_len)
-        mem_kvs = [layer.project_memory(mem) for layer in self.dec_layers]
-        self_kvs: list[tuple[torch.Tensor, torch.Tensor] | None] = [None] * len(self.dec_layers)
-        cur = torch.full((B, 1), self.BOS, dtype=torch.long, device=dev)
-        zero_l = torch.zeros(1, dtype=torch.long, device=dev)
-        seqs: list[list[int]] = [[] for _ in range(B)]
-        done = [False] * B
+        mems = [layer.heads(layer.cross_kv(mem), 2) for layer in self.dec_layers]
+        caches: list[tuple | None] = [None] * len(mems)
         states = [
-            {"stack": [], "pending": "", "buf": "", "forced": [], "sup_done": False, "sub_done": False, "rem": steps}
-            for _ in range(B)
+            SimpleNamespace(frames=[SimpleNamespace(kind="root", close=(), used="", left=0)], forced=[], seq=[])
+            for _ in crops
         ]
-
-        for t in range(steps):
-            x_t = self.tok_emb(cur) + self.pos_emb(zero_l + t)[None, :]
-            for li, layer in enumerate(self.dec_layers):
-                x_t, self_kvs[li] = layer.forward_step(x_t, mem_kvs[li], self_kvs[li], mem_mask)
-            logits_np = self.lm_head(self.dec_norm(x_t[:, 0])).float().cpu().numpy()
-            nxt_list, rem = [self.PAD] * B, steps - 1 - t
-            for b in range(B):
-                if done[b]:
-                    continue
-                st = states[b]
-                if not st["forced"]:
-                    sq = seqs[b]
-                    is_rep = t >= 24 and any(
-                        sq[t - k :] == sq[t - 2 * k : t - k] == sq[t - 3 * k : t - 2 * k] == sq[t - 4 * k : t - 3 * k]
-                        for k in (1, 2, 3, 4, 6)
-                    )
-                    p = st["pending"]
-                    p_need = (
-                        4 if p == "frac1" else 3 if p in {"colspec", "left_delim"} else 2 if p and p != "begin" else 0
-                    )
-                    need = (
-                        1
-                        + p_need
-                        + sum(
-                            (
-                                3
-                                if f[1] == "frac1"
-                                else len(st["buf"]) + 7
-                                if f[1] == "begin_name"
-                                else 2
-                                if f[1] == "colspec"
-                                else 1
-                            )
-                            if f[0] == "brace"
-                            else 2
-                            if f[0] == "left"
-                            else len(f[1]) + 3
-                            for f in st["stack"]
-                        )
-                    )
-                    st["rem"] = rem - need
-                    if is_rep or rem <= need:
-                        st["forced"] = self._grammar_close(st, sq)
-                was_forced = bool(st["forced"])
-                tid = self._grammar_pick(st, logits_np[b])
-                if not was_forced:
-                    self._grammar_step(st, tid)
-                seqs[b].append(tid)
-                nxt_list[b] = tid
-                done[b] = tid == self.EOS
-            if all(done):
+        cur = [self.BOS] * len(crops)
+        for t in range(self.MAX_LEN):
+            x = self.tok_emb(torch.tensor(cur, device=mem.device)[:, None]) + self.pos_emb.weight[t]
+            for i, layer in enumerate(self.dec_layers):
+                x, caches[i] = layer(x, mems[i], caches[i], mask)
+            logits = F.linear(self.dec_norm(x[:, 0]), self.tok_emb.weight).float().cpu().numpy()
+            for i, s in enumerate(states):
+                if cur[i] != self.EOS:
+                    cur[i] = self._constrain(logits[i], s, self.MAX_LEN - 1 - t)
+                    s.seq.append(cur[i])
+            if all(c == self.EOS for c in cur):
                 break
-            cur = torch.tensor(nxt_list, dtype=torch.long, device=dev)[:, None]
-
-        for idx, row in zip(all_idxs, seqs):
-            out[idx] = self._decode_ids(row)
+        out = [""] * len(crops)
+        for i, state in zip((i for ids in groups.values() for i in ids), states):  # <B_00> to <B_FF> are UTF-8 bytes
+            raw = (bytes([t - 3]) if 3 <= t < 259 else self.vocab[t].encode() for t in state.seq if t > self.EOS)
+            out[i] = b"".join(raw).decode(errors="replace").strip()
         return out
 
 
 class DocumentParser(nn.Module):
-    """Unified shared-backbone layout, table, display-formula, and reading-order parser attached to `OCRModel`."""
+    """Layout, table, formula, and reading-order parser that shares the backbone of its `OCRModel`."""
 
     def __init__(self, cfg: dict[str, Any]):
-        """Initialize head-only layout, table, and formula heads (zero duplicated backbone weights)."""
+        """Build the document heads from the `document` entry of a YOLO26-OCR checkpoint."""
         super().__init__()
-        lcfg = cfg["layout"]
-        self.layout_yaml = lcfg["yaml"]
-        self.n_frozen = int(lcfg.get("n_frozen", 7))
-        self.thresholds: dict[int, float] = {int(k): float(v) for k, v in lcfg["thresholds"].items()}
-        self.pic_scan_ign = float(lcfg.get("pic_scan_ign", 0.55))
+        self.cfg = cfg["layout"]
+        self.layout = DetectionModel(self.cfg["yaml"], nc=len(LAYOUT_TYPES), verbose=False)
+        self.layout.end2end = self.cfg["end2end"]
+        self.layout.fuse(verbose=False)
+        for i in range(7):
+            self.layout.model[i] = nn.Identity()  # these layers run in the OCR model
+        self.layout.model[-1].dynamic = True
+        self.layout.load_state_dict(self.cfg["state_dict"])
+        self.table, self.formula = _TableNet(cfg["table"]), _FormulaNet(cfg["formula"])
+        self.eval()
 
-        lay = DetectionModel(self.layout_yaml, nc=len(LAYOUT_TYPES), verbose=False).float().eval()
-        lay.end2end = bool(lcfg.get("end2end", True))
-        lay.fuse(verbose=False)
-        for i in range(self.n_frozen):
-            lay.model[i] = nn.Identity()  # discard backbone layers — shared with OCRModel._DetNet!
-        lay.model[-1].dynamic = True
-        lay.load_state_dict(lcfg["state_dict"], strict=True)
-        self.layout = lay
-        self.table = _TableNet(cfg["table"]).eval() if "table" in cfg else None
-        self.formula = _FormulaNet(cfg["formula"]).eval() if "formula" in cfg else None
+    def _detect(self, img: np.ndarray, det: nn.Module, imgsz: int) -> list[tuple[int, np.ndarray, float]]:
+        """Detect layout regions and resolve overlaps, returning `(class, xyxy, confidence)` by confidence."""
+        imgsz = math.ceil(imgsz / 64) * 64
+        x = LetterBox((imgsz, imgsz), auto=True, stride=64)(image=img)[..., ::-1]
+        _, p3, p4 = det.tap(x[None])
+        dt = next(self.layout.parameters()).dtype
+        y: list[torch.Tensor | None] = [None] * 4 + [p3.to(dt), None, p4.to(dt)]
+        for m in self.layout.model[7:]:
+            y.append(m(y[m.f] if isinstance(m.f, int) else [y[j] for j in m.f]))
+        thr = torch.tensor([self.cfg["thresholds"][c] for c in range(len(LAYOUT_TYPES))])
+        pred = nms.non_max_suppression(y[-1][0].float(), thr.min().item(), 0.5, end2end=self.layout.end2end)[0].cpu()
+        pred[:, :4] = ops.scale_boxes(x.shape[:2], pred[:, :4], img.shape[:2])
+        pred = pred[pred[:, 4] >= thr[pred[:, 5].long()]].numpy().astype(np.float64)
+        boxes, conf, cls = pred[:, :4], pred[:, 4], pred[:, 5].astype(int)
+        area = ops.xyxy2xywh(boxes)[:, 2:].prod(1)
+        ioa = bbox_ioa(boxes, boxes)  # ioa[i, j] is the share of box j inside box i
+        prose = ~np.isin(cls, (_FORMULA, _PICTURE, _TABLE))
+        kept: list[int] = []
+        for j in np.argsort(-conf, kind="stable"):
+            if cls[j] == _PICTURE and area[j] >= self.cfg["pic_scan_ign"] * img.shape[0] * img.shape[1]:
+                continue  # a full-page scan, not a picture on the page
+            k = np.array(kept, int)
+            inside = ioa[k, j] > 0.7  # pictures may contain tables and smaller regions
+            inside &= (cls[k] != _PICTURE) | (cls[j] == _PICTURE) | ((cls[j] != _TABLE) & (area[j] >= 0.75 * area[k]))
+            if (inside | (prose[k] & prose[j] & (ioa[j, k] > 0.7))).any():
+                continue
+            if cls[j] == _TABLE:  # a table replaces pictures and small regions inside it
+                kept = [
+                    i
+                    for i in kept
+                    if cls[i] == _TABLE or ioa[j, i] <= 0.7 or (cls[i] != _PICTURE and area[i] >= 0.5 * area[j])
+                ]
+            kept.append(j)
+        return [(cls[i], boxes[i], conf[i]) for i in kept]
 
-    def state_dict_ckpt(self) -> dict[str, Any]:
-        """Serialize head-only DocumentParser components in FP16 CPU format (zero duplicated backbone)."""
-        lay = {
-            "yaml": self.layout_yaml,
-            "n_frozen": self.n_frozen,
-            "stride": self.layout.stride.tolist(),
-            "end2end": self.layout.end2end,
-            "thresholds": dict(self.thresholds),
-            "pic_scan_ign": self.pic_scan_ign,
-            "state_dict": _half_sd(self.layout.state_dict()),
-        }
-        out: dict[str, Any] = {"layout": lay}
-        if self.table is not None:
-            out["table"] = self.table.state_dict_ckpt()
-        if self.formula is not None:
-            out["formula"] = self.formula.state_dict_ckpt()
+    @staticmethod
+    def _reading_order(b: np.ndarray, h: float) -> list[int]:
+        """Return the reading order of `(N, 4)` boxes by recursive XY cuts, for a page with text height `h`."""
+        h, out, stack = max(h, 4.0), [], [np.arange(len(b))]
+        tall, mid = b[:, 3] - b[:, 1] > 2.2 * h, (b[:, 1] + b[:, 3]) / 2
+
+        def sides(ids: np.ndarray, x: float) -> tuple[np.ndarray, np.ndarray]:
+            left = b[ids, 2] <= x + 0.5 * h
+            return ids[left], ids[~left & (b[ids, 0] >= x - 0.5 * h)]
+
+        def shared_height(left: np.ndarray, right: np.ndarray) -> float:
+            """Return the page height covered by both sides."""
+            y = np.unique(b[np.concatenate([left, right])][:, [1, 3]])
+            cover = [((b[s, 1, None] <= y[:-1]) & (b[s, 3, None] >= y[1:])).any(0) for s in (left, right)]
+            return float(np.diff(y)[cover[0] & cover[1]].sum())
+
+        while stack:
+            ids = stack.pop()
+            if len(ids) < 2:
+                out.extend(ids.tolist())
+                continue
+            # Find the best column cut that no box crosses, and the best one that some boxes, such as titles, may cross
+            clean, crossed = (3 * h, None), (3 * h, None)
+            for x in np.unique(b[ids, 2]) if tall[ids].any() else ():
+                left, right = sides(ids, x)
+                if len(left) and len(right) and tall[[*left, *right]].any():
+                    cut = (shared_height(left, right), x)
+                    if cut[0] > crossed[0] + 1e-6:
+                        crossed = cut
+                    if cut[0] > clean[0] + 1e-6 and len(left) + len(right) == len(ids):
+                        clean = cut
+            if clean[1] is not None:
+                stack.extend(sides(ids, clean[1])[::-1])
+                continue
+            ids = ids[np.lexsort((b[ids, 0], b[ids, 1]))]
+            gaps = b[ids, 1][1:] - np.maximum.accumulate(b[ids, 3])[:-1]
+            if gaps.max() > 0:
+                k = gaps.argmax() + 1
+                stack.extend((ids[k:], ids[:k]))
+                continue
+            if crossed[1] is not None:  # read both columns down to each crossing box, then that box
+                left, right = sides(ids, crossed[1])
+                parts, lo = [], -np.inf
+                for c in [*sorted(set(ids) - {*left, *right}, key=mid.__getitem__), None]:
+                    hi = np.inf if c is None else mid[c]
+                    parts += [s[(mid[s] >= lo) & (mid[s] < hi)] for s in (left, right)]
+                    parts += [] if c is None else [np.array([c])]
+                    lo = hi
+                stack.extend(parts[::-1])
+                continue
+            rows: list[list[int]] = []  # overlapping rows are read left to right
+            for i in ids:
+                if rows:
+                    r = rows[-1]
+                    dy = min(b[i, 3], b[r, 3].max()) - b[i, 1]
+                    dx = np.minimum(b[i, 2], b[r, 2]) - np.maximum(b[i, 0], b[r, 0])
+                    if (dx <= 0.3 * np.minimum(b[i, 2] - b[i, 0], b[r, 2] - b[r, 0])).all() and (
+                        dy > 0.5 * min(b[i, 3] - b[i, 1], b[r, 3].max() - b[r, 1].min())
+                    ):
+                        r.append(i)
+                        continue
+                rows.append([i])
+            out.extend(int(i) for r in rows for i in sorted(r, key=lambda k: b[k, 0]))
         return out
 
     @smart_inference_mode()
-    def run_layout_img(self, orig_img: np.ndarray, ocr_det: nn.Module, imgsz: int = 1920) -> list[list[float]]:
-        """Lazily run shared frozen backbone + C3S layout head on a BGR page (zero plain-OCR overhead)."""
-        imgsz = max(64, (imgsz + 63) // 64 * 64)
-        lb = LetterBox((imgsz, imgsz), auto=True, scaleup=True, stride=64)(image=orig_img)
-        p = next(ocr_det.parameters())
-        x = torch.from_numpy(np.ascontiguousarray(lb[..., ::-1].transpose(2, 0, 1))[None]).to(p.device, p.dtype) * (
-            1.0 / 255.0
+    def parse(self, img: np.ndarray, words: list[dict[str, Any]], det: nn.Module, imgsz: int) -> list[dict[str, Any]]:
+        """Parse a BGR page and its OCR words into document blocks in reading order.
+
+        Args:
+            img (np.ndarray): BGR page image.
+            words (list[dict[str, Any]]): OCR word records of the page.
+            det (nn.Module): OCR detection network whose backbone the document heads share.
+            imgsz (int): Layout inference size.
+
+        Returns:
+            (list[dict[str, Any]]): Blocks with `type`, `confidence`, `bbox`, `text`, `html`, and heading `level`.
+        """
+        H, W = img.shape[:2]
+        polys = np.array([w["polygon"] for w in words], np.float32).reshape(-1, 4, 2)
+        wb = np.concatenate([polys.min(1), polys.max(1)], 1)
+        size = wb[:, 2:] - wb[:, :2]
+        chars = "".join(w["text"] for w in words)
+        long = np.array([len(w["text"]) > 1 for w in words], bool)
+        # Vertical CJK pages read top to bottom in columns from right to left
+        vert = (
+            long.sum() >= 5
+            and len(re.findall(r"[\u3040-\u30ff\u4e00-\u9fff]", chars)) >= 0.5 * len(chars)
+            and np.median(size[long, 1] / size[long, 0].clip(1)) >= 2
         )
-        _, p3, p4 = ocr_det.tap(x)
-        dt = next(self.layout.parameters()).dtype
-        y: list[torch.Tensor | None] = [None] * self.n_frozen
-        y[4], y[6] = p3.to(dt), p4.to(dt)
-        h = y[6]
-        for m in self.layout.model[self.n_frozen :]:
-            h = m(h if m.f == -1 else y[m.f] if isinstance(m.f, int) else [h if j == -1 else y[j] for j in m.f])
-            y.append(h)
-        raw = h[0] if isinstance(h, (tuple, list)) else h
-        min_c = min(self.thresholds.get(c, 0.25) for c in LAYOUT_TYPES)
-        det = nms.non_max_suppression(
-            raw.float(), conf_thres=min_c, iou_thres=0.50, max_det=300, end2end=self.layout.end2end
-        )[0]
-        if not len(det):
+        axis = 0 if vert else 1
+
+        def lines(ids: np.ndarray) -> list[list[int]]:
+            if vert:
+                turned = np.stack([polys[ids][..., 1], -polys[ids][..., 0]], -1)
+                return [[ids[i] for i in line] for line in OCRPredictor.lines(turned)]
+            by_line: dict[int, list[int]] = {}
+            for i in ids:
+                by_line.setdefault(words[i]["line"], []).append(i)
+            return [by_line[k] for k in sorted(by_line)]
+
+        def read(ids: np.ndarray, kind: str) -> str:
+            """Join words into text, unwrapping headings and captions, with a blank line at gaps over one line high."""
+            text, last = "", (0.0, 0.0)
+            for line in lines(ids):
+                lo, hi = wb[line, axis].min(), wb[line, axis + 2].max()
+                gap = last[0] - hi if vert else lo - last[1]
+                wrap = " " if kind in {"caption", "section_header", "title"} else "\n"
+                sep = "\n\n" if kind == "picture" or gap > max(hi - lo, last[1] - last[0]) else wrap
+                text += (sep if text else "") + " ".join(words[i]["text"] for i in line)
+                last = lo, hi
+            return _join_words([text])
+
+        blocks: list[dict[str, Any]] = []
+
+        def add(kind: str, conf: float, box: np.ndarray, text: str, markup: str | None = None) -> None:
+            num = re.match(r"\s*\d+((?:\.\d+){1,4})\b", text)
+            level = {"title": 1, "section_header": min(6, 2 + num[1].count(".")) if num else 2}.get(kind)
+            box = [float(v) for v in box]
+            blocks.append(
+                {"type": kind, "confidence": float(conf), "bbox": box, "text": text, "html": markup, "level": level}
+            )
+
+        regions = self._detect(img, det, imgsz)
+        owner = np.full(len(words), -1)
+        if regions and words:  # each word joins the region that covers it best, prose first and pictures last
+            ioa = bbox_ioa(np.stack([box for _, box, _ in regions]), wb)
+            kinds = np.array([LAYOUT_TYPES[c] for c, _, _ in regions])[:, None]
+            prose = (ioa >= 0.5) & ~np.isin(kinds, ("formula", "picture", "table", *_RUNNING))
+            score = np.round(ioa * 20) + 99 * prose - 99 * (kinds == "picture")
+            owner = np.where(ioa > 0.25, score, -np.inf).argmax(0)
+            owner[ioa.max(0) <= 0.25] = -1
+        formulas: list[tuple[int, np.ndarray]] = []
+        for r, (c, box, conf) in enumerate(regions):
+            kind, ids, markup = LAYOUT_TYPES[c], np.flatnonzero(owner == r), None
+            if kind == "page_header" and box[1] > 0.18 * H:  # text styled like a header or footer in mid-page
+                kind = "text"
+            elif kind == "page_footer" and box[3] < 0.82 * H:
+                kind = "footnote"
+            text = read(ids, kind)
+            if kind in {"table", "formula"}:
+                pad = 6 if kind == "table" else 4
+                x1, y1, x2, y2 = np.clip([*(box[:2] - pad), *(box[2:] + pad)], 0, (W, H, W, H)).astype(int)
+                valid = x2 > x1 + 2 and y2 > y1 + 2
+                if kind == "table":
+                    res = self.table.predict(img[y1:y2, x1:x2], x1, y1, words, wb, det) if valid and not vert else None
+                    kind, (markup, text) = ("table", res) if res and res[1] else ("text", (None, text))
+                elif not valid or len(re.findall(f"[{_CJK}]", text)) >= max(3, 0.4 * len("".join(text.split()))):
+                    kind = "text"  # too small or a Chinese/Japanese sentence, not a formula
+                else:
+                    formulas.append((len(blocks), img[y1:y2, x1:x2]))
+            add(kind, conf, box, text, markup)
+        for (i, _), latex in zip(formulas, self.formula.predict([c for _, c in formulas], det) if formulas else ()):
+            if re.sub(r"\\(begin|end)\{\w+\}|[&\s\\]", "", latex):
+                blocks[i]["text"] = latex
+            else:
+                blocks[i]["type"] = "text"
+        for line in lines(np.flatnonzero(owner < 0)):  # words outside every region
+            box = np.concatenate([wb[line, :2].min(0), wb[line, 2:].max(0)])
+            add("text", 0.0, box, _join_words([words[i]["text"] for i in line]))
+        if not blocks:
             return []
-        det[:, :4] = ops.scale_boxes(x.shape[2:], det[:, :4], orig_img.shape[:2])
-        return [[b[0], b[1], b[2], b[3], int(b[5]), b[4]] for b in det.cpu().tolist()]
 
-    @staticmethod
-    def _is_vertical_cjk(words: list[dict[str, Any]]) -> bool:
-        """Detect predominantly vertical CJK pages from character composition and word aspect ratios."""
-        text = "".join(w.get("text", "") for w in words)
-        if not text or sum("\u4e00" <= ch <= "\u9fff" or "\u3040" <= ch <= "\u30ff" for ch in text) / len(text) < 0.5:
-            return False
-        ratios = [
-            (y2 - y1) / (x2 - x1)
-            for w in words
-            if len(w.get("text", "").strip()) >= 2
-            for x1, y1, x2, y2 in (_poly_xyxy(w["polygon"]),)
-            if x2 - x1 > 1.0 and y2 - y1 > 1.0
-        ]
-        return len(ratios) >= 5 and float(np.median(ratios)) >= 2.0
-
-    @classmethod
-    def _reading_order(
-        cls, boxes: list[list[float]], h: float, floats: frozenset[int], is_vert: bool = False
-    ) -> list[int]:
-        """Order layout blocks into multi-column reading order (supports vertical CJK via coordinate transform)."""
-        n = len(boxes)
-        if n <= 1:
-            return list(range(n))
-        if is_vert:
-            return cls._reading_order([[-b[2], b[1], -b[0], b[3]] for b in boxes], h, floats, is_vert=False)
-
-        h = max(float(h), 4.0)
-        e = 0.5 * h
-
-        def sides(ids: list[int], x: float) -> tuple[list[int], list[int]]:
-            left = [i for i in ids if boxes[i][2] <= x + e]
-            ls = set(left)
-            return left, [i for i in ids if i not in ls and boxes[i][0] >= x - e]
-
-        def row_sort(ids: list[int]) -> list[int]:
-            rows: list[tuple[float, float, list[int]]] = []
-            for i in sorted(ids, key=lambda idx: (boxes[idx][1], boxes[idx][0])):
-                x1, y1, x2, y2 = boxes[i]
-                wi = max(1.0, x2 - x1)
-                if rows:
-                    ry1, ry2, rids = rows[-1]
-                    same_row = min(y2, ry2) - max(y1, ry1) > 0.5 * min(max(1.0, y2 - y1), max(1.0, ry2 - ry1))
-                    clash = any(
-                        min(x2, boxes[j][2]) - max(x1, boxes[j][0]) > 0.3 * min(wi, max(1.0, boxes[j][2] - boxes[j][0]))
-                        for j in rids
-                    )
-                    if same_row and not clash:
-                        rids.append(i)
-                        if i not in floats:
-                            rows[-1] = (min(ry1, y1), max(ry2, y2), rids)
-                        continue
-                rows.append((y1, y2, [i]))
-            return [idx for _, _, rids in rows for idx in sorted(rids, key=lambda k: boxes[k][0])]
-
-        def y_ov(a: list[int], b: list[int]) -> float:
-            def merge(ids: list[int]) -> list[list[float]]:
-                out: list[list[float]] = []
-                for y1, y2 in sorted(
-                    (float(boxes[i][1]), float(boxes[i][3])) for i in ids if boxes[i][3] > boxes[i][1]
-                ):
-                    if out and y1 <= out[-1][1]:
-                        out[-1][1] = max(out[-1][1], y2)
-                    else:
-                        out.append([y1, y2])
-                return out
-
-            ma, mb, i, j, tot = merge(a), merge(b), 0, 0, 0.0
-            while i < len(ma) and j < len(mb):
-                tot += max(0.0, min(ma[i][1], mb[j][1]) - max(ma[i][0], mb[j][0]))
-                i, j = (i + 1, j) if ma[i][1] < mb[j][1] else (i, j + 1)
-            return tot
-
-        def has_tall(ids: list[int]) -> bool:
-            return any((boxes[i][3] - boxes[i][1]) > 2.2 * h for i in ids)
-
-        def rec(ids: list[int]) -> list[int]:
-            if len(ids) <= 1:
-                return list(ids)
-            nf = [i for i in ids if i not in floats] or ids
-            best_x = best_xc = None
-            best_f = best_fc = 0.0
-            for x in sorted({boxes[i][2] for i in ids}):
-                lnf, rnf = sides(nf, x)
-                if lnf and rnf and has_tall(lnf + rnf) and (f := y_ov(lnf, rnf)) > best_f:
-                    best_f, best_x = f, x
-                la, ra = sides(ids, x)
-                if la and ra and len(la) + len(ra) == len(ids) and has_tall(la + ra) and (fa := y_ov(la, ra)) > best_fc:
-                    best_fc, best_xc = fa, x
-
-            if best_xc is not None and best_fc >= 3.0 * h:
-                left, right = sides(ids, best_xc)
-                return rec(left) + rec(right)
-
-            ys = sorted((boxes[i][1], boxes[i][3], i) for i in ids)
-            cur_max, best_cut = ys[0][1], None
-            for k in range(1, len(ys)):
-                gap = ys[k][0] - cur_max
-                if gap > 0.0 and (best_cut is None or gap > best_cut[0]):
-                    best_cut = (gap, [ys[j][2] for j in range(k)], [ys[j][2] for j in range(k, len(ys))])
-                cur_max = max(cur_max, ys[k][1])
-            if best_cut is not None:
-                return rec(best_cut[1]) + rec(best_cut[2])
-
-            if best_x is not None and best_f >= 3.0 * h:
-                left, right = sides(ids, best_x)
-                rest = set(left) | set(right)
-                crossers = sorted(set(ids) - rest, key=lambda i: 0.5 * (boxes[i][1] + boxes[i][3]))
-                if rest and len(left) < len(ids) and len(right) < len(ids):
-                    out: list[int] = []
-                    for s in [*crossers, None]:
-                        sy = None if s is None else 0.5 * (boxes[s][1] + boxes[s][3])
-                        band = {i for i in rest if sy is None or 0.5 * (boxes[i][1] + boxes[i][3]) < sy}
-                        if band:
-                            out.extend(rec([i for i in left if i in band]) + rec([i for i in right if i in band]))
-                            rest -= band
-                        if s is not None:
-                            out.append(s)
-                    return out
-            return row_sort(ids)
-
-        return rec(list(range(n)))
-
-    @smart_inference_mode()
-    def parse(
-        self,
-        orig_img: np.ndarray,
-        words: list[dict[str, Any]],
-        ocr_det: nn.Module,
-        lines_fn: Callable[[np.ndarray], list[list[int]]],
-        imgsz: int = 1920,
-    ) -> list[dict[str, Any]]:
-        """Parse a page image and OCR word list into reading-order document blocks."""
-        H, W = orig_img.shape[:2]
-        pa, is_vert = float(max(1, W * H)), self._is_vertical_cjk(words)
-        cands = [
-            b
-            for b in self.run_layout_img(orig_img, ocr_det, imgsz)
-            if b[5] >= self.thresholds.get(int(b[4]), 0.25) and not (b[4] == 6 and _area(b) / pa >= self.pic_scan_ign)
-        ]
-        cands.sort(key=lambda b: -b[5])
-        kept: list[list[float]] = []
-        for b in cands:
-            ba, b_prose = _area(b), b[4] not in {2, 6, 8}
-            sup = False
-            for k in kept:
-                inter, ka = _inter(b, k), _area(k)
-                if inter <= 0:
-                    continue
-                if inter / ba > 0.70 and not (k[4] == 6 and (b[4] == 8 or (b[4] != 6 and ba < 0.75 * ka))):
-                    sup = True
-                    break
-                if b_prose and k[4] not in {2, 6, 8} and inter / ka > 0.70:
-                    sup = True
-                    break
-            if sup:
-                continue
-            if b[4] == 8:
-                kept = [
-                    k
-                    for k in kept
-                    if not (k[4] != 8 and (k[4] == 6 or _area(k) < 0.50 * ba) and _inter(b, k) / _area(k) > 0.70)
-                ]
-            kept.append(b)
-
-        buckets: list[list[dict[str, Any]]] = [[] for _ in kept]
-        orphans: list[dict[str, Any]] = []
-        for w in words:
-            wb = _poly_xyxy(w["polygon"])
-            wa = _area(wb)
-            best_i, best_key = -1, (0.0, 0, 0.0)
-            for bi, b in enumerate(kept):
-                if (ov := _inter(wb, b) / wa) > 0.25:
-                    p_bonus = 1.0 if ov >= 0.50 and LAYOUT_TYPES[b[4]] in _PROSE_TYPES else 0.0
-                    key = (p_bonus + round(ov * 20) / 20.0, int(b[4] != 6), b[5])
-                    if key > best_key:
-                        best_key, best_i = key, bi
-            (buckets[best_i] if best_i >= 0 else orphans).append(w)
-
-        def _group_lines(ws: list[dict[str, Any]]) -> list[list[int]]:
-            if not ws:
-                return []
-            if not is_vert and all("line" in w for w in ws):
-                by_line: dict[int, list[int]] = {}
-                for idx, w in enumerate(ws):
-                    by_line.setdefault(int(w["line"]), []).append(idx)
-                return [idxs for _, idxs in sorted(by_line.items())]
-            ps = np.asarray([w["polygon"] for w in ws], dtype=np.float32)
-            return lines_fn(np.stack([ps[:, :, 1], -ps[:, :, 0]], axis=-1) if is_vert else ps)
-
-        def _join_lines(ws: list[dict[str, Any]], btype: str) -> str:
-            lns = _group_lines(ws)
-            if not lns:
-                return ""
-            strs = [_join_tokens([ws[i]["text"] for i in ln]) for ln in lns]
-            if btype == "picture":
-                return "\n\n".join(s for s in strs if s)
-            ax = 0 if is_vert else 1
-            bnds = [
-                (
-                    float((p := np.asarray([ws[i]["polygon"] for i in ln], np.float32))[:, :, ax].min()),
-                    float(p[:, :, ax].max()),
-                )
-                for ln in lns
-            ]
-            single_line, parts = btype in {"caption", "section_header", "title"}, [strs[0]]
-            for k in range(1, len(strs)):
-                if strs[k]:
-                    lh = max(4.0, bnds[k - 1][1] - bnds[k - 1][0], bnds[k][1] - bnds[k][0])
-                    gap = (bnds[k - 1][0] - bnds[k][1]) if is_vert else (bnds[k][0] - bnds[k - 1][1])
-                    if gap > lh:
-                        parts.append("\n\n" + strs[k])
-                    elif single_line:
-                        parts[-1] = _join_tokens([parts[-1], strs[k]])
-                    else:
-                        parts.append("\n" + strs[k])
-            return "".join(parts)
-
-        raw_blocks: list[dict[str, Any]] = []
-        formula_indices, formula_crops = [], []
-        for b, ws in zip(kept, buckets):
-            btype = LAYOUT_TYPES[int(b[4])]
-            if btype == "page_header" and b[1] > 0.18 * H:
-                btype = "text"
-            elif btype == "page_footer" and b[3] < 0.82 * H:
-                btype = "footnote"
-            elif btype == "table" and is_vert:
-                btype = "text"
-            txt = _join_lines(ws, btype) if ws and not (btype == "table" and self.table is not None) else ""
-            if btype == "formula" and txt:
-                ns = [ch for ch in txt if not ch.isspace()]
-                if (n_cjk := sum(_is_cjk(ch) for ch in ns)) >= 3 and n_cjk >= 0.4 * len(ns):
-                    btype = "text"
-            html_s = None
-            if btype == "table" and self.table is not None:
-                x1, y1, x2, y2 = (
-                    max(0, int(b[0] - 6)),
-                    max(0, int(b[1] - 6)),
-                    min(W, int(b[2] + 6)),
-                    min(H, int(b[3] + 6)),
-                )
-                html_s, txt = self.table.predict(
-                    orig_img[y1:y2, x1:x2], (float(x1), float(y1), float(x2), float(y2)), words, ocr_det
-                )
-                if html_s is None or not re.sub(r"<[^>]+>|\s+", "", html_s):
-                    btype, html_s, txt = "text", None, (_join_lines(ws, "text") if ws else "")
-            elif btype == "formula" and self.formula is not None:
-                x1, y1, x2, y2 = (
-                    max(0, int(b[0] - 4)),
-                    max(0, int(b[1] - 4)),
-                    min(W, int(b[2] + 4)),
-                    min(H, int(b[3] + 4)),
-                )
-                if x2 > x1 + 2 and y2 > y1 + 2:
-                    formula_indices.append(len(raw_blocks))
-                    formula_crops.append(orig_img[y1:y2, x1:x2])
-            m = _HEADING_NUM_RE.match(txt) if btype == "section_header" else None
-            lvl = (
-                1
-                if btype == "title"
-                else (min(6, 2 + m.group(1).count(".")) if m else (2 if btype == "section_header" else None))
-            )
-            raw_blocks.append(
-                {
-                    "id": -1,
-                    "type": btype,
-                    "confidence": float(b[5]),
-                    "bbox": [float(b[0]), float(b[1]), float(b[2]), float(b[3])],
-                    "text": txt,
-                    "html": html_s,
-                    "level": lvl,
-                    "parent": None,
-                }
-            )
-
-        if formula_crops:
-            for bi, latex in zip(formula_indices, self.formula.predict(formula_crops, ocr_det)):
-                if latex and re.sub(r"\\(?:begin|end)\{[^}]+\}|[&\s\\]", "", latex):
-                    raw_blocks[bi]["text"] = latex
-                elif raw_blocks[bi]["text"]:
-                    raw_blocks[bi]["type"] = "text"
-
-        if orphans:
-            ps = np.asarray([w["polygon"] for w in orphans], dtype=np.float32)
-            for ln in _group_lines(orphans):
-                lp = ps[ln]
-                if lt := _join_tokens([orphans[i]["text"] for i in ln]):
-                    raw_blocks.append(
-                        {
-                            "id": -1,
-                            "type": "text",
-                            "confidence": 0.0,
-                            "bbox": [
-                                float(lp[:, :, 0].min()),
-                                float(lp[:, :, 1].min()),
-                                float(lp[:, :, 0].max()),
-                                float(lp[:, :, 1].max()),
-                            ],
-                            "text": lt,
-                            "html": None,
-                            "level": None,
-                            "parent": None,
-                        }
-                    )
-
-        axis = 0 if is_vert else 1
-        hs = [hv for w in words if (hv := float(np.ptp(np.asarray(w["polygon"], dtype=np.float32)[:, axis]))) >= 4.0]
-        if hs:
-            h_med = float(np.median(hs))
-        elif raw_blocks:
-            bhs = [
-                max(4.0, (b["bbox"][2] - b["bbox"][0]) if is_vert else (b["bbox"][3] - b["bbox"][1]))
-                for b in raw_blocks
-            ]
-            h_med = float(np.median(bhs)) * 0.35
-        else:
-            h_med = 18.0
-        hdr, ftr = (
-            sorted(
-                (i for i, b in enumerate(raw_blocks) if b["type"] == t),
-                key=lambda i: (raw_blocks[i]["bbox"][1], raw_blocks[i]["bbox"][0]),
-            )
-            for t in ("page_header", "page_footer")
-        )
-        body = [i for i, b in enumerate(raw_blocks) if b["type"] not in _OMIT_MD_TYPES]
-        body_fl = frozenset(k for k, i in enumerate(body) if raw_blocks[i]["type"] in _FLOAT_TYPES)
-        body_ord = [
-            body[k] for k in self._reading_order([raw_blocks[i]["bbox"] for i in body], h_med, body_fl, is_vert=is_vert)
-        ]
-
-        ordered = [raw_blocks[i] for i in (*hdr, *body_ord, *ftr)]
-        for idx, blk in enumerate(ordered):
-            blk["id"] = idx
-        if floats := [b for b in ordered if b["type"] in _FLOAT_TYPES]:
-            max_d = max(120.0, 6.0 * h_med)
-            for b in ordered:
-                if b["type"] == "caption":
-                    bx1, by1, bx2, by2 = b["bbox"]
-                    dists = (
-                        (
-                            math.hypot(
-                                max(0.0, f["bbox"][0] - bx2, bx1 - f["bbox"][2]),
-                                max(0.0, f["bbox"][1] - by2, by1 - f["bbox"][3]),
-                            ),
-                            f["id"],
-                        )
-                        for f in floats
-                    )
-                    best = min(dists, default=(max_d, None))
-                    if best[0] < max_d:
-                        b["parent"] = best[1]
-        return ordered
+        b, kinds = np.array([k["bbox"] for k in blocks]), np.array([k["type"] for k in blocks])
+        if vert:
+            b = np.stack([-b[:, 2], b[:, 1], -b[:, 0], b[:, 3]], 1)
+        h = float(np.median(size[:, axis])) if words else 0.0
+        header, footer = kinds == "page_header", kinds == "page_footer"
+        groups = (np.flatnonzero(g) for g in (header, ~header & ~footer, footer))
+        return [blocks[ids[i]] for ids in groups for i in self._reading_order(b[ids], h)]

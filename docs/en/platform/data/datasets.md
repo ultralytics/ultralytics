@@ -729,9 +729,10 @@ Depth exports declare `"task": "depth"` and `"depth_scale": 1000` in the dataset
 `depth.url` for its paired plain uint16 PNG. Ultralytics downloads image and depth URLs concurrently and writes a
 training YAML with the same scale, so the NDJSON file can be passed directly to `model.train(data=...)`.
 
-The NDJSON file links to the images rather than containing them. To get the images and YOLO-format labels on your computer, pass the file, or the dataset's [`ul://` URI](#dataset-uri), straight to `model.train(data=...)` and Ultralytics downloads the images and builds the YOLO folders for you. To get the folders without training, download the dataset with the [Platform CLI](../../integrations/agent-skills.md#connect-the-platform-cli) and the `ultralytics` package:
+The NDJSON file links to the images rather than containing them. To get the images and YOLO-format labels on your computer, pass the file, or the dataset's [`ul://` URI](#dataset-uri), straight to `model.train(data=...)` and Ultralytics downloads the images and builds the YOLO folders for you. To get the folders without training, download the dataset with the [Platform CLI](../../integrations/agent-skills.md#connect-the-platform-cli) and the `ultralytics` package, after saving your [API key](../account/api-keys.md) once with `ul login`:
 
 ```bash
+ul login YOUR_API_KEY # once
 ul cloud download data=ul://username/datasets/my-dataset save_dir=datasets
 ```
 
@@ -1128,7 +1129,7 @@ Yes. Copy or cut images in one dataset and paste them into another dataset you c
 
 ### Can I download my dataset in YOLO format?
 
-Platform exports datasets as NDJSON, not as YOLO folders. `ul cloud download data=ul://username/datasets/my-dataset` downloads the images and builds the YOLO folders in one step. See [Export Dataset](#export-dataset) for other ways. [On Premise](../integrations/on-premise.md) datasets cannot be exported. To download only some of the images, such as one split or one class, see [Download Filtered Images](#download-filtered-images).
+Platform exports datasets as NDJSON, not as YOLO folders. Once `ul login YOUR_API_KEY` has saved your [API key](../account/api-keys.md), `ul cloud download data=ul://username/datasets/my-dataset` downloads the images and builds the YOLO folders in one step. See [Export Dataset](#export-dataset) for other ways. [On Premise](../integrations/on-premise.md) datasets cannot be exported. To download only some of the images, such as one split or one class, see [Download Filtered Images](#download-filtered-images).
 
 ### How does Platform split my images into train, val and test?
 

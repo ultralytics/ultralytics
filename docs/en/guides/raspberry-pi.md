@@ -264,7 +264,7 @@ The table below shows the benchmark results for two different models (YOLO26n, Y
         | ExecuTorch (FP32) | ✅     | 36.4              | 0.5701                 | 345.30                 |
         | ExecuTorch (FP16) | ✅     | 36.4              | 0.5682                 | 162.56                 |
 
-    Benchmarked with Ultralytics 8.4.239
+    Benchmarked with Ultralytics 8.4.239. The LiteRT (INT8) accuracy figures predate Ultralytics 8.4.268, which changes INT8 calibration, so export again from the `.pt` file and validate on your own images.
 
     !!! note
 

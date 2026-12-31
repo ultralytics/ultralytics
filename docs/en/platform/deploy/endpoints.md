@@ -30,7 +30,7 @@ The suggested name combines the model name and region city (for example `yolo26n
 Create a deployment from the **Deployments** tab on your profile or from the sidebar:
 
 1. Click **New Deployment** on the Deployments tab, or the `+` next to **Deployments** in the sidebar
-2. Select a model from the model selector, which lists your completed models
+2. Select a model from the model selector, where models without weights are disabled
 3. Select a region from the mini map or the latency table
 4. Choose CPU and memory, review the pricing, and edit the suggested deployment name if needed
 5. Click **Create Deployment**

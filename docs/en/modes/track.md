@@ -194,7 +194,7 @@ Each algorithm exposes additional knobs on top of the shared parameters. See the
 
 [ReID](https://www.ultralytics.com/glossary/object-re-identification-re-id) is enabled by default for Ultralytics Tracker using native YOLO features and image HSV color appearance. For BoT-SORT, Deep OC-SORT, and TrackTrack, enable it with `with_reid: True` in the tracker config file.
 
-These trackers compare the detector's own features, which adds little overhead. It works with PyTorch YOLO models that use NMS. With exported models or `nms=False`, they track by motion only and log a warning.
+These trackers compare the detector's own features, which adds little overhead. It works with PyTorch YOLO models that use NMS. With exported models or `nms=False`, they track by motion only and log a warning. See [how built-in appearance compares with a separate ReID model](https://www.ultralytics.com/blog/separate-reid-model-object-tracking).
 
 ## Tracker Details
 

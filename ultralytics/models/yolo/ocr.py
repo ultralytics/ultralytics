@@ -713,12 +713,13 @@ class OCRPredictor(BasePredictor):
                 for idx in range(n_chars := tp.count_chars()):
                     code = pdfium_c.FPDFText_GetUnicode(tp.raw, idx)
                     err = code == 0 or pdfium_c.FPDFText_HasUnicodeMapError(tp.raw, idx) == 1
-                    is_ctrl = not err and (code == 0xFFFD or (code < 32 and code not in {2, 9, 10, 11, 12, 13}))
+                    ctrl_code = (code < 32 and code not in {2, 9, 10, 11, 12, 13}) or 0x7F <= code <= 0x9F
+                    is_ctrl = not err and (code == 0xFFFD or ctrl_code)
                     ctrl += is_ctrl
                     bad += err or is_ctrl
                     if code == 2:
                         code = 45 if pdfium_c.FPDFText_IsHyphen(tp.raw, idx) == 1 else 0
-                    if not code or 0xD800 <= code <= 0xDFFF or chr(code).isspace():
+                    if not code or ctrl_code or 0xD800 <= code <= 0xDFFF or chr(code).isspace():
                         flush()
                         run -= code in {10, 13}
                         continue

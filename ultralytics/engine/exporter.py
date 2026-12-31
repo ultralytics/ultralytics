@@ -794,7 +794,7 @@ class Exporter:
             LOGGER.info(f"{fmt} export defaults to quantize={self.args.quantize!r}.")
         if (
             fmt in {"axelera", "hailo", "xilinx", "nxp", "rdk", "axera"}
-            or (fmt == "litert" and self.args.quantize in {8, "w8a16"})
+            or (fmt in {"openvino", "engine", "litert"} and self.args.quantize in {8, "w8a16"})
         ) and not self.args.data:
             self.args.data = TASK2CALIBRATIONDATA.get(model.task)
         if fmt == "axera":

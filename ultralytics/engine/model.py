@@ -564,7 +564,8 @@ class Model(torch.nn.Module):
         def setup():
             p = cls(overrides=args, _callbacks=callbacks)
             p.setup_model(model=self.model, verbose=is_cli and p.args.verbose)
-            self.predictor = p
+            if self.predictor is current:  # a queued stream must not replace a newer call's setup
+                self.predictor = p
             return p, p.args
 
         reuse = current and matches(current, predictor, args)

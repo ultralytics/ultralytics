@@ -41,6 +41,14 @@ def _half_sd(sd: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
     }
 
 
+def _sdpa(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, mask: torch.Tensor | None = None) -> torch.Tensor:
+    """Compute scaled dot-product attention with PyTorch <2.0 and export-safe manual fallback."""
+    if hasattr(F, "scaled_dot_product_attention") and not torch.jit.is_tracing() and not torch.onnx.is_in_onnx_export():
+        return F.scaled_dot_product_attention(q, k, v, attn_mask=mask)
+    s = q @ k.transpose(-2, -1) * (q.size(-1) ** -0.5)
+    return (s.masked_fill(~mask, float("-inf")) if mask is not None else s).softmax(-1) @ v
+
+
 def _is_rtl(text: str) -> bool:
     """Return True if text contains Arabic-script RTL characters."""
     return any(0x0600 <= ord(c) <= 0x06FF for c in text)
@@ -69,10 +77,12 @@ class _DetailStem(nn.Module):
         self.p0_r2 = nn.Conv2d(c0, c0, 3, 1, 1)
         self.to_p1 = nn.Conv2d(c0, c1, 3, 2, 1)
 
-    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    def forward(self, x: torch.Tensor, detail: bool = True) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
         p0_raw = F.silu(self.p0_conv(x))
-        p0 = F.silu(p0_raw + self.p0_r2(F.silu(self.p0_r1(p0_raw))))
-        return F.silu(self.orig(x)) + self.to_p1(p0_raw), p0
+        p1 = F.silu(self.orig(x)) + self.to_p1(p0_raw)
+        if not detail:
+            return p1
+        return p1, F.silu(p0_raw + self.p0_r2(F.silu(self.p0_r1(p0_raw))))
 
 
 class _DetNet(nn.Module):
@@ -95,6 +105,18 @@ class _DetNet(nn.Module):
                 p2 = self.p2_lin(x)
             y.append(x if i in self.route else None)
         return (x[0] if isinstance(x, (tuple, list)) else x), p0, p2
+
+    def tap(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Return shared `(P2, P3, P4)` backbone features without running the P0 detail residual or OBB neck."""
+        x = self.stem(x, detail=False)
+        p2 = p3 = x
+        for i in range(1, 7):
+            x = self.det.model[i](x)
+            if i == 2:
+                p2 = x
+            elif i == 4:
+                p3 = x
+        return p2, p3, x
 
 
 class _Stage(nn.Module):
@@ -132,15 +154,7 @@ class _Attend(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         q, k, v = self.qkv(x).reshape(x.shape[0], -1, 3, self.nh, self.hd).permute(2, 0, 3, 1, 4).unbind()
-        if (
-            hasattr(F, "scaled_dot_product_attention")
-            and not torch.jit.is_tracing()
-            and not torch.onnx.is_in_onnx_export()
-        ):
-            attn = F.scaled_dot_product_attention(q, k, v)
-        else:
-            attn = (q @ k.transpose(-2, -1) * (self.hd**-0.5)).softmax(-1) @ v
-        x = x + self.proj(attn.transpose(1, 2).flatten(2))
+        x = x + self.proj(_sdpa(q, k, v).transpose(1, 2).flatten(2))
         return x + self.ff(x)
 
 
@@ -229,14 +243,14 @@ class OCRModel(nn.Module):
         self.det = _DetNet(det, stem, ckpt["p2_lin"].float()).eval()
         self.head = _Head(ckpt["head"], ckpt.get("attn_heads")).float().eval()
         self.head.load_state_dict(ckpt["head"])
-        if "document" in ckpt and TORCH_1_10:
-            from ultralytics.models.yolo.document import DocumentParser
+        self.document: nn.Module | None = None
+        if "document" in ckpt:
+            if TORCH_1_10:
+                from ultralytics.models.yolo.document import DocumentParser
 
-            self.document: nn.Module | None = DocumentParser(ckpt["document"]).eval()
-        else:
-            if "document" in ckpt:
+                self.document = DocumentParser(ckpt["document"]).eval()
+            else:
                 LOGGER.warning("Document parsing requires torch>=1.10; falling back to plain OCR.")
-            self.document = None
         self.vocab, self.yaml, self.pt_path = list(ckpt["vocab"]), ckpt["yaml"], pt_path
         self.stride = torch.tensor([32.0])
         self.args = {**DEFAULT_CFG_DICT, "task": "ocr", "imgsz": int(ckpt.get("imgsz", 1920))}
@@ -889,12 +903,12 @@ class OCRPredictor(BasePredictor):
                 )
                 obb = torch.cat([xywhr, dconfs], dim=-1)
 
-            blocks_fn = (
+            blocks = (
                 lru_cache(maxsize=1)(partial(doc.parse, orig_img, texts, ocr_det, self.lines, sz))
                 if doc is not None
                 else None
             )
             results.append(
-                Results(orig_img, path=img_path, names=self.model.names, obb=obb, texts=texts, _blocks_fn=blocks_fn)
+                Results(orig_img, path=img_path, names=self.model.names, obb=obb, texts=texts, blocks=blocks)
             )
         return results

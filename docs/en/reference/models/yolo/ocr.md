@@ -48,6 +48,10 @@ keywords: Ultralytics, ultralytics.models.yolo.ocr, API reference, YOLO, Python
 
 <br><br><hr><br>
 
+## ::: ultralytics.models.yolo.ocr._sdpa
+
+<br><br><hr><br>
+
 ## ::: ultralytics.models.yolo.ocr._is_rtl
 
 <br><br><hr><br>

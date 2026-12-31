@@ -52,27 +52,11 @@ keywords: Ultralytics, ultralytics.models.yolo.document, API reference, YOLO, Py
 
 <br><br><hr><br>
 
-## ::: ultralytics.models.yolo.document._tap_backbone
-
-<br><br><hr><br>
-
 ## ::: ultralytics.models.yolo.document._is_cjk
 
 <br><br><hr><br>
 
 ## ::: ultralytics.models.yolo.document._join_tokens
-
-<br><br><hr><br>
-
-## ::: ultralytics.models.yolo.document._is_vertical_cjk
-
-<br><br><hr><br>
-
-## ::: ultralytics.models.yolo.document._interval_overlap
-
-<br><br><hr><br>
-
-## ::: ultralytics.models.yolo.document._reading_order
 
 <br><br><hr><br>
 

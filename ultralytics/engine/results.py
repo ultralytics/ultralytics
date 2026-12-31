@@ -8,6 +8,7 @@ Usage: See https://docs.ultralytics.com/modes/predict
 from __future__ import annotations
 
 from bisect import bisect_left
+from collections.abc import Callable
 from functools import cached_property
 from pathlib import Path
 from typing import Any
@@ -270,8 +271,7 @@ class Results(SimpleClass, DataExportMixin):
         semantic_mask: torch.Tensor | None = None,
         depth: torch.Tensor | None = None,
         texts: list[dict[str, Any]] | None = None,
-        blocks: list[dict[str, Any]] | None = None,
-        _blocks_fn: Any = None,
+        blocks: list[dict[str, Any]] | Callable[[], list[dict[str, Any]] | None] | None = None,
     ) -> None:
         """Initialize the Results class for storing and manipulating inference results.
 
@@ -308,8 +308,9 @@ class Results(SimpleClass, DataExportMixin):
         self.semantic_mask = SemanticMask(semantic_mask, self.orig_shape) if semantic_mask is not None else None
         self.depth = DepthMap(depth, self.orig_shape) if depth is not None else None
         self.texts = texts
-        self._blocks_fn = None if blocks is not None else _blocks_fn
-        if self._blocks_fn is None:
+        if callable(blocks):
+            self._blocks_fn = blocks
+        else:
             self.blocks = blocks
         self.speed = speed if speed is not None else {"preprocess": None, "inference": None, "postprocess": None}
         self.names = names
@@ -466,8 +467,7 @@ class Results(SimpleClass, DataExportMixin):
         if fn != "__getitem__":
             if "blocks" in self.__dict__:
                 r.blocks = self.__dict__["blocks"]
-                r._blocks_fn = None
-            else:
+            elif "_blocks_fn" in self.__dict__:
                 r._blocks_fn = self._blocks_fn
                 r.__dict__.pop("blocks", None)
         for k in self._keys:
@@ -1039,20 +1039,18 @@ class Results(SimpleClass, DataExportMixin):
     def __getattr__(self, attr: str) -> Any:
         """Lazily resolve document blocks on first access, delegating other lookups to `SimpleClass`."""
         if attr == "blocks":
-            fn = self.__dict__.get("_blocks_fn")
-            blocks = fn() if fn is not None else None
-            self.__dict__["blocks"] = blocks
-            self.__dict__["_blocks_fn"] = None
-            return blocks
+            fn = self.__dict__.pop("_blocks_fn", None)
+            self.blocks = fn() if fn is not None else None
+            return self.blocks
         return super().__getattr__(attr)
 
     def __getstate__(self) -> dict[str, Any]:
         """Resolve pending lazy document blocks before pickling."""
-        if "blocks" not in self.__dict__ and self.__dict__.get("_blocks_fn") is not None:
+        if "blocks" not in self.__dict__ and "_blocks_fn" in self.__dict__:
             _ = self.blocks
-        state = self.__dict__.copy()
-        state["_blocks_fn"] = None
-        return state
+        if "_blocks_fn" in self.__dict__:
+            return {k: v for k, v in self.__dict__.items() if k != "_blocks_fn"}
+        return self.__dict__
 
     def to_markdown(self) -> str:
         """Render structured document blocks (or plain OCR lines) as Markdown."""

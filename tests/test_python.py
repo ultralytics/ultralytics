@@ -2596,9 +2596,12 @@ def test_ocr(tmp_path):
         _blocks_fn=lru_cache(maxsize=1)(lambda: calls.append(1) or sample_blocks),
     )
     assert not calls
+    _ = repr(lazy_res)  # repr/str must not trigger lazy document parsing
+    assert not calls
     if len(lazy_res):
         assert lazy_res[:1].blocks is None and not calls
+    lazy_pickle = lazy_res.cpu()
     lazy_copy = lazy_res.cpu()
+    assert pickle.loads(pickle.dumps(lazy_pickle)).blocks == sample_blocks and len(calls) == 1
     assert lazy_copy.to_markdown() == blocks_to_markdown(sample_blocks) and len(calls) == 1
     assert lazy_res.to_markdown() == blocks_to_markdown(sample_blocks) and len(calls) == 1
-    assert pickle.loads(pickle.dumps(lazy_res)).blocks == sample_blocks

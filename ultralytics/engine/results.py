@@ -308,8 +308,9 @@ class Results(SimpleClass, DataExportMixin):
         self.semantic_mask = SemanticMask(semantic_mask, self.orig_shape) if semantic_mask is not None else None
         self.depth = DepthMap(depth, self.orig_shape) if depth is not None else None
         self.texts = texts
-        self._blocks = blocks
-        self._blocks_fn = _blocks_fn
+        self._blocks_fn = None if blocks is not None else _blocks_fn
+        if self._blocks_fn is None:
+            self.blocks = blocks
         self.speed = speed if speed is not None else {"preprocess": None, "inference": None, "postprocess": None}
         self.names = names
         self.colors = None
@@ -463,7 +464,12 @@ class Results(SimpleClass, DataExportMixin):
             elif fn != "__getitem__":
                 r.texts = self.texts
         if fn != "__getitem__":
-            r._blocks, r._blocks_fn = self._blocks, self._blocks_fn
+            if "blocks" in self.__dict__:
+                r.blocks = self.__dict__["blocks"]
+                r._blocks_fn = None
+            else:
+                r._blocks_fn = self._blocks_fn
+                r.__dict__.pop("blocks", None)
         for k in self._keys:
             v = getattr(self, k)
             if v is None:
@@ -1030,23 +1036,23 @@ class Results(SimpleClass, DataExportMixin):
 
         return results
 
-    @property
-    def blocks(self) -> list[dict[str, Any]] | None:
-        """Lazily parse and return reading-order document blocks when available."""
-        if self._blocks is None and self._blocks_fn is not None:
-            self._blocks, self._blocks_fn = self._blocks_fn(), None
-        return self._blocks
-
-    @blocks.setter
-    def blocks(self, value: list[dict[str, Any]] | None) -> None:
-        """Set structured document blocks and clear any pending lazy resolver."""
-        self._blocks, self._blocks_fn = value, None
+    def __getattr__(self, attr: str) -> Any:
+        """Lazily resolve document blocks on first access, delegating other lookups to `SimpleClass`."""
+        if attr == "blocks":
+            fn = self.__dict__.get("_blocks_fn")
+            blocks = fn() if fn is not None else None
+            self.__dict__["blocks"] = blocks
+            self.__dict__["_blocks_fn"] = None
+            return blocks
+        return super().__getattr__(attr)
 
     def __getstate__(self) -> dict[str, Any]:
         """Resolve pending lazy document blocks before pickling."""
-        if self._blocks_fn is not None:
+        if "blocks" not in self.__dict__ and self.__dict__.get("_blocks_fn") is not None:
             _ = self.blocks
-        return self.__dict__.copy()
+        state = self.__dict__.copy()
+        state["_blocks_fn"] = None
+        return state
 
     def to_markdown(self) -> str:
         """Render structured document blocks (or plain OCR lines) as Markdown."""

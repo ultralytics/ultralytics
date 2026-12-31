@@ -760,32 +760,24 @@ class _FormulaNet(nn.Module):
             parts.append(buf.decode("utf-8", errors="replace"))
         return "".join(parts).strip()
 
-    def _grammar_close(self, st: dict[str, Any], sq: list[int] | None = None) -> list[int]:
+    def _grammar_close(self, st: dict[str, Any], sq: list[int]) -> list[int]:
         """Build exact LIFO closing token IDs for any open LaTeX constructs."""
         g, seq = self._gid, []
         ob, cb, dot, begin_id, end_id, r_id = g["{"], g["}"], g["."], g[r"\begin"], g[r"\end"], g[r"\right"]
         pend = st["pending"]
-        if pend == "begin":
-            if sq is not None and sq and sq[-1] == begin_id:
-                sq.pop()
-                pend = st["pending"] = ""
-            elif ob is not None and cb is not None and end_id is not None:
-                c_ids = [self._t2i[c] for c in "aligned" if c in self._t2i]
-                seq.extend([ob, *c_ids, cb, end_id, ob, *c_ids, cb])
-        elif st["stack"] and st["stack"][-1] == ["brace", "begin_name"]:
-            if sq is not None and begin_id in sq:
-                del sq[len(sq) - 1 - sq[::-1].index(begin_id) :]
-                st["stack"].pop()
-                st["buf"] = ""
-            elif ob is not None and cb is not None and end_id is not None:
-                st["stack"].pop()
-                env, st["buf"] = st["buf"], ""
-                c_ids = [self._t2i[c] for c in (env or "aligned") if c in self._t2i]
-                seq.extend([*([] if env else c_ids), cb, end_id, ob, *c_ids, cb])
+        if pend == "begin" and sq and sq[-1] == begin_id:
+            sq.pop()
+            pend = st["pending"] = ""
+        elif st["stack"] and st["stack"][-1] == ["brace", "begin_name"] and begin_id in sq:
+            del sq[len(sq) - 1 - sq[::-1].index(begin_id) :]
+            st["stack"].pop()
+            st["buf"] = ""
         if pend in {"left_delim", "right_delim"} and dot is not None:
             seq.append(dot)
             if pend == "left_delim":
                 st["stack"].append(["left"])
+            elif st["stack"] and st["stack"][-1][0] == "left":
+                st["stack"].pop()
         elif pend == "colspec" and ob is not None and cb is not None:
             c_id = self._t2i.get("c")
             seq.extend([ob, c_id, cb] if c_id is not None else [ob, cb])
@@ -795,6 +787,12 @@ class _FormulaNet(nn.Module):
             seq.extend([ob, cb])
         for frame in reversed(st["stack"]):
             if frame[0] == "brace":
+                if (
+                    frame[1] == "colspec"
+                    and not any(c in "lcrpmb" for c in st["buf"])
+                    and (c_id := self._t2i.get("c")) is not None
+                ):
+                    seq.append(c_id)
                 if cb is not None:
                     seq.append(cb)
                 if frame[1] == "frac1" and ob is not None and cb is not None:
@@ -849,6 +847,18 @@ class _FormulaNet(nn.Module):
         ):
             if tid is not None and cond:
                 row[tid] = -1e9
+        if st["rem"] < 5:
+            for tid in (
+                *self._frac_ids,
+                *self._text_ids,
+                *self._accent_ids,
+                g[r"\substack"],
+                g["^"],
+                g["_"],
+                ob,
+            ):
+                if tid is not None:
+                    row[tid] = -1e9
         return int(row.argmax())
 
     def _grammar_step(self, st: dict[str, Any], tid: int) -> None:
@@ -1023,22 +1033,37 @@ class _FormulaNet(nn.Module):
                 if done[b]:
                     continue
                 st = states[b]
-                st["rem"] = rem
                 if not st["forced"]:
                     sq = seqs[b]
                     is_rep = t >= 24 and any(
-                        t >= 4 * k
-                        and sq[t - k :]
-                        == sq[t - 2 * k : t - k]
-                        == sq[t - 3 * k : t - 2 * k]
-                        == sq[t - 4 * k : t - 3 * k]
+                        sq[t - k :] == sq[t - 2 * k : t - k] == sq[t - 3 * k : t - 2 * k] == sq[t - 4 * k : t - 3 * k]
                         for k in (1, 2, 3, 4, 6)
+                    )
+                    p = st["pending"]
+                    p_need = (
+                        4 if p == "frac1" else 3 if p in {"colspec", "left_delim"} else 2 if p and p != "begin" else 0
                     )
                     need = (
                         1
-                        + (4 if st["pending"] else 0)
-                        + sum(1 if f[0] == "brace" else 2 if f[0] == "left" else len(f[1]) + 3 for f in st["stack"])
+                        + p_need
+                        + sum(
+                            (
+                                3
+                                if f[1] == "frac1"
+                                else len(st["buf"]) + 7
+                                if f[1] == "begin_name"
+                                else 2
+                                if f[1] == "colspec"
+                                else 1
+                            )
+                            if f[0] == "brace"
+                            else 2
+                            if f[0] == "left"
+                            else len(f[1]) + 3
+                            for f in st["stack"]
+                        )
                     )
+                    st["rem"] = rem - need
                     if is_rep or rem <= need:
                         st["forced"] = self._grammar_close(st, sq)
                 was_forced = bool(st["forced"])
@@ -1084,8 +1109,6 @@ class DocumentParser(nn.Module):
 
     def state_dict_ckpt(self) -> dict[str, Any]:
         """Serialize head-only DocumentParser components in FP16 CPU format (zero duplicated backbone)."""
-        prefixes = tuple(f"model.{i}." for i in range(self.n_frozen))
-        lsd = {k: v for k, v in self.layout.state_dict().items() if not k.startswith(prefixes)}
         lay = {
             "yaml": self.layout_yaml,
             "n_frozen": self.n_frozen,
@@ -1093,7 +1116,7 @@ class DocumentParser(nn.Module):
             "end2end": self.layout_end2end,
             "thresholds": dict(self.thresholds),
             "pic_scan_ign": self.pic_scan_ign,
-            "state_dict": _half_sd(lsd),
+            "state_dict": _half_sd(self.layout.state_dict()),
         }
         out: dict[str, Any] = {"layout": lay}
         if self.table is not None:
@@ -1112,7 +1135,7 @@ class DocumentParser(nn.Module):
             1.0 / 255.0
         )
         _, p3, p4 = _tap_backbone(ocr_det, x)
-        dt = next(self.layout.model[self.n_frozen].parameters()).dtype
+        dt = next(self.layout.parameters()).dtype
         y: list[torch.Tensor | None] = [None] * self.n_frozen
         y[4], y[6] = p3.to(dt), p4.to(dt)
         h = y[6]

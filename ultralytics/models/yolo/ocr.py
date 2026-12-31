@@ -843,7 +843,7 @@ class OCRPredictor(BasePredictor):
             dets, p0, p2 = [img.new_empty((0, 7)) for _ in orig_imgs], None, None
 
         doc = getattr(self.model.model, "document", None) if self.model.format == "pt" else None
-        ocr_det, sz = (self.model.model.det, int(self.imgsz[0])) if doc is not None else (None, 1920)
+        ocr_det, sz = (self.model.model.det, int(max(self.imgsz))) if doc is not None else (None, 1920)
         results = []
         for i, (pred, orig_img, img_path, pdf_info) in enumerate(zip(dets, orig_imgs, self.batch[0], pdf_batch)):
             pdf_words, img_boxes, pdf_angle = pdf_info if pdf_info is not None else ([], [], 0.0)

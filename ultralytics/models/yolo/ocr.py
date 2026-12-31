@@ -551,23 +551,11 @@ class OCRPredictor(BasePredictor):
         import pypdfium2 as pdfium
         import pypdfium2.raw as pdfium_c
 
-        cx1, cy1, cx2, cy2 = ctypes.c_int(), ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
-
-        def to_px(src, left: float, bottom: float, right: float, top: float) -> tuple[float, float, float, float]:
-            pdfium_c.FPDF_PageToDevice(src.raw, 0, 0, width, height, 0, left, top, cx1, cy1)
-            pdfium_c.FPDF_PageToDevice(src.raw, 0, 0, width, height, 0, right, bottom, cx2, cy2)
-            return (
-                float(max(0, min(cx1.value, cx2.value))),
-                float(max(0, min(cy1.value, cy2.value))),
-                float(min(width, max(cx1.value, cx2.value))),
-                float(min(height, max(cy1.value, cy2.value))),
-            )
-
-        words: list[tuple[str, list[list[float]], int]] = []
-        angles: Counter[int] = Counter()
         with ExitStack() as stack:
             text_page = page
-            for i in range(pdfium_c.FPDFPage_GetAnnotCount(page)):
+            with closing(page.get_textpage()) as raw_tp:
+                has_text = bool(raw_tp.count_chars() and raw_tp.get_text_bounded().strip())
+            for i in range(pdfium_c.FPDFPage_GetAnnotCount(page) if has_text else 0):
                 annot = pdfium_c.FPDFPage_GetAnnot(page, i)
                 subtype = pdfium_c.FPDFAnnot_GetSubtype(annot)
                 pdfium_c.FPDFPage_CloseAnnot(annot)
@@ -579,7 +567,22 @@ class OCRPredictor(BasePredictor):
                     if ok:
                         text_page = stack.enter_context(closing(tmp[0]))
                     break
+
+            cx1, cy1, cx2, cy2 = ctypes.c_int(), ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
+
+            def to_px(left: float, bottom: float, right: float, top: float) -> tuple[float, float, float, float]:
+                pdfium_c.FPDF_PageToDevice(text_page.raw, 0, 0, width, height, 0, left, top, cx1, cy1)
+                pdfium_c.FPDF_PageToDevice(text_page.raw, 0, 0, width, height, 0, right, bottom, cx2, cy2)
+                return (
+                    float(max(0, min(cx1.value, cx2.value))),
+                    float(max(0, min(cy1.value, cy2.value))),
+                    float(min(width, max(cx1.value, cx2.value))),
+                    float(min(height, max(cy1.value, cy2.value))),
+                )
+
+            words: list[tuple[str, list[list[float]], int]] = []
             rot_rad = math.radians(text_page.get_rotation())
+            angles: Counter[int] = Counter()
             with closing(text_page.get_textpage()) as tp:
                 cur_chars: list[str] = []
                 cur_box: list[float] | None = None
@@ -618,7 +621,7 @@ class OCRPredictor(BasePredictor):
                                 cut = (4 * o - (hi if pos else lo)) / 3
                                 a, b = (t0, t1) if (t0 < cut if pos else t1 > cut) else (cut, hi) if pos else (lo, cut)
                                 left, bottom, right, top = (left, a, right, b) if horiz else (a, bottom, b, top)
-                    x1, y1, x2, y2 = to_px(text_page, left, bottom, right, top)
+                    x1, y1, x2, y2 = to_px(left, bottom, right, top)
                     if x2 <= x1 and y2 <= y1:
                         continue
                     ang = rot_rad + c_ang
@@ -639,30 +642,30 @@ class OCRPredictor(BasePredictor):
                     )
                 flush()
 
-        total = sum(len(w[0]) for w in words)
-        if total and sum(w[0].count("\ufffd") for w in words) > 0.2 * total:
-            words.clear()  # corrupted ToUnicode CMap; fall back to neural OCR
-        pdf_angle = math.radians(angles.most_common(1)[0][0]) if angles else 0.0
-        img_boxes, top_form = [], None
-        for obj in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_FORM]):
-            if obj.level == 0:
-                top_form = obj if obj.type == pdfium_c.FPDF_PAGEOBJ_FORM else None
-                target = obj if obj.type == pdfium_c.FPDF_PAGEOBJ_IMAGE else None
-            elif obj.type == pdfium_c.FPDF_PAGEOBJ_IMAGE and top_form is not None:
-                target, top_form = top_form, None
-            else:
-                continue
-            if target is not None:
-                x1, y1, x2, y2 = to_px(page, *target.get_bounds())
-                if x2 - x1 >= 20 and y2 - y1 >= 20:
-                    while hit := [
-                        i
-                        for i, b in enumerate(img_boxes)
-                        if b[0] <= x2 + 1 and x1 <= b[2] + 1 and b[1] <= y2 + 1 and y1 <= b[3] + 1
-                    ]:
-                        for b in [img_boxes.pop(i) for i in reversed(hit)]:
-                            x1, y1, x2, y2 = min(x1, b[0]), min(y1, b[1]), max(x2, b[2]), max(y2, b[3])
-                    img_boxes.append((x1, y1, x2, y2))
+            total = sum(len(w[0]) for w in words)
+            if total and sum(w[0].count("\ufffd") for w in words) > 0.2 * total:
+                words.clear()  # corrupted ToUnicode CMap; fall back to neural OCR
+            pdf_angle = math.radians(angles.most_common(1)[0][0]) if angles else 0.0
+            img_boxes, top_form = [], None
+            for obj in text_page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_FORM]):
+                if obj.level == 0:
+                    top_form = obj if obj.type == pdfium_c.FPDF_PAGEOBJ_FORM else None
+                    target = obj if obj.type == pdfium_c.FPDF_PAGEOBJ_IMAGE else None
+                elif obj.type == pdfium_c.FPDF_PAGEOBJ_IMAGE and top_form is not None:
+                    target, top_form = top_form, None
+                else:
+                    continue
+                if target is not None:
+                    x1, y1, x2, y2 = to_px(*target.get_bounds())
+                    if x2 - x1 >= 20 and y2 - y1 >= 20:
+                        while hit := [
+                            i
+                            for i, b in enumerate(img_boxes)
+                            if b[0] <= x2 + 1 and x1 <= b[2] + 1 and b[1] <= y2 + 1 and y1 <= b[3] + 1
+                        ]:
+                            for b in [img_boxes.pop(i) for i in reversed(hit)]:
+                                x1, y1, x2, y2 = min(x1, b[0]), min(y1, b[1]), max(x2, b[2]), max(y2, b[3])
+                        img_boxes.append((x1, y1, x2, y2))
         crop_only = len(img_boxes) <= 8 and sum((b[2] - b[0]) * (b[3] - b[1]) for b in img_boxes) < 0.5 * width * height
         self._pdf_meta[page_path] = (words, img_boxes, pdf_angle, crop_only)
 

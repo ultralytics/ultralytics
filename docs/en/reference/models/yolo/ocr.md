@@ -50,8 +50,4 @@ keywords: Ultralytics, ultralytics.models.yolo.ocr, API reference, YOLO, Python
 
 ## ::: ultralytics.models.yolo.ocr._hw_bf16_cpu
 
-<br><br><hr><br>
-
-## ::: ultralytics.models.yolo.ocr._pdf_tounicode
-
 <br><br>

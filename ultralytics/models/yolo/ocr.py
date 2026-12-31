@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import hashlib
+import io
 import json
 import math
 import os
@@ -52,126 +53,6 @@ def _hw_bf16_cpu() -> bool:
             or getattr(torch.cpu, "_is_avx512_bf16_supported", lambda: False)()
         )
     )
-
-
-def _pdf_tounicode(pdf_path: str) -> dict[str, dict[int, str] | None]:
-    """Parse cross-byte `beginbfrange` ToUnicode CMap blocks that PDFium rejects, keyed by PDF font name."""
-    try:
-        raw_pdf = Path(pdf_path).read_bytes()
-    except OSError:
-        return {}
-    if b"/ToUnicode" not in raw_pdf and b"/ObjStm" not in raw_pdf:
-        return {}
-
-    def decode_stream(hdr: bytes, data: bytes) -> bytes | None:
-        if fm := re.search(rb"/Filter\s*(?:\[([^\]]+)\]|/([^\s/<>\[\]()]+))", hdr):
-            flts = re.findall(rb"/([^\s/<>\[\]()]+)", fm.group(1)) if fm.group(1) else [fm.group(2)]
-            if flts != [b"FlateDecode"] or b"/Predictor" in hdr:
-                return None
-            try:
-                return zlib.decompress(data)
-            except zlib.error:
-                return None
-        return data
-
-    def to_str(h: bytes, off: int = 0) -> str | None:
-        h = (b"0" if len(h) % 2 else b"") + h
-        n = max(2, len(h) // 2)
-        try:
-            return None if n % 2 else (int(h, 16) + off).to_bytes(n, "big").decode("utf-16-be")
-        except (OverflowError, UnicodeDecodeError):
-            return None
-
-    br_re = re.compile(rb"<<|>>")
-
-    def enclosing(blob: bytes, start: int, end: int) -> bytes:
-        d, a = 0, -1
-        for m in reversed(list(br_re.finditer(blob, 0, start))):
-            if (d := d + (1 if m.group(0) == b">>" else -1)) < 0:
-                a = m.start()
-                break
-        d = 0
-        for m in br_re.finditer(blob, end) if a >= 0 else ():
-            if (d := d + (1 if m.group(0) == b"<<" else -1)) < 0:
-                return blob[a : m.end()]
-        return b""
-
-    dicts, streams, pos = {}, {}, 0
-    obj_re = re.compile(rb"(?:^|(?<=[\r\n])|(?<=endobj))[ \t]*(\d+)\s+\d+\s+obj\b")
-    end_re = re.compile(rb">>\s*stream(?:\r\n|\n)|\bendobj\b")
-    len_re = re.compile(rb"/Length\s+(\d+)\b(?!\s+\d+\s+R)")
-    while (m := obj_re.search(raw_pdf, pos)) and (sm := end_re.search(raw_pdf, m.end())):
-        oid = int(m.group(1))
-        if sm.group(0).startswith(b"endobj"):
-            dicts[oid], pos = raw_pdf[m.end() : sm.start()], sm.end()
-            continue
-        hdr, s0 = raw_pdf[m.end() : sm.start() + 2], sm.end()
-        if lm := len_re.search(hdr):
-            s1 = min(len(raw_pdf), s0 + int(lm.group(1)))
-            pos = nxt + 6 if (nxt := raw_pdf.find(b"endobj", s1)) >= 0 else s1
-        elif (s1 := raw_pdf.find(b"endstream", s0)) >= 0:
-            pos = s1 + 9
-        else:
-            break
-        streams[oid] = (hdr, s0, s1)
-        if (
-            b"/ObjStm" in hdr
-            and (fm := re.search(rb"/First\s+(\d+)\b(?!\s+\d+\s+R)", hdr))
-            and (chunk := decode_stream(hdr, raw_pdf[s0:s1]))
-        ):
-            first = int(fm.group(1))
-            pairs = re.findall(rb"(\d+)\s+(\d+)", chunk[:first])
-            for k, (sub, off) in enumerate(pairs):
-                o0, o1 = first + int(off), first + int(pairs[k + 1][1]) if k + 1 < len(pairs) else len(chunk)
-                if o0 < o1 <= len(chunk):
-                    dicts[int(sub)] = chunk[o0:o1]
-
-    cmaps: dict[int, dict[int, str]] = {}
-    by_font: dict[str, dict[int, str] | None] = {}
-    name_re, hex_name = re.compile(rb"/BaseFont\s*/([^\s/<>\[\]()]+)"), re.compile(rb"#([0-9a-fA-F]{2})")
-    entry_re = re.compile(rb"<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*(?:<([0-9a-fA-F]+)>|\[([^\]]+)\])")
-    for blob in dicts.values():
-        if b"/ToUnicode" not in blob:
-            continue
-        for tm in re.finditer(rb"/ToUnicode\s+(\d+)\s+\d+\s+R", blob):
-            if (tu_id := int(tm.group(1))) not in streams:
-                continue
-            if tu_id not in cmaps:
-                hdr, s0, s1 = streams[tu_id]
-                mapping: dict[int, str] = {}
-                if (raw := decode_stream(hdr, raw_pdf[s0:s1])) is not None:
-                    raw = re.sub(rb"%[^\r\n]*", b"", raw)
-                    for block in re.findall(rb"beginbfrange\s*(.*?)\s*endbfrange", raw, re.DOTALL):
-                        entries = [
-                            (int(e.group(1), 16), int(e.group(2), 16), e.group(3), e.group(4))
-                            for e in entry_re.finditer(block)
-                        ]
-                        if not any(lo <= hi and (lo >> 8) != (hi >> 8) for lo, hi, _, _ in entries):
-                            continue
-                        for lo, hi, h3, arr in entries:
-                            if hi < lo or hi - lo > 4096:
-                                continue
-                            vals = (
-                                (to_str(h3, off) for off in range(hi - lo + 1))
-                                if h3
-                                else (to_str(t) for t in re.findall(rb"<([0-9a-fA-F]+)>", arr)[: hi - lo + 1])
-                            )
-                            for off, s in enumerate(vals):
-                                if s is not None:
-                                    mapping[lo + off] = s
-                cmaps[tu_id] = mapping
-            cmap = cmaps[tu_id] or None
-            fdict = enclosing(blob, tm.start(), tm.end())
-            raw_names = name_re.findall(fdict)
-            if dm := re.search(rb"/DescendantFonts\s*(?:\[\s*(\d+)\s+\d+\s+R|(\d+)\s+\d+\s+R)", fdict):
-                dobj = dicts.get(int(dm.group(1) or dm.group(2)), b"")
-                if dm.group(2) and (rm := re.search(rb"(\d+)\s+\d+\s+R", dobj)):
-                    dobj = dicts.get(int(rm.group(1)), b"")
-                raw_names += name_re.findall(dobj)
-            names = [hex_name.sub(lambda h: bytes([int(h.group(1), 16)]), n).decode("latin1") for n in raw_names]
-            for k in {n for raw_n in names for n in (raw_n, raw_n.split("+", 1)[-1])}:
-                by_font[k] = cmap if k not in by_font or by_font[k] is cmap else None
-    return by_font
 
 
 class _DetailStem(nn.Module):
@@ -653,7 +534,6 @@ class OCRPredictor(BasePredictor):
         self.args.task = "ocr"
         self._pdf_meta: dict[str, tuple] = {}
         self._crop_cache: dict[tuple[int, int, bytes], list[dict[str, Any]]] = {}
-        self._cmap_cache: dict[str, dict[str, dict[int, str] | None]] = {}
 
     def setup_model(self, model, verbose: bool = True):
         """Initialize PyTorch, OpenVINO, or TensorRT OCR runtime."""
@@ -667,9 +547,82 @@ class OCRPredictor(BasePredictor):
         super().setup_source(source, stride)
         self._pdf_meta.clear()
         self._crop_cache.clear()
-        self._cmap_cache.clear()
         if hasattr(self.dataset, "pdf_hook"):
             self.dataset.pdf_hook = self._on_pdf_page
+
+    @staticmethod
+    def _repair_pdf_cmaps(doc, page_idx: int):
+        """Return a one-page PDFium copy with cross-byte `beginbfrange` CMap entries split at byte boundaries."""
+        import pypdfium2 as pdfium
+
+        buf = io.BytesIO()
+        with closing(pdfium.PdfDocument.new()) as tmp:
+            tmp.import_pages(doc, [page_idx])
+            tmp.save(buf)
+        raw = buf.getvalue()
+
+        def split_block(m: re.Match) -> bytes:
+            out, changed = [], False
+            for lo, hi, dst in re.findall(
+                rb"<([0-9a-fA-F]+)><([0-9a-fA-F]+)>(<[^>]*>|\[[^\]]*\])", re.sub(rb"\s+", b"", m.group(1))
+            ):
+                a, b, w = int(lo, 16), int(hi, 16), max(len(lo), len(hi))
+                w += w % 2
+                if b < a or b - a > 0xFFFF:
+                    continue
+                changed |= (a >> 8) != (b >> 8)
+                vals = re.findall(rb"<[^>]*>", dst) if dst[:1] == b"[" else None
+                for s in [a, *range((a | 255) + 1, b + 1, 256)]:
+                    e = min(b, s | 255)
+                    if vals is not None:
+                        if not (chunk := vals[s - a : e - a + 1]):
+                            break
+                        e, d = s + len(chunk) - 1, b"[" + b" ".join(chunk) + b"]"
+                    elif not (h := dst[1:-1]) or not re.fullmatch(rb"[0-9a-fA-F]+", h):
+                        d = dst
+                    elif (val := int(h, 16) + s - a) < (1 << (4 * len(h))):
+                        d = f"<{val:0{len(h)}X}>".encode()
+                    else:
+                        continue
+                    out.append(f"<{s:0{w}X}> <{e:0{w}X}> ".encode() + d)
+            if not changed or not out:
+                return m.group(0)
+            return b"\n".join(
+                b"%d beginbfrange\n%s\nendbfrange" % (len(out[i : i + 100]), b"\n".join(out[i : i + 100]))
+                for i in range(0, len(out), 100)
+            )
+
+        out, updated = bytearray(raw if raw.endswith(b"\n") else raw + b"\n"), []
+        for oid in set(re.findall(rb"/ToUnicode\s+(\d+)\s+0\s+R", raw)):
+            if not (m := re.search(rb"[\r\n]%s 0 obj\s*<<((?:(?!endobj).)*?)>>\s*stream\r?\n" % oid, raw, re.DOTALL)):
+                continue
+            hdr, s0 = m.group(1), m.end()
+            lm = re.search(rb"/Length\s+(\d+)\b(?!\s+\d+\s+R)", hdr)
+            if (s1 := min(len(raw), s0 + int(lm.group(1))) if lm else raw.find(b"endstream", s0)) < 0:
+                continue
+            data = raw[s0:s1]
+            if fm := re.search(rb"/Filter\s*(?:\[([^\]]+)\]|/([^\s/<>\[\]()]+))", hdr):
+                flts = re.findall(rb"/([^\s/<>\[\]()]+)", fm.group(1)) if fm.group(1) else [fm.group(2)]
+                if flts != [b"FlateDecode"] or b"/Predictor" in hdr:
+                    continue
+                try:
+                    data = zlib.decompressobj().decompress(data)
+                except zlib.error:
+                    continue
+            cleaned = re.sub(rb"%[^\r\n]*", b"", data)
+            if (
+                new := re.sub(rb"\d+\s+beginbfrange\b(.*?)\bendbfrange\b", split_block, cleaned, flags=re.DOTALL)
+            ) != cleaned:
+                updated.append((int(oid), len(out)))
+                out += b"%s 0 obj\n<</Length %d>>\nstream\n%s\nendstream\nendobj\n" % (oid, len(new), new)
+        if not updated or not (pm := re.search(rb"startxref\s+(\d+)", raw)):
+            return None
+        if not (tm := re.search(rb"trailer\s*<<(.*?)>>", raw[int(pm.group(1)) :], re.DOTALL)):
+            return None
+        xref_off, trailer = len(out), re.sub(rb"/Prev\s+\d+", b"", tm.group(1))
+        out += b"xref\n" + b"".join(f"{oid} 1\n{off:010d} 00000 n \n".encode() for oid, off in sorted(updated))
+        out += b"trailer\n<<" + trailer + f"/Prev {pm.group(1).decode()}>>\nstartxref\n{xref_off}\n%%EOF\n".encode()
+        return pdfium.PdfDocument(bytes(out))
 
     def _on_pdf_page(self, page_path: str, page, width: int, height: int) -> None:
         """Extract word-level digital text and embedded raster image regions from an open PDFium page."""
@@ -720,12 +673,24 @@ class OCRPredictor(BasePredictor):
                     float(min(height, max(cy1.value, cy2.value))),
                 )
 
+            with closing(text_page.get_textpage()) as tp:
+                needs_repair = any(
+                    pdfium_c.FPDFText_HasUnicodeMapError(tp.raw, i) == 1
+                    or 0x0590 <= (u := pdfium_c.FPDFText_GetUnicode(tp.raw, i)) <= 0x08FF
+                    or 0xFB1D <= u <= 0xFEFF
+                    for i in range(tp.count_chars())
+                )
+            if needs_repair and (
+                repaired := self._repair_pdf_cmaps(
+                    text_page.parent, 0 if text_page is not page else self.dataset.pdf_page
+                )
+            ):
+                text_page = stack.enter_context(closing(stack.enter_context(closing(repaired))[0]))
+
             words: list[tuple[str, list[list[float]], int]] = []
             rot_rad = math.radians(text_page.get_rotation())
             angles: Counter[int] = Counter()
             bad = ctrl = 0
-            cmaps: dict[str, dict[int, str] | None] | None = None
-            font_buf, font_flags = ctypes.create_string_buffer(256), ctypes.c_int()
             with closing(text_page.get_textpage()) as tp:
                 cur_chars: list[str] = []
                 cur_box: list[float] | None = None
@@ -744,35 +709,14 @@ class OCRPredictor(BasePredictor):
 
                 for idx in range(n_chars := tp.count_chars()):
                     code = pdfium_c.FPDFText_GetUnicode(tp.raw, idx)
-                    map_err = pdfium_c.FPDFText_HasUnicodeMapError(tp.raw, idx) == 1
-                    ch = ""
-                    if map_err:
-                        if cmaps is None:
-                            pdf_path = (
-                                self.dataset.files[self.dataset.count] if getattr(self.dataset, "files", None) else ""
-                            )
-                            if pdf_path not in self._cmap_cache:
-                                self._cmap_cache[pdf_path] = _pdf_tounicode(pdf_path) if pdf_path else {}
-                            cmaps = self._cmap_cache[pdf_path]
-                        if cmaps and pdfium_c.FPDFText_GetFontInfo(
-                            tp.raw, idx, font_buf, 256, ctypes.byref(font_flags)
-                        ):
-                            fname = font_buf.value.decode("latin1", "replace")
-                            if (cmap := cmaps.get(fname)) and (rep := cmap.get(code)):
-                                if any(c == "\ufffd" or (ord(c) < 32 and c not in "\t\n\v\f\r") for c in rep):
-                                    code = 0xFFFD
-                                else:
-                                    ch, map_err = rep, False
-                    is_ctrl = not ch and (code == 0xFFFD or (code < 32 and code not in {2, 9, 10, 11, 12, 13}))
+                    is_ctrl = code == 0xFFFD or (0 < code < 32 and code not in {2, 9, 10, 11, 12, 13})
                     ctrl += is_ctrl
-                    bad += is_ctrl or map_err
-                    if not ch:
-                        if code == 2:
-                            code = 45 if pdfium_c.FPDFText_IsHyphen(tp.raw, idx) == 1 else 0
-                        ch = "" if not code or 0xD800 <= code <= 0xDFFF else chr(code)
-                    if not ch or ch.isspace():
+                    bad += is_ctrl or code == 0 or pdfium_c.FPDFText_HasUnicodeMapError(tp.raw, idx) == 1
+                    if code == 2:
+                        code = 45 if pdfium_c.FPDFText_IsHyphen(tp.raw, idx) == 1 else 0
+                    if not code or 0xD800 <= code <= 0xDFFF or chr(code).isspace():
                         flush()
-                        run -= ch in {"\n", "\r"}
+                        run -= code in {10, 13}
                         continue
                     # Use font height so dashes and short punctuation stay on their text line
                     if not pdfium_c.FPDFText_GetLooseCharBox(tp.raw, idx, box):
@@ -801,7 +745,7 @@ class OCRPredictor(BasePredictor):
                         dx, dy = max(0.0, x1 - px2, px1 - x2), max(0.0, y1 - py2, py1 - y2)
                         if (dx > 0.35 * ch_s or dy > 0.6 * ch_s) if vert else (dy > 0.35 * ch_s or dx > 0.6 * ch_s):
                             flush()
-                    cur_chars.append(ch)
+                    cur_chars.append(chr(code))
                     prev_box = (x1, y1, x2, y2)
                     cur_box = (
                         [x1, y1, x2, y2]
@@ -810,7 +754,7 @@ class OCRPredictor(BasePredictor):
                     )
                 flush()
 
-            if bad > 0.2 * n_chars or ctrl > 0.01 * n_chars:
+            if bad > 0.2 * n_chars or ctrl > max(3, 0.01 * n_chars):
                 words.clear()  # corrupted ToUnicode CMap; fall back to neural OCR
             pdf_angle = math.radians(angles.most_common(1)[0][0]) if angles else 0.0
             objs = list(text_page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_FORM]))

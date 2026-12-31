@@ -182,8 +182,8 @@ with open("words.json", "w", encoding="utf-8") as f:
 
 PyTorch `yolo26*-ocr.pt` models also parse full documents into structured reading-order blocks. `result.to_markdown()`
 renders the page as Markdown (with headings, lists, Markdown or HTML tables, and `$$...$$` display LaTeX formulas; pass
-`headers_footers=False` to omit running page headers and footers), and `result.blocks` returns the same blocks as a list
-of dictionaries.
+`headers_footers=False` on `ultralytics>=8.4.270` to omit running page headers and footers), and `result.blocks` returns
+the same blocks as a list of dictionaries.
 The document heads are built and run lazily on the first access to `result.blocks` or `result.to_markdown()`, so plain
 OCR (`result.texts`) pays zero extra load time, GPU memory, or latency:
 

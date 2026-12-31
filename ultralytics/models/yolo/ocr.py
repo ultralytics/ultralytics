@@ -11,7 +11,7 @@ import re
 import unicodedata
 import uuid
 from collections import Counter
-from contextlib import closing, nullcontext
+from contextlib import closing
 from copy import deepcopy
 from functools import lru_cache, partial
 from pathlib import Path
@@ -269,17 +269,14 @@ class OCRModel(nn.Module):
     @smart_inference_mode(False)
     def parse(self, img: np.ndarray, texts: list[dict[str, Any]], imgsz: int) -> list[dict[str, Any]]:
         """Parse a BGR page and its OCR words into reading-order document blocks."""
-        if not texts and (not img.size or (img == img[0, 0]).all()):
+        if not texts and (img == img[0, 0]).all():
             return []
-        w = self.det.p2_lin.weight
         if self.parser is None:
             from ultralytics.models.yolo.document import DocumentParser
 
+            w = self.det.p2_lin.weight
             self.parser = DocumentParser(self.document).to(w.device, w.dtype)
-        with (
-            torch.autocast("cpu", dtype=torch.bfloat16) if w.device.type == "cpu" and _hw_bf16_cpu() else nullcontext()
-        ):
-            return self.parser.parse(img, texts, self.det, imgsz)
+        return self.parser.parse(img, texts, self.det, imgsz)
 
     def export(
         self,
@@ -626,9 +623,9 @@ class OCRPredictor(BasePredictor):
             flush()
 
         total = sum(len(w[0]) for w in words)
-        if total and sum(w[0].count("\ufffd") for w in words) > 0.01 * total:
+        if total and sum(w[0].count("\ufffd") for w in words) > 0.2 * total:
             words.clear()  # corrupted ToUnicode CMap; fall back to neural OCR
-        pdf_angle = math.radians(angles.most_common(1)[0][0]) if words and angles else 0.0
+        pdf_angle = math.radians(angles.most_common(1)[0][0]) if angles else 0.0
         img_boxes, top_form = [], None
         for obj in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_FORM]):
             if obj.level == 0:
@@ -656,7 +653,7 @@ class OCRPredictor(BasePredictor):
         """Skip full-page neural inference for digital, crop-only hybrid, and blank PDF pages."""
         self._pdf_batch = [self._pdf_meta.pop(p, None) for p in self.batch[0]]
         if all(
-            m is not None and ((m[0] and m[3]) or (not m[0] and im0.size and (im0 == im0[0, 0]).all()))
+            m is not None and ((m[0] and m[3]) or (not m[0] and (im0 == im0[0, 0]).all()))
             for m, im0 in zip(self._pdf_batch, self.batch[1])
         ):
             return None
@@ -879,12 +876,11 @@ class OCRPredictor(BasePredictor):
 
     def _ocr_crops(self, orig_img: np.ndarray, boxes: list[tuple[float, float, float, float]]) -> list[dict[str, Any]]:
         """Run cached OCR on merged raster image crops of a hybrid PDF page."""
-        h, w = orig_img.shape[:2]
         texts, line_off = [], 0
-        for x1, y1, x2, y2 in boxes:
-            ix1, iy1, ix2, iy2 = max(0, int(x1)), max(0, int(y1)), min(w, math.ceil(x2)), min(h, math.ceil(y2))
+        for box in boxes:
+            ix1, iy1, ix2, iy2 = map(int, box)
             crop = orig_img[iy1:iy2, ix1:ix2]
-            if not crop.size or (crop == crop[0, 0]).all():
+            if (crop == crop[0, 0]).all():
                 continue
             key = (crop.shape[0], crop.shape[1], hashlib.blake2b(crop.tobytes(), digest_size=16).digest())
             if (words := self._crop_cache.get(key)) is None:

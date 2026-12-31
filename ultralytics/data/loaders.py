@@ -523,12 +523,20 @@ class LoadImagesAndVideos:
                 if self.pdf is None:
                     self._new_pdf(path)
                 if self.pdf_page < self.pdf_pages:
-                    with closing(self.pdf[self.pdf_page]) as page:
+                    import pypdfium2.raw as pdfium_c
+
+                    page = self.pdf[self.pdf_page]
+                    try:
+                        if pdfium_c.FPDFPage_Flatten(page, pdfium_c.FLAT_NORMALDISPLAY) == pdfium_c.FLATTEN_SUCCESS:
+                            page.close()
+                            page = self.pdf[self.pdf_page]
                         with closing(page.render(scale=150 / 72)) as bitmap:
                             im0 = bitmap.to_numpy().copy()  # BGR uint8; copy detaches from PDFium bitmap buffer
                         page_path = f"{Path(path).with_suffix('')}_page{self.pdf_page + 1}.jpg"
                         if self.pdf_hook is not None:
                             self.pdf_hook(page_path, page, im0.shape[1], im0.shape[0])
+                    finally:
+                        page.close()
                     if self.cv2_flag == cv2.IMREAD_GRAYSCALE:
                         im0 = cv2.cvtColor(im0, cv2.COLOR_BGR2GRAY)[..., None]
                     self.pdf_page += 1
@@ -588,6 +596,7 @@ class LoadImagesAndVideos:
         import pypdfium2 as pdfium
 
         self.pdf = pdfium.PdfDocument(path)
+        self.pdf.init_forms()
         self.pdf_page = 0
         self.pdf_pages = len(self.pdf)
 

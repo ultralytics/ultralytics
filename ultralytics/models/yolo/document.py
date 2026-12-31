@@ -703,7 +703,12 @@ class _FormulaNet(nn.Module):
         )
         self._gid = {k: t2i.get(k) for k in g_keys}
         V = len(self.vocab)
-        atom_bad = {"}", "&", r"\\", r"\end", r"\right", "^", "_", r"\begin"}
+        atom_bad = (
+            {"}", "&", r"\\", r"\end", r"\right", "^", "_", r"\begin", r"\left", r"\middle", r"\substack"}
+            | _LATEX_FRAC
+            | _LATEX_TEXT
+            | _LATEX_ACCENT
+        )
         text_bad = {"$", "^", "_", "&", r"\\"}
         self._delim_mask = np.fromiter((t in _LATEX_DELIMS or t == " " for t in self.vocab), bool, V)
         self._envc_mask = np.fromiter((len(t) == 1 and (t.isalpha() or t == "*") for t in self.vocab), bool, V)

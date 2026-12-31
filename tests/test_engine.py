@@ -319,6 +319,16 @@ def test_checkpoint_nonfinite_ema_and_model_sanitized(tmp_path):
     )
 
 
+def test_train_multi_preserves_input(tmp_path):
+    """Reusing a sweep directory must not replace or remove the model being fine-tuned."""
+    source = tmp_path / "multitrain" / "base.pt"
+    source.parent.mkdir()
+    YOLO("yolo26n.yaml").save(source)
+    original = source.read_bytes()
+    results = YOLO(source).train(data=["coco8.yaml"], project=tmp_path, exist_ok=True, epochs=1, imgsz=32, plots=False)
+    assert results["coco8"] and source.read_bytes() == original
+
+
 def test_train_multi_custom_trainer_metrics_and_failure_keys(monkeypatch, tmp_path):
     """Test custom multi-dataset runs keep memory metrics and unique failure keys."""
     model = YOLO(MODEL)

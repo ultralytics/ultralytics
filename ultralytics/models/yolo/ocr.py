@@ -521,6 +521,7 @@ class OCRPredictor(BasePredictor):
     """Predictor for unified crop-free YOLO26-OCR models returning `Results` with `obb` and `texts`."""
 
     _LTR_RUN = re.compile(r"[0-9\u0660-\u0669\u06F0-\u06F9A-Za-z.,:/+%-]+")
+    _CROP_PAD = 128  # white margin around hybrid PDF raster crops to prevent edge fragmentation
     default_conf = 0.18
     default_iou = 0.45
     default_max_det = 2048
@@ -618,6 +619,7 @@ class OCRPredictor(BasePredictor):
 
                 for idx in range(tp.count_chars()):
                     code = pdfium_c.FPDFText_GetUnicode(tp.raw, idx)
+                    bad += code in {0, 0xFFFD} or pdfium_c.FPDFText_HasUnicodeMapError(tp.raw, idx) == 1
                     if code == 2:
                         code = 45 if pdfium_c.FPDFText_IsHyphen(tp.raw, idx) == 1 else 0
                     if not code or 0xD800 <= code <= 0xDFFF or chr(code).isspace():
@@ -652,7 +654,6 @@ class OCRPredictor(BasePredictor):
                         if (dx > 0.35 * ch_s or dy > 0.6 * ch_s) if vert else (dy > 0.35 * ch_s or dx > 0.6 * ch_s):
                             flush()
                     cur_chars.append(chr(code))
-                    bad += code == 0xFFFD or pdfium_c.FPDFText_HasUnicodeMapError(tp.raw, idx) == 1
                     prev_box = (x1, y1, x2, y2)
                     cur_box = (
                         [x1, y1, x2, y2]
@@ -669,8 +670,7 @@ class OCRPredictor(BasePredictor):
                 max(
                     (i for i, o in enumerate(objs) if o.level == 0 and o.type == pdfium_c.FPDF_PAGEOBJ_FORM), default=-1
                 )
-                if text_page is not page
-                and pdfium_c.FPDFPage_CountObjects(text_page) > pdfium_c.FPDFPage_CountObjects(page)
+                if pdfium_c.FPDFPage_CountObjects(text_page) > pdfium_c.FPDFPage_CountObjects(page)
                 else -1
             )
             img_boxes, top_form = [], None
@@ -697,7 +697,8 @@ class OCRPredictor(BasePredictor):
                             for b in [img_boxes.pop(i) for i in reversed(hit)]:
                                 x1, y1, x2, y2 = min(x1, b[0]), min(y1, b[1]), max(x2, b[2]), max(y2, b[3])
                         img_boxes.append((x1, y1, x2, y2))
-        crop_only = sum((b[2] - b[0] + 256) * (b[3] - b[1] + 256) for b in img_boxes) < 0.5 * width * height
+        pad2 = 2 * self._CROP_PAD
+        crop_only = sum((b[2] - b[0] + pad2) * (b[3] - b[1] + pad2) for b in img_boxes) < 0.5 * width * height
         self._pdf_meta[page_path] = (words, img_boxes, pdf_angle, crop_only)
 
     def inference(self, im: torch.Tensor, *args, **kwargs):
@@ -927,7 +928,7 @@ class OCRPredictor(BasePredictor):
 
     def _ocr_crops(self, orig_img: np.ndarray, boxes: list[tuple[float, float, float, float]]) -> list[dict[str, Any]]:
         """Run cached OCR on merged raster image crops of a hybrid PDF page."""
-        pad, texts, line_off = 128, [], 0
+        pad, texts, line_off = self._CROP_PAD, [], 0
         for box in boxes:
             ix1, iy1, ix2, iy2 = map(int, box)
             crop = orig_img[iy1:iy2, ix1:ix2]

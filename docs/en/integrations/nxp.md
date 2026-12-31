@@ -365,7 +365,7 @@ No: Ultralytics calibrates and compiles Ultralytics YOLO26 models for the Neutro
 
 ### How accurate is a YOLO26 model after NXP INT8 export?
 
-On the export host, the INT8 model of Ultralytics YOLO26n that NXP export compiles scored 0.2 to 1.8 points below the PyTorch model on the full validation sets of all seven tasks. These numbers come from `yolo26n_int8.tflite` on a CPU, not from the compiled model on the NPU. See [Benchmarks](#benchmarks).
+On the export host, the INT8 model of Ultralytics YOLO26n that NXP export compiles scored 0.2 to 1.8 points below the PyTorch model on the full validation sets of all seven tasks, measured before Ultralytics 8.4.268 changed INT8 calibration. These numbers come from `yolo26n_int8.tflite` on a CPU, not from the compiled model on the NPU. See [Benchmarks](#benchmarks).
 
 ### Does NXP export support i.MX8M Plus or i.MX93?
 

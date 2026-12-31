@@ -27,7 +27,7 @@ LAYOUT_TYPES = (
     *("picture", "section_header", "table", "text", "title"),
 )
 _FORMULA, _PICTURE, _TABLE = 2, 6, 8  # LAYOUT_TYPES indices with their own handling
-_RUNNING = {"page_header", "page_footer"}  # repeated page furniture, left out of Markdown
+_RUNNING = {"page_header", "page_footer"}  # repeated page furniture, optionally omitted from Markdown
 _TABLE_SIZES = ((640, 640), (896, 448), (448, 896), (1280, 320), (320, 1280))  # training (w, h) buckets
 _FORMULA_SIZES = ((64, 256), (64, 512), (96, 512), (96, 768), (128, 512), (160, 640), (256, 640))  # (h, w) buckets
 _CJK = "\u3000-\u30ff\u4e00-\u9fff\uff00-\uffef"
@@ -74,12 +74,20 @@ def lines_to_text(words: list[dict[str, Any]]) -> str:
     return "\n".join(_join_words(lines[k]) for k in sorted(lines))
 
 
-def blocks_to_markdown(blocks: list[dict[str, Any]]) -> str:
-    """Render ordered document blocks as Markdown, omitting running page headers and footers."""
+def blocks_to_markdown(blocks: list[dict[str, Any]], headers_footers: bool = True) -> str:
+    """Render ordered document blocks as Markdown, optionally omitting running page headers and footers.
+
+    Args:
+        blocks (list[dict[str, Any]]): Ordered document blocks from `DocumentParser.parse()`.
+        headers_footers (bool): Include `page_header` and `page_footer` blocks in the rendered Markdown.
+
+    Returns:
+        (str): Rendered Markdown string.
+    """
     parts = []
     for b in blocks:
         kind, text = b["type"], b["text"].strip()
-        if not text or kind in _RUNNING:
+        if not text or (not headers_footers and kind in _RUNNING):
             continue
         if kind == "formula":
             text = f"$$\n{text}\n$$"

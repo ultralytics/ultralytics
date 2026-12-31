@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import json
 import math
 import os
@@ -10,7 +11,7 @@ import re
 import unicodedata
 import uuid
 from collections import Counter
-from contextlib import closing
+from contextlib import closing, nullcontext
 from copy import deepcopy
 from functools import lru_cache, partial
 from pathlib import Path
@@ -268,12 +269,15 @@ class OCRModel(nn.Module):
     @smart_inference_mode(False)
     def parse(self, img: np.ndarray, texts: list[dict[str, Any]], imgsz: int) -> list[dict[str, Any]]:
         """Parse a BGR page and its OCR words into reading-order document blocks."""
+        w = self.det.p2_lin.weight
         if self.parser is None:
             from ultralytics.models.yolo.document import DocumentParser
 
-            w = self.det.p2_lin.weight
             self.parser = DocumentParser(self.document).to(w.device, w.dtype)
-        return self.parser.parse(img, texts, self.det, imgsz)
+        with (
+            torch.autocast("cpu", dtype=torch.bfloat16) if w.device.type == "cpu" and _hw_bf16_cpu() else nullcontext()
+        ):
+            return self.parser.parse(img, texts, self.det, imgsz)
 
     def export(
         self,
@@ -526,6 +530,7 @@ class OCRPredictor(BasePredictor):
         super().__init__(cfg, overrides, _callbacks)
         self.args.task = "ocr"
         self._pdf_meta: dict[str, tuple] = {}
+        self._crop_cache: dict[tuple[int, int, bytes], list[dict[str, Any]]] = {}
 
     def setup_model(self, model, verbose: bool = True):
         """Initialize PyTorch, OpenVINO, or TensorRT OCR runtime."""
@@ -538,6 +543,7 @@ class OCRPredictor(BasePredictor):
         """Attach PDF text-layer extraction hook on LoadImagesAndVideos sources for hybrid PDF OCR."""
         super().setup_source(source, stride)
         self._pdf_meta.clear()
+        self._crop_cache.clear()
         if hasattr(self.dataset, "pdf_hook"):
             self.dataset.pdf_hook = self._on_pdf_page
 
@@ -617,7 +623,10 @@ class OCRPredictor(BasePredictor):
                 )
             flush()
 
-        pdf_angle = math.radians(angles.most_common(1)[0][0]) if angles else 0.0
+        total = sum(len(w[0]) for w in words)
+        if total and sum(w[0].count("\ufffd") for w in words) > 0.01 * total:
+            words.clear()  # corrupted ToUnicode CMap; fall back to neural OCR
+        pdf_angle = math.radians(angles.most_common(1)[0][0]) if words and angles else 0.0
         img_boxes, top_form = [], None
         for obj in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_FORM]):
             if obj.level == 0:
@@ -630,13 +639,24 @@ class OCRPredictor(BasePredictor):
             if target is not None:
                 x1, y1, x2, y2 = to_px(*target.get_bounds())
                 if x2 - x1 >= 20 and y2 - y1 >= 20:
+                    while hit := [
+                        i
+                        for i, b in enumerate(img_boxes)
+                        if b[0] <= x2 + 1 and x1 <= b[2] + 1 and b[1] <= y2 + 1 and y1 <= b[3] + 1
+                    ]:
+                        for b in [img_boxes.pop(i) for i in reversed(hit)]:
+                            x1, y1, x2, y2 = min(x1, b[0]), min(y1, b[1]), max(x2, b[2]), max(y2, b[3])
                     img_boxes.append((x1, y1, x2, y2))
-        self._pdf_meta[page_path] = (words, img_boxes, pdf_angle)
+        crop_only = len(img_boxes) <= 8 and sum((b[2] - b[0]) * (b[3] - b[1]) for b in img_boxes) < 0.5 * width * height
+        self._pdf_meta[page_path] = (words, img_boxes, pdf_angle, crop_only)
 
     def inference(self, im: torch.Tensor, *args, **kwargs):
-        """Skip neural inference for pure digital PDF pages that have embedded text and no raster images."""
+        """Skip full-page neural inference for digital, crop-only hybrid, and blank PDF pages."""
         self._pdf_batch = [self._pdf_meta.pop(p, None) for p in self.batch[0]]
-        if all(m is not None and m[0] and not m[1] for m in self._pdf_batch):
+        if all(
+            m is not None and ((m[0] and m[3]) or (not m[0] and im0.size and (im0 == im0[0, 0]).all()))
+            for m, im0 in zip(self._pdf_batch, self.batch[1])
+        ):
             return None
         return super().inference(im, *args, **kwargs)
 
@@ -828,6 +848,58 @@ class OCRPredictor(BasePredictor):
             for i in line
         ]
 
+    def _nms(self, raw_pred: torch.Tensor) -> list[torch.Tensor]:
+        """Apply rotated NMS to raw OCR detector output."""
+        a = self.args
+        return nms.non_max_suppression(
+            raw_pred.float(), a.conf, a.iou, a.classes, a.agnostic_nms, max_det=a.max_det, nc=1, rotated=True
+        )
+
+    def _decode(
+        self, pred: torch.Tensor, p0: torch.Tensor, p2: torch.Tensor, im_hw: tuple[int, int], orig_img: np.ndarray
+    ) -> tuple[torch.Tensor, list[dict[str, Any]]]:
+        """Scale rotated detections to `orig_img` coordinates and read their text from `(p0, p2)`."""
+        if not len(pred):
+            return torch.empty((0, 7), device=self.device), []
+        rboxes = torch.cat([pred[:, :4], pred[:, -1:]], dim=-1)
+        boxes_lb = ops.xyxyxyxy2xywhr(ops.xywhr2xyxyxyxy(rboxes.cpu().numpy()))
+        rboxes_orig = rboxes.clone()
+        r = min(im_hw[0] / orig_img.shape[0], im_hw[1] / orig_img.shape[1], 1.0)
+        nh, nw = max(round(orig_img.shape[0] * r), 1), max(round(orig_img.shape[1] * r), 1)
+        ratio_pad = (
+            (nh / orig_img.shape[0], nw / orig_img.shape[1]),
+            (round((im_hw[1] - nw) / 2 - 0.1), round((im_hw[0] - nh) / 2 - 0.1)),
+        )
+        rboxes_orig[:, :4] = ops.scale_boxes(im_hw, rboxes_orig[:, :4], orig_img.shape, ratio_pad=ratio_pad, xywh=True)
+        obb = torch.cat([rboxes_orig, pred[:, 4:6]], dim=-1)
+        polygons = ops.xywhr2xyxyxyxy(rboxes_orig.cpu().numpy()).astype(np.float32)
+        return obb, self._read_features(boxes_lb, polygons, pred[:, 4].cpu().tolist(), p0, p2)
+
+    def _ocr_crops(self, orig_img: np.ndarray, boxes: list[tuple[float, float, float, float]]) -> list[dict[str, Any]]:
+        """Run cached OCR on merged raster image crops of a hybrid PDF page."""
+        h, w = orig_img.shape[:2]
+        texts, line_off = [], 0
+        for x1, y1, x2, y2 in boxes:
+            ix1, iy1, ix2, iy2 = max(0, int(x1)), max(0, int(y1)), min(w, math.ceil(x2)), min(h, math.ceil(y2))
+            crop = orig_img[iy1:iy2, ix1:ix2]
+            if not crop.size or (crop == crop[0, 0]).all():
+                continue
+            key = (crop.shape[0], crop.shape[1], hashlib.blake2b(crop.tobytes(), digest_size=16).digest())
+            if (words := self._crop_cache.get(key)) is None:
+                im = self.preprocess([crop])
+                raw_pred, cp0, cp2 = self.model(im)
+                words = self._decode(self._nms(raw_pred)[0], cp0, cp2, im.shape[2:], crop)[1]
+                if len(self._crop_cache) >= 256:
+                    self._crop_cache.pop(next(iter(self._crop_cache)))
+                self._crop_cache[key] = words
+            if words:
+                texts.extend(
+                    {**d, "line": d["line"] + line_off, "polygon": [[px + ix1, py + iy1] for px, py in d["polygon"]]}
+                    for d in words
+                )
+                line_off += max(d["line"] for d in words) + 1
+        return texts
+
     def postprocess(self, preds, img, orig_imgs):
         """Apply rotated NMS, read oriented words (or PDF text + raster OCR), and return Results with `.texts`."""
         orig_imgs = self._orig_images(orig_imgs)
@@ -835,45 +907,25 @@ class OCRPredictor(BasePredictor):
         self._pdf_batch = None
         if not pdf_batch or len(pdf_batch) != len(orig_imgs):
             pdf_batch = [None] * len(orig_imgs)
+        empty = torch.empty((0, 7), device=self.device)
         if preds is not None:
             raw_pred, p0, p2 = preds
-            dets = nms.non_max_suppression(
-                raw_pred.float(),
-                self.args.conf,
-                self.args.iou,
-                self.args.classes,
-                self.args.agnostic_nms,
-                max_det=self.args.max_det,
-                nc=1,
-                rotated=True,
-            )
+            dets = self._nms(raw_pred)
         else:
-            dets, p0, p2 = [img.new_empty((0, 7)) for _ in orig_imgs], None, None
+            dets, p0, p2 = [empty for _ in orig_imgs], None, None
 
         parse = (
             self.model.model.parse if self.model.format == "pt" and self.model.model.document and TORCH_2_0 else None
         )
         results = []
         for i, (pred, orig_img, img_path, pdf_info) in enumerate(zip(dets, orig_imgs, self.batch[0], pdf_batch)):
-            pdf_words, img_boxes, pdf_angle = pdf_info if pdf_info is not None else ([], [], 0.0)
-            rboxes = torch.cat([pred[:, :4], pred[:, -1:]], dim=-1)
-            if len(pred) and p0 is not None and not (pdf_words and not img_boxes):
-                boxes_lb = ops.xyxyxyxy2xywhr(ops.xywhr2xyxyxyxy(rboxes.cpu().numpy()))
-                rboxes_orig = rboxes.clone()
-                r = min(img.shape[2] / orig_img.shape[0], img.shape[3] / orig_img.shape[1], 1.0)
-                nh, nw = max(round(orig_img.shape[0] * r), 1), max(round(orig_img.shape[1] * r), 1)
-                ratio_pad = (
-                    (nh / orig_img.shape[0], nw / orig_img.shape[1]),
-                    (round((img.shape[3] - nw) / 2 - 0.1), round((img.shape[2] - nh) / 2 - 0.1)),
-                )
-                rboxes_orig[:, :4] = ops.scale_boxes(
-                    img.shape[2:], rboxes_orig[:, :4], orig_img.shape, ratio_pad=ratio_pad, xywh=True
-                )
-                obb = torch.cat([rboxes_orig, pred[:, 4:6]], dim=-1)
-                polygons = ops.xywhr2xyxyxyxy(rboxes_orig.cpu().numpy()).astype(np.float32)
-                texts = self._read_features(boxes_lb, polygons, pred[:, 4].cpu().tolist(), p0[i : i + 1], p2[i : i + 1])
+            pdf_words, img_boxes, pdf_angle, crop_only = pdf_info if pdf_info is not None else ([], [], 0.0, False)
+            if pdf_words and img_boxes and crop_only:
+                obb, texts = empty, self._ocr_crops(orig_img, img_boxes)
+            elif p0 is not None and not (pdf_words and not img_boxes):
+                obb, texts = self._decode(pred, p0[i : i + 1], p2[i : i + 1], img.shape[2:], orig_img)
             else:
-                obb, texts = torch.cat([rboxes, pred[:, 4:6]], dim=-1), []
+                obb, texts = empty, []
 
             if pdf_words:  # pure digital PDF or hybrid PDF (digital text layer + neural OCR inside raster boxes)
                 pdf_rects = [(p[0][0], p[0][1], p[2][0], p[2][1]) for _, p, _ in pdf_words]
@@ -881,9 +933,9 @@ class OCRPredictor(BasePredictor):
                 if img_boxes:
                     for w in texts:
                         cx, cy = np.asarray(w["polygon"], dtype=np.float32).mean(0).tolist()
-                        if any(x1 <= cx <= x2 and y1 <= cy <= y2 for x1, y1, x2, y2 in img_boxes) and not any(
-                            x1 <= cx <= x2 and y1 <= cy <= y2 for x1, y1, x2, y2 in pdf_rects
-                        ):
+                        if (
+                            crop_only or any(x1 <= cx <= x2 and y1 <= cy <= y2 for x1, y1, x2, y2 in img_boxes)
+                        ) and not any(x1 <= cx <= x2 and y1 <= cy <= y2 for x1, y1, x2, y2 in pdf_rects):
                             kept.append(w)
                 merged = [
                     {"text": txt, "confidence": 1.0, "detection_confidence": 1.0, "detection_index": j, "polygon": poly}

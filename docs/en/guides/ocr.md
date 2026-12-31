@@ -181,8 +181,9 @@ with open("words.json", "w", encoding="utf-8") as f:
 ### Document Blocks and Markdown
 
 PyTorch `yolo26*-ocr.pt` models also parse full documents into structured reading-order blocks. `result.to_markdown()`
-renders the page as Markdown (with headings, lists, Markdown or HTML tables, and `$$...$$` display LaTeX formulas,
-omitting running page headers and footers), and `result.blocks` returns the same blocks as a list of dictionaries.
+renders the page as Markdown (with headings, lists, Markdown or HTML tables, and `$$...$$` display LaTeX formulas; pass
+`headers_footers=False` to omit running page headers and footers), and `result.blocks` returns the same blocks as a list
+of dictionaries.
 The document heads are built and run lazily on the first access to `result.blocks` or `result.to_markdown()`, so plain
 OCR (`result.texts`) pays zero extra load time, GPU memory, or latency:
 
@@ -366,7 +367,7 @@ plotting):
 | PyTorch (HW BF16)                 | `yolo26m-ocr.pt`                 | CPU (AMD EPYC 9655)               | Dense XFUND form (4 threads)     |           4,142.3 | Pure PyTorch, zero extra runtime packages.                     |
 | **OpenVINO (FP16 IR / HW BF16)**  | **`yolo26m-ocr_openvino_model`** | **CPU (AMD EPYC 9655)**           | **Dense XFUND form (4 threads)** |       **2,142.3** | **1.93x faster** on CPU via `model.export(format="openvino")`. |
 
-### Document Parsing Benchmarks (`result.to_markdown()`)
+### Document Parsing Benchmarks (`result.to_markdown(headers_footers=False)`)
 
 All five `yolo26*-ocr.pt` checkpoints include shared-backbone layout, table, and display-formula heads evaluated on
 external **DocParsingBench** (1,400 pages, full-page edit distance—lower is better), **olmOCR-bench** (8,413 unit tests

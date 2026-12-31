@@ -2574,7 +2574,13 @@ def test_ocr(tmp_path):
         assert reloaded(SOURCE, imgsz=320, verbose=False)[0].to_markdown() == result.to_markdown()
 
     calls = []
-    blocks = [{"type": "title", "level": 1, "text": "Report"}, {"type": "formula", "text": "E = mc^2"}]
+    blocks = [
+        {"type": "title", "level": 1, "text": "Report"},
+        {"type": "formula", "text": "E = mc^2"},
+        {"type": "page_footer", "text": "1"},
+    ]
     lazy = Results(result.orig_img, path="", names={}, texts=[], blocks=lambda: calls.append(1) or blocks)
     assert "Report" not in repr(lazy) and not calls  # printing results must not parse the page
-    assert pickle.loads(pickle.dumps(lazy.cpu())).to_markdown() == "# Report\n\n$$\nE = mc^2\n$$"
+    unpickled = pickle.loads(pickle.dumps(lazy.cpu()))
+    assert unpickled.to_markdown() == "# Report\n\n$$\nE = mc^2\n$$\n\n1"
+    assert unpickled.to_markdown(headers_footers=False) == "# Report\n\n$$\nE = mc^2\n$$"

@@ -74,12 +74,20 @@ def lines_to_text(words: list[dict[str, Any]]) -> str:
     return "\n".join(_join_words(lines[k]) for k in sorted(lines))
 
 
-def blocks_to_markdown(blocks: list[dict[str, Any]]) -> str:
-    """Render ordered document blocks as Markdown, omitting running page headers and footers."""
+def blocks_to_markdown(blocks: list[dict[str, Any]], headers_footers: bool = True) -> str:
+    """Render ordered document blocks as Markdown, optionally omitting running page headers and footers.
+
+    Args:
+        blocks (list[dict[str, Any]]): Ordered document blocks from `DocumentParser.parse()`.
+        headers_footers (bool): Include `page_header` and `page_footer` blocks in the rendered Markdown.
+
+    Returns:
+        (str): Rendered Markdown string.
+    """
     parts = []
     for b in blocks:
         kind, text = b["type"], b["text"].strip()
-        if not text or kind in _RUNNING:
+        if not text or (not headers_footers and kind in _RUNNING):
             continue
         if kind == "formula":
             text = f"$$\n{text}\n$$"

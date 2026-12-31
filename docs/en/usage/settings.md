@@ -30,6 +30,8 @@ Ultralytics stores persistent, per-machine settings in a JSON file in the user c
         yolo settings reset                                      # restore defaults
         ```
 
+If `settings.json` can't be read, for example because a Windows path contains single backslashes, Ultralytics 8.4.267 and later leave the file unchanged and use the default settings in memory with `sync` off. Changes are not saved in this state. The error names the file and, for invalid JSON, the line and column: fix the file and start a new Python session, or run `yolo settings reset` to replace the file with the defaults.
+
 ## Settings Reference
 
 | Name               | Example Value         | Data Type | Description                                                                                                                                                           |

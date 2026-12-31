@@ -339,7 +339,7 @@ The table compares the PyTorch checkpoint with the INT8 model that the Neutron c
 | Pose     | COCO-Pose val2017 (2,346) | pose mAP50-95 | 56.7    | 55.6 / 55.6 / 55.6 / 54.9 | -1.8 to -1.1 |
 | OBB      | DOTAv1 val (458)          | mAP50-95      | 46.4    | 45.2 / 45.1               | -1.3 to -1.2 |
 
-The INT8 model of every task scored 0.2 to 1.8 points below PyTorch.
+The INT8 model of every task scored 0.2 to 1.8 points below PyTorch. These figures predate Ultralytics 8.4.268, which changes INT8 calibration, so export again from the `.pt` file and validate on your own images.
 
 Sizes of the YOLO26 detection exports at `imgsz=640`, in MB (10^6 bytes). The export log prints sizes in MiB, as `(2.8 MB)` for `yolo26n_nxp.tflite`:
 

@@ -27,7 +27,7 @@ LAYOUT_TYPES = (
     *("picture", "section_header", "table", "text", "title"),
 )
 _FORMULA, _PICTURE, _TABLE = 2, 6, 8  # LAYOUT_TYPES indices with their own handling
-_RUNNING = {"page_header", "page_footer"}  # repeated page furniture, left out of Markdown
+_RUNNING = {"page_header", "page_footer"}  # repeated page furniture, optionally omitted from Markdown
 _TABLE_SIZES = ((640, 640), (896, 448), (448, 896), (1280, 320), (320, 1280))  # training (w, h) buckets
 _FORMULA_SIZES = ((64, 256), (64, 512), (96, 512), (96, 768), (128, 512), (160, 640), (256, 640))  # (h, w) buckets
 _CJK = "\u3000-\u30ff\u4e00-\u9fff\uff00-\uffef"
@@ -516,10 +516,13 @@ class DocumentParser(nn.Module):
         _, p3, p4 = det.tap(x[None])
         dt = next(self.layout.parameters()).dtype
         y: list[torch.Tensor | None] = [None] * 4 + [p3.to(dt), None, p4.to(dt)]
-        for m in self.layout.model[7:]:
+        for m in self.layout.model[7:-1]:
             y.append(m(y[m.f] if isinstance(m.f, int) else [y[j] for j in m.f]))
+        m = self.layout.model[-1]
+        with torch.autocast("cpu", enabled=False):
+            raw = m([y[j].to(dt) for j in m.f])[0].float()
         thr = torch.tensor([self.cfg["thresholds"][c] for c in range(len(LAYOUT_TYPES))])
-        pred = nms.non_max_suppression(y[-1][0].float(), thr.min().item(), 0.5, end2end=self.layout.end2end)[0].cpu()
+        pred = nms.non_max_suppression(raw, thr.min().item(), 0.5, end2end=self.layout.end2end)[0].cpu()
         pred[:, :4] = ops.scale_boxes(x.shape[:2], pred[:, :4], img.shape[:2])
         pred = pred[pred[:, 4] >= thr[pred[:, 5].long()]].numpy().astype(np.float64)
         boxes, conf, cls = pred[:, :4], pred[:, 4], pred[:, 5].astype(int)

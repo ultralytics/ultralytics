@@ -569,8 +569,13 @@ class OCRPredictor(BasePredictor):
                             for j in range(pdfium_c.FPDFPage_GetAnnotCount(flat)):
                                 a = pdfium_c.FPDFPage_GetAnnot(flat, j)
                                 flags = pdfium_c.FPDFAnnot_GetFlags(a)
-                                if flags & pdfium_c.FPDF_ANNOT_FLAG_NOVIEW:
-                                    pdfium_c.FPDFAnnot_SetFlags(a, flags | pdfium_c.FPDF_ANNOT_FLAG_HIDDEN)
+                                new = (
+                                    (flags | pdfium_c.FPDF_ANNOT_FLAG_HIDDEN)
+                                    if flags & pdfium_c.FPDF_ANNOT_FLAG_NOVIEW
+                                    else flags
+                                ) & ~pdfium_c.FPDF_ANNOT_FLAG_INVISIBLE
+                                if new != flags:
+                                    pdfium_c.FPDFAnnot_SetFlags(a, new)
                                 pdfium_c.FPDFPage_CloseAnnot(a)
                             ok = (
                                 pdfium_c.FPDFPage_Flatten(flat, pdfium_c.FLAT_NORMALDISPLAY) == pdfium_c.FLATTEN_SUCCESS
@@ -656,8 +661,7 @@ class OCRPredictor(BasePredictor):
                     )
                 flush()
 
-            total = sum(len(w[0]) for w in words)
-            if total and bad > 0.2 * total:
+            if bad > 0.2 * sum(len(w[0]) for w in words):
                 words.clear()  # corrupted ToUnicode CMap; fall back to neural OCR
             pdf_angle = math.radians(angles.most_common(1)[0][0]) if angles else 0.0
             objs = list(text_page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_FORM]))
@@ -967,20 +971,21 @@ class OCRPredictor(BasePredictor):
         results = []
         for i, (pred, orig_img, img_path, pdf_info) in enumerate(zip(dets, orig_imgs, self.batch[0], pdf_batch)):
             pdf_words, img_boxes, pdf_angle, crop_only = pdf_info if pdf_info is not None else ([], [], 0.0, False)
-            if pdf_words and img_boxes and crop_only:
+            if pdf_words and crop_only:
                 obb, texts = empty, self._ocr_crops(orig_img, img_boxes)
-            elif p0 is not None and not (pdf_words and not img_boxes):
+            elif p0 is not None:
                 obb, texts = self._decode(pred, p0[i : i + 1], p2[i : i + 1], img.shape[2:], orig_img)
             else:
                 obb, texts = empty, []
 
             if pdf_words:  # pure digital PDF or hybrid PDF (digital text layer + neural OCR inside raster boxes)
                 kept = []
-                if img_boxes and texts:
+                if texts:
                     pdf_boxes = np.array([(p[0][0], p[0][1], p[2][0], p[2][1]) for _, p, _ in pdf_words], np.float32)
                     ocr_polys = np.array([w["polygon"] for w in texts], np.float32)
                     ocr_boxes = np.concatenate([ocr_polys.min(1), ocr_polys.max(1)], 1)
-                    covered = bbox_ioa(pdf_boxes, ocr_boxes).sum(0) >= 0.5
+                    side = [np.minimum(b[:, 2] - b[:, 0], b[:, 3] - b[:, 1]) for b in (pdf_boxes, ocr_boxes)]
+                    covered = (bbox_ioa(pdf_boxes, ocr_boxes) * (side[0][:, None] <= 3 * side[1])).sum(0) >= 0.5
                     for w, poly, cov in zip(texts, ocr_polys, covered):
                         cx, cy = poly.mean(0).tolist()
                         if not cov and (

@@ -2578,7 +2578,9 @@ def test_ocr(tmp_path):
         assert pickle.loads(pickle.dumps(result)).to_markdown() == result.to_markdown()
         assert reloaded(SOURCE, imgsz=320, verbose=False)[0].to_markdown() == result.to_markdown()
 
-    # Verify lazy .blocks resolution, slice isolation, pickling, and Markdown rendering
+    # Verify lazy .blocks resolution, memoization across copies, slice isolation, pickling, and Markdown rendering
+    from functools import lru_cache
+
     calls = []
     sample_blocks = [
         {"type": "title", "level": 1, "text": "Report"},
@@ -2591,10 +2593,12 @@ def test_ocr(tmp_path):
         names=result.names,
         obb=result.obb.data if len(result.obb) else None,
         texts=result.texts,
-        _blocks_fn=lambda: calls.append(1) or sample_blocks,
+        _blocks_fn=lru_cache(maxsize=1)(lambda: calls.append(1) or sample_blocks),
     )
     assert not calls
     if len(lazy_res):
         assert lazy_res[:1].blocks is None and not calls
+    lazy_copy = lazy_res.cpu()
+    assert lazy_copy.to_markdown() == blocks_to_markdown(sample_blocks) and len(calls) == 1
     assert lazy_res.to_markdown() == blocks_to_markdown(sample_blocks) and len(calls) == 1
     assert pickle.loads(pickle.dumps(lazy_res)).blocks == sample_blocks

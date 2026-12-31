@@ -155,6 +155,28 @@ with open("words.json", "w", encoding="utf-8") as f:
     json.dump(words, f, ensure_ascii=False)
 ```
 
+### Document Blocks and Markdown
+
+Upgraded PyTorch `yolo26*-ocr.pt` checkpoints also expose lazy full-document parsing (layout, tables, display formulas,
+and reading order) through `result.blocks` and `result.to_markdown()` with zero overhead when only reading
+`result.texts`:
+
+```python
+from ultralytics import YOLO
+
+model = YOLO("yolo26m-ocr.pt")
+result = model("page.jpg")[0]
+
+# Lazily parses document blocks on first access (requires PyTorch .pt and torch>=1.10)
+markdown = result.to_markdown()
+for block in result.blocks or []:
+    print(block["type"], block["bbox"], block["text"][:60])
+```
+
+Structured `result.blocks` requires a PyTorch `.pt` checkpoint with document heads and `torch>=1.10`. Exported OpenVINO
+and TensorRT models, older PyTorch installs, and plain-OCR checkpoints return `result.blocks = None` and emit
+line-grouped plain text from `result.to_markdown()`.
+
 ### Read Text Inside Your Own Detections
 
 To read only a label, a license plate, or a screen, find it with your own detector and pass each crop to the OCR model:

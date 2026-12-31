@@ -12,7 +12,7 @@ import uuid
 from collections import Counter
 from contextlib import closing
 from copy import deepcopy
-from functools import partial
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import Any
 
@@ -31,7 +31,14 @@ from ultralytics.nn.backends.base import BaseBackend
 from ultralytics.nn.tasks import OBBModel
 from ultralytics.utils import DEFAULT_CFG, DEFAULT_CFG_DICT, LOGGER, WINDOWS, YAML, nms, ops
 from ultralytics.utils.checks import check_requirements
-from ultralytics.utils.torch_utils import TORCH_1_10, TORCH_2_0, select_device
+from ultralytics.utils.torch_utils import TORCH_1_10, TORCH_2_0, select_device, smart_inference_mode
+
+
+def _half_sd(sd: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+    """Convert floating-point state_dict tensors to contiguous CPU FP16."""
+    return {
+        k: (v.detach().cpu().half() if v.is_floating_point() else v.detach().cpu()).contiguous() for k, v in sd.items()
+    }
 
 
 def _is_rtl(text: str) -> bool:
@@ -243,13 +250,6 @@ class OCRModel(nn.Module):
 
     def state_dict_ckpt(self) -> dict[str, Any]:
         """Return native `yolo26-ocr-v1` weight tensors in FP16 CPU format for `Model.save()`."""
-
-        def _half(sd: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
-            return {
-                k: (v.detach().cpu().half() if v.is_floating_point() else v.detach().cpu()).contiguous()
-                for k, v in sd.items()
-            }
-
         out = {
             "task": "ocr",
             "format": "yolo26-ocr-v1",
@@ -257,10 +257,10 @@ class OCRModel(nn.Module):
             "attn_heads": self.head.temporal[0].nh,
             "yaml": self.yaml,
             "vocab": list(self.vocab),
-            "detector": _half(self.det.det.state_dict()),
-            "detail_stem": _half(self.det.stem.state_dict()),
+            "detector": _half_sd(self.det.det.state_dict()),
+            "detail_stem": _half_sd(self.det.stem.state_dict()),
             "p2_lin": self.det.p2_lin.weight.detach().cpu().half().contiguous(),
-            "head": _half(self.head.state_dict()),
+            "head": _half_sd(self.head.state_dict()),
         }
         if self.document is not None:
             out["document"] = self.document.state_dict_ckpt()
@@ -518,6 +518,7 @@ class OCRPredictor(BasePredictor):
         self.args.task = "ocr"
         self._pdf_meta: dict[str, tuple] = {}
 
+    @smart_inference_mode(False)
     def setup_model(self, model, verbose: bool = True):
         """Initialize PyTorch, OpenVINO, or TensorRT OCR runtime."""
         self.model = _OCRRuntime(model or self.args.model, device=self.args.device, quantize=self.args.quantize)
@@ -888,7 +889,11 @@ class OCRPredictor(BasePredictor):
                 )
                 obb = torch.cat([xywhr, dconfs], dim=-1)
 
-            blocks_fn = partial(doc.parse, orig_img, texts, ocr_det, self.lines, sz) if doc is not None else None
+            blocks_fn = (
+                lru_cache(maxsize=1)(partial(doc.parse, orig_img, texts, ocr_det, self.lines, sz))
+                if doc is not None
+                else None
+            )
             results.append(
                 Results(orig_img, path=img_path, names=self.model.names, obb=obb, texts=texts, _blocks_fn=blocks_fn)
             )

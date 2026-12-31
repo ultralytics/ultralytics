@@ -15,6 +15,7 @@ from PIL import Image
 from torch import nn
 
 from ultralytics.data.augment import LetterBox
+from ultralytics.models.yolo.ocr import _half_sd
 from ultralytics.nn.tasks import DetectionModel
 from ultralytics.utils import nms, ops
 from ultralytics.utils.torch_utils import TORCH_2_0, smart_inference_mode
@@ -81,13 +82,6 @@ def _tf_enc(d: int, nh: int, ff: int, nl: int, dropout: float = 0.1) -> nn.Trans
     kw = {"enable_nested_tensor": False} if TORCH_2_0 else {}
     layer = nn.TransformerEncoderLayer(d, nh, ff, dropout=dropout, activation="gelu", batch_first=True, norm_first=True)
     return nn.TransformerEncoder(layer, num_layers=nl, **kw)
-
-
-def _half_sd(sd: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
-    """Convert floating-point state_dict tensors to contiguous CPU FP16."""
-    return {
-        k: (v.detach().cpu().half() if v.is_floating_point() else v.detach().cpu()).contiguous() for k, v in sd.items()
-    }
 
 
 def _tap_backbone(ocr_det: nn.Module, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
@@ -766,11 +760,28 @@ class _FormulaNet(nn.Module):
             parts.append(buf.decode("utf-8", errors="replace"))
         return "".join(parts).strip()
 
-    def _grammar_close(self, st: dict[str, Any]) -> list[int]:
+    def _grammar_close(self, st: dict[str, Any], sq: list[int] | None = None) -> list[int]:
         """Build exact LIFO closing token IDs for any open LaTeX constructs."""
         g, seq = self._gid, []
-        ob, cb, dot, end_id, r_id = g["{"], g["}"], g["."], g[r"\end"], g[r"\right"]
+        ob, cb, dot, begin_id, end_id, r_id = g["{"], g["}"], g["."], g[r"\begin"], g[r"\end"], g[r"\right"]
         pend = st["pending"]
+        if pend == "begin":
+            if sq is not None and sq and sq[-1] == begin_id:
+                sq.pop()
+                pend = st["pending"] = ""
+            elif ob is not None and cb is not None and end_id is not None:
+                c_ids = [self._t2i[c] for c in "aligned" if c in self._t2i]
+                seq.extend([ob, *c_ids, cb, end_id, ob, *c_ids, cb])
+        elif st["stack"] and st["stack"][-1] == ["brace", "begin_name"]:
+            if sq is not None and begin_id in sq:
+                del sq[len(sq) - 1 - sq[::-1].index(begin_id) :]
+                st["stack"].pop()
+                st["buf"] = ""
+            elif ob is not None and cb is not None and end_id is not None:
+                st["stack"].pop()
+                env, st["buf"] = st["buf"], ""
+                c_ids = [self._t2i[c] for c in (env or "aligned") if c in self._t2i]
+                seq.extend([*([] if env else c_ids), cb, end_id, ob, *c_ids, cb])
         if pend in {"left_delim", "right_delim"} and dot is not None:
             seq.append(dot)
             if pend == "left_delim":
@@ -1029,7 +1040,7 @@ class _FormulaNet(nn.Module):
                         + sum(1 if f[0] == "brace" else 2 if f[0] == "left" else len(f[1]) + 3 for f in st["stack"])
                     )
                     if is_rep or rem <= need:
-                        st["forced"] = self._grammar_close(st)
+                        st["forced"] = self._grammar_close(st, sq)
                 was_forced = bool(st["forced"])
                 tid = self._grammar_pick(st, logits_np[b])
                 if not was_forced:
@@ -1066,7 +1077,7 @@ class DocumentParser(nn.Module):
         for i in range(self.n_frozen):
             lay.model[i] = nn.Identity()  # discard backbone layers — shared with OCRModel._DetNet!
         lay.model[-1].dynamic = True
-        lay.load_state_dict(lcfg["state_dict"], strict=False)
+        lay.load_state_dict(lcfg["state_dict"], strict=True)
         self.layout = lay
         self.table = _TableNet(cfg["table"]).eval() if "table" in cfg else None
         self.formula = _FormulaNet(cfg["formula"]).eval() if "formula" in cfg else None
@@ -1094,6 +1105,7 @@ class DocumentParser(nn.Module):
     @smart_inference_mode()
     def run_layout_img(self, orig_img: np.ndarray, ocr_det: nn.Module, imgsz: int = 1920) -> list[list[float]]:
         """Lazily run shared frozen backbone + C3S layout head on a BGR page (zero plain-OCR overhead)."""
+        imgsz = max(64, (imgsz + 63) // 64 * 64)
         lb = LetterBox((imgsz, imgsz), auto=True, scaleup=True, stride=64)(image=orig_img)
         p = next(ocr_det.parameters())
         x = torch.from_numpy(np.ascontiguousarray(lb[..., ::-1].transpose(2, 0, 1))[None]).to(p.device, p.dtype) * (

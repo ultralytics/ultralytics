@@ -1056,6 +1056,9 @@ class RandomPerspective(BaseTransform):
         >>> transformed_instances = result["instances"]
     """
 
+    _PIXEL_CENTER = np.array([[1.0, 0.0, 0.5], [0.0, 1.0, 0.5], [0.0, 0.0, 1.0]])
+    _PIXEL_CENTER_INV = np.array([[1.0, 0.0, -0.5], [0.0, 1.0, -0.5], [0.0, 0.0, 1.0]])
+
     def __init__(
         self,
         degrees: float = 0.0,
@@ -1141,8 +1144,7 @@ class RandomPerspective(BaseTransform):
             labels (dict[str, Any]): Input labels dictionary containing 'img'.
 
         Returns:
-            (dict): Parameters including 'M' (affine matrix for labels), 'M_px' (the same matrix for cv2 warps),
-                'scale', 'orig_shape', and 'size'.
+            (dict): Parameters including 'M' (affine matrix), 'scale', 'orig_shape', and 'size'.
         """
         img = labels["img"]
         if (rect_shape := labels.get("rect_shape")) is not None:  # rect has higher priority
@@ -1151,29 +1153,20 @@ class RandomPerspective(BaseTransform):
             size = (img.shape[1], img.shape[0]) if self.size is None else self.size  # w, h
         orig_shape = img.shape[:2]
         M, scale = self._compute_affine_matrix(img, size)
-        # Label coordinates start at the outer edge of the first pixel, but cv2 warps start at its center
-        half = np.array([[1, 0, 0.5], [0, 1, 0.5], [0, 0, 1]], dtype=np.float32)
-        M_px = np.linalg.inv(half) @ M @ half
-        return {"M": M, "M_px": M_px, "scale": scale, "orig_shape": orig_shape, "size": size}
+        return {"M": M, "scale": scale, "orig_shape": orig_shape, "size": size}
 
     def apply_image(self, labels: dict[str, Any], params: dict[str, Any] | None = None) -> dict[str, Any]:
         """Apply affine warp to the image.
 
         Args:
             labels (dict[str, Any]): Dictionary containing 'img'.
-            params (dict | None): Parameters from get_params, including 'M_px' and 'size'.
+            params (dict | None): Parameters from get_params, including 'M' and 'size'.
 
         Returns:
             (dict): Updated labels with warped image and 'resized_shape'.
         """
-        img = labels["img"]
-        M = params["M_px"]
-        size = params["size"]
         # 4 values: cv2 tiles borderValue in blocks of 4, so a 3-tuple zeroes every 4th multispectral channel
-        if self.perspective:
-            img = cv2.warpPerspective(img, M, dsize=size, borderValue=(114, 114, 114, 114))
-        else:  # affine
-            img = cv2.warpAffine(img, M[:2], dsize=size, borderValue=(114, 114, 114, 114))
+        img = self._warp(labels["img"], params, (114, 114, 114, 114), cv2.INTER_LINEAR)
         if img.ndim == 2:
             img = img[..., None]
         labels["img"] = img
@@ -1318,27 +1311,31 @@ class RandomPerspective(BaseTransform):
         visible[out_mask] = 0
         return np.concatenate([xy, visible], axis=-1).reshape(n, nkpt, 3)
 
-    def _warp_map(self, arr: np.ndarray, params: dict[str, Any], border_value: int) -> np.ndarray:
-        """Warp a 2D dense map (semantic mask or depth) with nearest-neighbor interpolation."""
-        M, size = params["M_px"], params["size"]
-        if (size[0] != arr.shape[1] or size[1] != arr.shape[0]) or (M != np.eye(3)).any():
-            if self.perspective:
-                return cv2.warpPerspective(arr, M, dsize=size, flags=cv2.INTER_NEAREST, borderValue=border_value)
-            return cv2.warpAffine(arr, M[:2], dsize=size, flags=cv2.INTER_NEAREST, borderValue=border_value)
-        return arr
+    def _warp(
+        self, arr: np.ndarray, params: dict[str, Any], border: int | tuple[int, ...], flags: int = cv2.INTER_NEAREST
+    ) -> np.ndarray:
+        """Warp an image or 2D dense map with `M` shifted from pixel edges to OpenCV pixel centers."""
+        M, size = params["M"], params["size"]
+        if flags == cv2.INTER_NEAREST and tuple(size) == arr.shape[1::-1] and (M == np.eye(3)).all():
+            return arr
+        # Label coordinates start at the outer edge of the first pixel, while cv2 warps start at its center
+        M = self._PIXEL_CENTER_INV @ M @ self._PIXEL_CENTER
+        if self.perspective:
+            return cv2.warpPerspective(arr, M, dsize=size, flags=flags, borderValue=border)
+        return cv2.warpAffine(arr, M[:2], dsize=size, flags=flags, borderValue=border)
 
     def apply_semantic(self, labels: dict[str, Any], params: dict[str, Any] | None = None) -> dict[str, Any]:
         """Apply affine transformation to semantic segmentation mask.
 
         Args:
             labels (dict[str, Any]): Dictionary containing 'semantic_mask'.
-            params (dict | None): Parameters from get_params, including 'M_px' and 'size'.
+            params (dict | None): Parameters from get_params, including 'M' and 'size'.
 
         Returns:
             (dict): Updated labels with transformed semantic mask.
         """
         if (mask := labels.get("semantic_mask")) is not None:
-            labels["semantic_mask"] = self._warp_map(mask, params, border_value=255)
+            labels["semantic_mask"] = self._warp(mask, params, border=255)
         return labels
 
     def apply_depth(self, labels: dict[str, Any], params: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -1349,13 +1346,13 @@ class RandomPerspective(BaseTransform):
 
         Args:
             labels (dict[str, Any]): Dictionary containing 'depth'.
-            params (dict | None): Parameters from get_params, including 'M_px' and 'size'.
+            params (dict | None): Parameters from get_params, including 'M' and 'size'.
 
         Returns:
             (dict): Updated labels with warped depth map, zero-filled outside the source image.
         """
         if (depth := labels.get("depth")) is not None:
-            labels["depth"] = self._warp_map(depth, params, border_value=0)
+            labels["depth"] = self._warp(depth, params, border=0)
         return labels
 
     @staticmethod

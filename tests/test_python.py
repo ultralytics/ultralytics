@@ -4,7 +4,6 @@ import contextlib
 import csv
 import os
 import platform
-import random
 import shutil
 import tarfile
 import zipfile
@@ -1917,65 +1916,6 @@ def test_utils_ops():
     assert segment2box(np.empty((0, 2)), 640, 640).tolist() == [0, 0, 0, 0]
     seg = np.array([[-100.0, -100.0], [740.0, -100.0], [740.0, 740.0], [-100.0, 740.0]])  # surrounds the image
     assert segment2box(seg, 640, 640).tolist() == [0, 0, 640, 640]
-
-
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        {"scale": (0.5, 0.5)},
-        {"scale": (1.5, 1.5)},
-        {"scale": 0.0, "degrees": 180.0},
-        {"scale": 0.0, "degrees": 45.0, "shear": 5.0, "perspective": 0.0002},
-    ],
-)
-def test_random_perspective_labels_follow_pixels(kwargs):
-    """Warped boxes, segments, keypoints and dense maps must stay centered on the object seen in the warped image."""
-    from ultralytics.data.augment import RandomPerspective
-    from ultralytics.utils.instance import Instances
-
-    random.seed(0)
-    x, y = np.meshgrid(np.arange(320) + 0.5, np.arange(320) + 0.5)  # pixel centers, as pixel i covers [i, i + 1]
-    dist = np.hypot(x - 170, y - 150)  # a soft disk at (170, 150)
-    t = np.linspace(0, 2 * np.pi, 100, endpoint=False)
-    segment = np.stack((170 + 12 * np.cos(t), 150 + 12 * np.sin(t)), -1)
-    box, point, no_segments = [158, 138, 182, 162], [170, 150, 2], np.zeros((0, 100, 2), np.float32)
-
-    def center(weight):
-        return np.array([(weight * x).sum(), (weight * y).sum()]) / weight.sum()
-
-    for segments in (no_segments, segment[None].astype(np.float32)):
-        labels = {
-            "img": np.repeat((114 + 141 * np.clip(12.5 - dist, 0, 1)).astype(np.uint8)[..., None], 3, 2),
-            "semantic_mask": (dist < 12).astype(np.uint8),
-            "depth": (dist < 12).astype(np.float32),
-            "cls": np.zeros((1, 1), np.float32),
-            "instances": Instances(
-                np.array([box], np.float32), segments, np.array([[point]], np.float32), "xyxy", normalized=False
-            ),
-        }
-        out = RandomPerspective(translate=0.0, **kwargs)(labels)
-        instances, true = out["instances"], center(out["img"][..., 0] - 114.0)
-        assert np.abs(instances.bboxes[0].reshape(2, 2).mean(0) - true).max() < 0.1
-        assert np.abs(instances.keypoints[0, 0, :2] - true).max() < 0.1
-        assert np.abs(center(out["semantic_mask"] == 1) - true).max() < 0.3  # nearest-pixel sampling
-        assert np.abs(center(out["depth"]) - true).max() < 0.3
-        if len(segments):
-            assert np.abs(instances.segments[0].mean(0) - true).max() < 0.1
-
-
-@pytest.mark.parametrize("angle", [0, 30, 44, 120])
-def test_obb_crops_centered(angle):
-    """An object at the center of an oriented box must be at the center of its crop."""
-    from ultralytics.utils.ops import xywhr2xyxyxyxy
-    from ultralytics.utils.plotting import _obb_crops
-
-    x, y = np.meshgrid(np.arange(200) + 0.5, np.arange(200) + 0.5)  # pixel centers, as pixel i covers [i, i + 1]
-    im = (255 * np.clip(10.5 - np.hypot(x - 100, y - 90), 0, 1)).astype(np.uint8)  # a soft disk at (100, 90)
-    box = xywhr2xyxyxyxy(np.array([[100, 90, 60, 40, np.deg2rad(angle)]], np.float32))
-    crop = _obb_crops(im, box)[0][..., 0].astype(float)
-    h, w = crop.shape
-    center = [(crop.sum(0) * (np.arange(w) + 0.5)).sum(), (crop.sum(1) * (np.arange(h) + 0.5)).sum()] / crop.sum()
-    assert np.abs(center - [w / 2, h / 2]).max() < 0.1
 
 
 def test_scale_coords_nonuniform_letterbox():

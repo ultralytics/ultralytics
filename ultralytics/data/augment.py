@@ -1141,7 +1141,8 @@ class RandomPerspective(BaseTransform):
             labels (dict[str, Any]): Input labels dictionary containing 'img'.
 
         Returns:
-            (dict): Parameters including 'M' (affine matrix), 'scale', 'orig_shape', and 'size'.
+            (dict): Parameters including 'M' (affine matrix for labels), 'M_px' (the same matrix for cv2 warps), 'scale',
+                'orig_shape', and 'size'.
         """
         img = labels["img"]
         if (rect_shape := labels.get("rect_shape")) is not None:  # rect has higher priority
@@ -1150,20 +1151,23 @@ class RandomPerspective(BaseTransform):
             size = (img.shape[1], img.shape[0]) if self.size is None else self.size  # w, h
         orig_shape = img.shape[:2]
         M, scale = self._compute_affine_matrix(img, size)
-        return {"M": M, "scale": scale, "orig_shape": orig_shape, "size": size}
+        # Label coordinates start at the outer edge of the first pixel, but cv2 warps start at its center
+        half = np.array([[1, 0, 0.5], [0, 1, 0.5], [0, 0, 1]], dtype=np.float32)
+        M_px = np.linalg.inv(half) @ M @ half
+        return {"M": M, "M_px": M_px, "scale": scale, "orig_shape": orig_shape, "size": size}
 
     def apply_image(self, labels: dict[str, Any], params: dict[str, Any] | None = None) -> dict[str, Any]:
         """Apply affine warp to the image.
 
         Args:
             labels (dict[str, Any]): Dictionary containing 'img'.
-            params (dict | None): Parameters from get_params, including 'M' and 'size'.
+            params (dict | None): Parameters from get_params, including 'M_px' and 'size'.
 
         Returns:
             (dict): Updated labels with warped image and 'resized_shape'.
         """
         img = labels["img"]
-        M = params["M"]
+        M = params["M_px"]
         size = params["size"]
         # 4 values: cv2 tiles borderValue in blocks of 4, so a 3-tuple zeroes every 4th multispectral channel
         if self.perspective:
@@ -1316,7 +1320,7 @@ class RandomPerspective(BaseTransform):
 
     def _warp_map(self, arr: np.ndarray, params: dict[str, Any], border_value: int) -> np.ndarray:
         """Warp a 2D dense map (semantic mask or depth) with nearest-neighbor interpolation."""
-        M, size = params["M"], params["size"]
+        M, size = params["M_px"], params["size"]
         if (size[0] != arr.shape[1] or size[1] != arr.shape[0]) or (M != np.eye(3)).any():
             if self.perspective:
                 return cv2.warpPerspective(arr, M, dsize=size, flags=cv2.INTER_NEAREST, borderValue=border_value)
@@ -1328,7 +1332,7 @@ class RandomPerspective(BaseTransform):
 
         Args:
             labels (dict[str, Any]): Dictionary containing 'semantic_mask'.
-            params (dict | None): Parameters from get_params, including 'M' and 'size'.
+            params (dict | None): Parameters from get_params, including 'M_px' and 'size'.
 
         Returns:
             (dict): Updated labels with transformed semantic mask.
@@ -1345,7 +1349,7 @@ class RandomPerspective(BaseTransform):
 
         Args:
             labels (dict[str, Any]): Dictionary containing 'depth'.
-            params (dict | None): Parameters from get_params, including 'M' and 'size'.
+            params (dict | None): Parameters from get_params, including 'M_px' and 'size'.
 
         Returns:
             (dict): Updated labels with warped depth map, zero-filled outside the source image.

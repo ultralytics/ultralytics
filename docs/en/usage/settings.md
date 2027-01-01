@@ -54,4 +54,6 @@ If `settings.json` can't be read, for example because a Windows path contains si
 | `vscode_msg`       | `True`                | `bool`    | Show a prompt to install the [Ultralytics-Snippets](../integrations/vscode.md) extension when a VS Code terminal is detected                                          |
 | `openvino_msg`     | `True`                | `bool`    | On Intel CPUs, show a tip suggesting [OpenVINO](../integrations/openvino.md) export for faster inference                                                              |
 
+By default, `weights_dir` is `weights` and `runs_dir` is `runs`, both relative to the current working directory, so each project keeps its own. `datasets_dir` defaults to an absolute path so that projects share downloaded datasets. Existing settings files keep their saved values; run `yolo settings runs_dir=runs weights_dir=weights` to switch to the relative defaults.
+
 A bare model name such as `YOLO("yolo26n.pt")` loads from the current working directory, then from `weights_dir`; if neither has it, the weights download to the current working directory. To download them into `weights_dir` instead, pass the full path, e.g. `YOLO(Path(settings["weights_dir"]) / "yolo26n.pt")`.

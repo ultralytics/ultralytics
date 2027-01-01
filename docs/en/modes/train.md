@@ -225,7 +225,7 @@ To save somewhere else, set these [arguments](../usage/cfg.md#logging-checkpoint
 - **`name`** names the run folder: `name="exp"` saves to `runs/detect/exp`.
 - **`project`** adds a folder above it. A relative path stays under `runs/<task>`, so `project="my_project"` saves to `runs/detect/my_project/exp`; an absolute path such as `/data/experiments` is used as-is and saves to `/data/experiments/exp`.
 - **`exist_ok=True`** reuses an existing folder of the same name instead of creating `exp-2`, replacing its weights and `results.csv`.
-- The **`runs_dir`** [setting](../usage/settings.md#settings-reference) moves `runs` itself, for example `yolo settings runs_dir=/data/runs`. Its default is set when the settings file is first created: `runs` in the current working directory, or that repository's `runs` folder when the installed package sits inside a git repository (a clone, an editable install, or a virtual environment inside your project). `yolo settings` shows the value in use.
+- The **`runs_dir`** [setting](../usage/settings.md#settings-reference) moves `runs` itself, for example `yolo settings runs_dir=/data/runs`. The default, `runs`, is relative to the current working directory. A settings file created by an earlier version may hold an absolute path; run `yolo settings runs_dir=runs` to switch. `yolo settings` shows the value in use.
 
 !!! example "Choose the Run Folder"
 

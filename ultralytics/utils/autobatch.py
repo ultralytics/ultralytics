@@ -41,6 +41,8 @@ def check_train_batch_size(
         If 0.0 < batch < 1.0, it's used as the fraction of available GPU memory to use.
         Otherwise, a default fraction of 0.6 is used.
     """
+    if batch < 0:  # above batch 64 keep at least 16 steps per epoch, unless a memory fraction is requested
+        dataset_size = min(dataset_size, max(64, dataset_size // 16))
     with autocast(enabled=amp, device=next(model.parameters()).device.type):
         return autobatch(
             deepcopy(model).train(),
@@ -130,7 +132,7 @@ def autobatch(
                 b = batch_sizes[oom - 1]  # select prior safe point
             b = min(max(b, fit_x[0]), 1024)  # clamp between the smallest usable probe and the 1024 safe maximum
             if dataset_size > 0:
-                b = min(b, dataset_size, max(64, dataset_size // 16))  # at least 16 steps per epoch above batch 64
+                b = min(b, dataset_size)
 
             fraction = np.polyval(p, b) / f  # predicted fraction of available memory
             LOGGER.info(f"{prefix}Using batch-size {b} for {d} {f * fraction:.2f}G/{f:.2f}G ({fraction * 100:.0f}%) ✅")

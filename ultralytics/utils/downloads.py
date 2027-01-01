@@ -583,6 +583,8 @@ def attempt_download_asset(
         name = Path(parse.unquote(str(file))).name  # decode '%2F' to '/' etc.
         download_url = f"https://github.com/{repo}/releases/download"
         if repo == GITHUB_ASSETS_REPO and name in GITHUB_ASSETS_NAMES:
+            if file.parent == Path(".") and not raw.startswith(("./", ".\\")):
+                file = Path(SETTINGS["weights_dir"]) / name  # bare official names download to weights_dir
             safe_download(url=f"{download_url}/{release}/{name}", file=file, min_bytes=1e5, **kwargs)
 
         else:

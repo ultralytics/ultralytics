@@ -921,18 +921,17 @@ class CutMix(BaseMixTransform):
             labels (dict[str, Any]): Input labels dictionary.
 
         Returns:
-            (dict[str, Any]): Parameters including 'mix_labels', plus either 'skip' or 'area', 'indexes2', 'w', and 'h'.
+            (dict[str, Any]): Parameters with 'skip' if skipped, otherwise 'mix_labels', 'area', 'indexes2', 'w', and
+                'h'.
         """
-        params = super().get_params(labels)
         h, w = labels["img"].shape[:2]
-
         cut_areas = np.asarray([self._rand_bbox(w, h) for _ in range(self.num_areas)], dtype=np.float32)
         ioa1 = bbox_ioa(cut_areas, labels["instances"].bboxes)  # (self.num_areas, num_boxes)
         idx = np.nonzero(ioa1.sum(axis=1) <= 0)[0]
         if len(idx) == 0:
-            params["skip"] = True
-            return params
+            return {"skip": True}  # no free area, so no second image is needed
 
+        params = super().get_params(labels)
         labels2 = labels["mix_labels"][0]
         area = cut_areas[np.random.choice(idx)]  # randomly select one
         ioa2 = bbox_ioa(area[None], labels2["instances"].bboxes).squeeze(0)

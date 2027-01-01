@@ -257,7 +257,7 @@ Each run draws new random values, so run it a few times. Check that boxes still 
 
 - **Range**: `0.0` - `1.0` as a float, or an explicit `(min, max)` tuple
 - **Default**: `{{ scale }}`
-- **Usage**: Resizes images by a random factor within the specified range. As a float, the `scale` hyperparameter defines the scaling gain, with the final factor randomly chosen between `1-scale` and `1+scale`. For example, with `scale=0.5`, the scaling is randomly selected within `0.5` to `1.5`. As a tuple, `scale` sets that range directly, so `scale=(0.5, 2.0)` samples the factor between `0.5` and `2.0`.
+- **Usage**: Resizes images by a random factor within the specified range. As a float, the `scale` hyperparameter defines the scaling gain, with the final factor randomly chosen between `1-scale` and `1+scale`. For example, with `scale=0.5`, the scaling is randomly selected within `0.5` to `1.5`. As a tuple, `scale` sets that range directly, so `scale=(0.5, 2.0)` samples the factor between `0.5` and `2.0`. If the range includes `1.0`, one in five images is only shifted by whole pixels, without scaling, rotation, shear, or perspective, so that the model also trains on images as sharp as those in validation.
 - **Purpose**: Enables models to handle objects at different distances and sizes. For example, in autonomous driving applications, vehicles can appear at various distances from the camera, requiring the model to recognize them regardless of their size.
 - **Ultralytics' implementation**: [RandomPerspective](../reference/data/augment.md#ultralytics.data.augment.RandomPerspective)
 - **Note**:

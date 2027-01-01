@@ -1113,10 +1113,8 @@ class RandomPerspective(BaseTransform):
         # Rotation and Scale
         R = np.eye(3, dtype=np.float32)
         a = random.uniform(-self.degrees, self.degrees)
-        if isinstance(self.scale, (tuple, list)):
-            s = random.uniform(self.scale[0], self.scale[1])
-        else:
-            s = random.uniform(1 - self.scale, 1 + self.scale)
+        lo, hi = self.scale if isinstance(self.scale, (tuple, list)) else (1 - self.scale, 1 + self.scale)
+        s = random.uniform(lo, hi)
         R[:2] = cv2.getRotationMatrix2D(angle=a, center=(0, 0), scale=s)
 
         # Shear
@@ -1129,6 +1127,9 @@ class RandomPerspective(BaseTransform):
 
         T[0, 2] = random.uniform(0.5 - self.translate, 0.5 + self.translate) * size[0]  # x translation (pixels)
         T[1, 2] = random.uniform(0.5 - self.translate, 0.5 + self.translate) * size[1]  # y translation (pixels)
+
+        if lo <= 1 <= hi and random.random() < 0.2:  # whole-pixel shift only, to keep some images as sharp as in val
+            return np.round(T @ C), 1.0
 
         # Combined rotation matrix
         M = T @ S @ R @ P @ C  # order of operations (right to left) is IMPORTANT

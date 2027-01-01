@@ -2543,6 +2543,31 @@ def test_load_yolo_dota_whitespace_lines(tmp_path):
     assert len(annos) == 1 and annos[0]["label"].shape == (2, 9)  # both rows parsed
 
 
+@pytest.mark.parametrize("numpy", [False, True], ids=["torch", "numpy"])
+def test_ocr_results_repeated_indices(numpy):
+    """Keep OCR words aligned with every copy of a selected oriented box."""
+    from ultralytics.engine.results import Results
+
+    result = Results(
+        np.zeros((32, 32, 3), dtype=np.uint8),
+        path="page.png",
+        names={0: "text"},
+        obb=torch.tensor([[8, 8, 6, 4, 0, 0.9, 0], [24, 8, 6, 4, 0, 0.8, 0]]),
+        texts=[{"text": "alpha", "detection_index": 0}, {"text": "beta", "detection_index": 1}],
+    )
+    if numpy:
+        result = result.numpy()
+    selected = result[[1, 0, 1]]
+    assert selected.obb.xywhr[:, 0].tolist() == [24, 8, 24]
+    assert [(word["text"], word["detection_index"]) for word in selected.texts] == [
+        ("alpha", 1),
+        ("beta", 0),
+        ("beta", 2),
+    ]
+    assert result[1:].texts == [{"text": "beta", "detection_index": 0}]
+    assert result.texts[1]["detection_index"] == 1
+
+
 def test_ocr(tmp_path):
     """Test native YOLO26-OCR inference, line grouping, checkpoint metadata, JSON, and Markdown with yolo26n-ocr.pt."""
     import pickle

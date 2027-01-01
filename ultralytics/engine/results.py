@@ -453,12 +453,10 @@ class Results(SimpleClass, DataExportMixin):
         r = self.new()
         if self.texts is not None:
             if fn == "__getitem__" and self.obb is not None:
-                remap = {int(old): i for i, old in enumerate(np.atleast_1d(_index(np.arange(len(self.obb)), args[0])))}
-                r.texts = [
-                    {**t, "detection_index": remap[t["detection_index"]]}
-                    for t in self.texts
-                    if t["detection_index"] in remap
-                ]
+                remap = {}
+                for i, old in enumerate(np.atleast_1d(_index(np.arange(len(self.obb)), args[0]))):
+                    remap.setdefault(int(old), []).append(i)
+                r.texts = [{**t, "detection_index": i} for t in self.texts for i in remap.get(t["detection_index"], ())]
             elif fn != "__getitem__":
                 r.texts = self.texts
         if fn != "__getitem__":

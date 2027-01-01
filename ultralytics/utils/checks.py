@@ -53,7 +53,6 @@ from ultralytics.utils import (
     env_bool,
     is_github_action_running,
     is_online,
-    is_pip_package,
     url2file,
 )
 from ultralytics.utils.files import missing_path_hint
@@ -147,6 +146,48 @@ def resolve_platform_uri(uri, hard=True):
     return None
 
 
+def evaluate_marker(marker, extra=""):
+    """Evaluate a PEP 508 environment marker against the current environment.
+
+    Args:
+        marker (str): Environment marker, e.g. "python_version >= '3.11' and platform_system != 'Darwin'".
+        extra (str, optional): Name of the optional extra being evaluated.
+
+    Returns:
+        (bool): True if the marker applies to the current environment, False otherwise.
+    """
+    env = {
+        "extra": extra,
+        "implementation_name": sys.implementation.name,
+        "implementation_version": "{}.{}.{}".format(*sys.implementation.version),
+        "os_name": os.name,
+        "platform_machine": platform.machine(),
+        "platform_python_implementation": platform.python_implementation(),
+        "platform_release": platform.release(),
+        "platform_system": platform.system(),
+        "platform_version": platform.version(),
+        "python_full_version": PYTHON_VERSION,
+        "python_version": "{}.{}".format(*sys.version_info),
+        "sys_platform": sys.platform,
+    }
+
+    def compare(match):
+        """Return 'True' or 'False' for a single marker comparison."""
+        left, op, right = match.groups()
+        a, b = (x[1:-1] if x[0] in "'\"" else env[x] for x in (left, right))
+        if "extra" in {left, right}:  # extra names are equal regardless of case and -_. separators
+            a, b = (re.sub(r"[-_.]+", "-", x).lower() for x in (a, b))
+        if op.endswith("in"):
+            return str((a in b) == (op == "in"))
+        if {left, right} & {"implementation_version", "platform_release", "python_full_version", "python_version"}:
+            return str(check_version(a, f"{op}{b}"))
+        return str((a == b) == (op != "!="))
+
+    return eval(
+        re.sub(r"""('[^']*'|"[^"]*"|\w+)\s*([<>=!~]+|not\s+in|in)\s*('[^']*'|"[^"]*"|\w+)""", compare, marker.strip())
+    )
+
+
 def parse_requirements(file_path=ROOT.parent / "requirements.txt", package="", extra=""):
     """Parse a requirements.txt file, ignoring lines that start with '#' and any text after '#'.
 
@@ -165,19 +206,10 @@ def parse_requirements(file_path=ROOT.parent / "requirements.txt", package="", e
         >>> parse_requirements(package="ultralytics")
     """
     if package:
-        if not is_pip_package("packaging"):
-            check_requirements("packaging")
-        if is_pip_package("packaging"):
-            from packaging.markers import Marker
-        else:
-            LOGGER.warning("Install packaging to include conditional dependencies in the report.")
-            Marker = None
-
         requires = [
             x.partition(";")[0]
             for x in metadata.distribution(package).requires or ()  # None when no requirements are declared
-            if ("extra == " in x) == bool(extra)
-            and (";" not in x or (Marker and Marker(x.partition(";")[2]).evaluate({"extra": extra})))
+            if ("extra == " in x) == bool(extra) and (";" not in x or evaluate_marker(x.partition(";")[2], extra))
         ]
     else:
         requires = Path(file_path).read_text().splitlines()
@@ -207,7 +239,7 @@ def parse_version(version="0.0.0") -> tuple:
     """Convert a version string to a tuple of integers from its release segments, ignoring prefixes and suffixes.
 
     Not PEP 440: pre-release/dev/post/local suffixes are dropped, so '1.0rc1', '1.0.post1', and '1.0+cu118' all compare
-    equal to '1.0'. Use the `packaging` library where exact pre-release ordering matters.
+    equal to '1.0'.
 
     Args:
         version (str): Version string, e.g. '2.0.1+cpu', '4.13.0.92', or 'v2.1'.
@@ -639,8 +671,6 @@ def check_requirements(requirements=ROOT.parent / "requirements.txt", exclude=()
             name, required = match[1], match[3].strip() if match[3] else ""
             try:
                 if not check_version(metadata.version(name), required):
-                    continue
-                if match[2] and not check_requirements("packaging", install=install):  # extra markers
                     continue
                 if all(
                     metadata.version(x.name)  # raises PackageNotFoundError while a requested extra is not installed

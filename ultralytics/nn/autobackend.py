@@ -220,8 +220,8 @@ class AutoBackend(nn.Module):
             fp16 (bool): Enable half-precision inference. Supported only on specific backends.
             fuse (bool): Fuse Conv2D + BatchNorm layers for optimization.
             verbose (bool): Enable verbose logging.
-            channels_last (bool, optional): Use channels-last memory format, or auto-enable it on supported CPUs
-                except Intel Macs and for FP16 on NVIDIA CUDA outside Windows.
+            channels_last (bool, optional): Use channels-last memory format, or auto-enable it on supported CPUs except
+                Intel Macs and for FP16 on NVIDIA CUDA outside Windows.
             end2end (bool, optional): Select the native detection head before fusion; None preserves its current mode.
         """
         super().__init__()

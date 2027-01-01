@@ -200,10 +200,9 @@ class ObjectCounter(BaseSolution):
             reg_pts=self.region, color=(104, 0, 123), thickness=self.line_width * 2
         )  # Draw region
 
-        # Iterate over bounding boxes, track ids and classes index
-        for box, track_id, cls, conf in zip(self.boxes, self.track_ids, self.clss, self.confs):
-            # Draw bounding box and label
-            self.annotator.box_label(box, label=self.adjust_box_label(cls, conf, track_id), color=colors(cls, True))
+        for (box, label, _), cls in zip(self.labeled_boxes(), self.clss):
+            self.annotator.box_label(box, label=label, color=colors(cls, True))
+        for box, track_id, cls in zip(self.boxes, self.track_ids, self.clss):  # IN/OUT counts need track IDs
             self._update_counts(box, track_id, cls)
 
         plot_im = self.annotator.result()
@@ -216,5 +215,5 @@ class ObjectCounter(BaseSolution):
             in_count=self.in_count,
             out_count=self.out_count,
             classwise_count=dict(self.classwise_count),
-            total_tracks=len(self.track_ids),
+            total_tracks=len(self.boxes),
         )

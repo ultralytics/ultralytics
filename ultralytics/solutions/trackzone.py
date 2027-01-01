@@ -6,7 +6,6 @@ import cv2
 import numpy as np
 
 from ultralytics.solutions.solutions import BaseSolution, SolutionAnnotator, SolutionResults
-from ultralytics.utils.plotting import colors
 
 
 class TrackZone(BaseSolution):
@@ -75,14 +74,12 @@ class TrackZone(BaseSolution):
         # Draw the region boundary
         cv2.polylines(annotator.im, [self.region], isClosed=True, color=(255, 255, 255), thickness=self.line_width * 2)
 
-        # Iterate over boxes, track ids, classes indexes list and draw bounding boxes
-        for box, track_id, cls, conf in zip(self.boxes, self.track_ids, self.clss, self.confs):
-            annotator.box_label(
-                box, label=self.adjust_box_label(cls, conf, track_id=track_id), color=colors(track_id, True)
-            )
+        # Draw bounding boxes and labels
+        for box, label, color in self.labeled_boxes():
+            annotator.box_label(box, label=label, color=color)
 
         plot_im = annotator.result()
         self.display_output(plot_im)  # Display output with base class function
 
         # Return a SolutionResults
-        return SolutionResults(plot_im=plot_im, total_tracks=len(self.track_ids))
+        return SolutionResults(plot_im=plot_im, total_tracks=len(self.boxes))

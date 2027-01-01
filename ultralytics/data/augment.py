@@ -1141,8 +1141,8 @@ class RandomPerspective(BaseTransform):
             labels (dict[str, Any]): Input labels dictionary containing 'img'.
 
         Returns:
-            (dict): Parameters including 'M' (affine matrix for labels), 'M_px' (the same matrix for cv2 warps), 'scale',
-                'orig_shape', and 'size'.
+            (dict): Parameters including 'M' (affine matrix for labels), 'M_px' (the same matrix for cv2 warps),
+                'scale', 'orig_shape', and 'size'.
         """
         img = labels["img"]
         if (rect_shape := labels.get("rect_shape")) is not None:  # rect has higher priority

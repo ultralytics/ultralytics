@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tempfile
+from contextlib import contextmanager
 
 import numpy as np
 
@@ -153,6 +154,26 @@ def simplify_onnx(model):
     return onnx.shape_inference.infer_shapes(model)
 
 
+@contextmanager
+def non_ascii_shape_inference(file):
+    """Let ONNX Runtime quantization infer shapes in non-ASCII folders, which ONNX C++ code cannot open on Windows.
+
+    Args:
+        file (str | Path): Path to the ONNX model to quantize.
+    """
+    import onnx
+
+    infer_shapes_path = onnx.shape_inference.infer_shapes_path
+    if WINDOWS and not f"{file}{tempfile.gettempdir()}".isascii():
+        onnx.shape_inference.infer_shapes_path = lambda src, dst: onnx.save(
+            onnx.shape_inference.infer_shapes(onnx.load(src)), dst
+        )
+    try:
+        yield
+    finally:
+        onnx.shape_inference.infer_shapes_path = infer_shapes_path
+
+
 def onnx_calibration_reader(dataset, nhwc: bool = False):
     """Create an ONNX Runtime calibration data reader from an Ultralytics calibration dataloader.
 
@@ -228,12 +249,7 @@ def onnx_int8_quantize(
     del model
 
     LOGGER.info(f"{prefix} quantizing INT8 with ONNX Runtime...")
-    infer_shapes_path = onnx.shape_inference.infer_shapes_path
-    if WINDOWS and not f"{onnx_file}{tempfile.gettempdir()}".isascii():  # ONNX C++ code cannot open these paths
-        onnx.shape_inference.infer_shapes_path = lambda src, dst: onnx.save(
-            onnx.shape_inference.infer_shapes(onnx.load(src)), dst
-        )
-    try:
+    with non_ascii_shape_inference(onnx_file):
         quantize_static(
             onnx_file,
             output_file,
@@ -242,8 +258,6 @@ def onnx_int8_quantize(
             per_channel=per_channel,
             extra_options={"OpTypesToExcludeOutputQuantization": ["MatMul"]} if linear else {},
         )
-    finally:
-        onnx.shape_inference.infer_shapes_path = infer_shapes_path
     return str(output_file)
 
 

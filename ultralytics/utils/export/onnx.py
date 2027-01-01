@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import tempfile
+
 import numpy as np
 
-from ultralytics.utils import LOGGER
+from ultralytics.utils import LOGGER, WINDOWS
 
 
 def add_onnx_metadata(model, metadata: dict | None):
@@ -226,14 +228,22 @@ def onnx_int8_quantize(
     del model
 
     LOGGER.info(f"{prefix} quantizing INT8 with ONNX Runtime...")
-    quantize_static(
-        onnx_file,
-        output_file,
-        onnx_calibration_reader(dataset),
-        nodes_to_exclude=[] if whole_graph else exclude,
-        per_channel=per_channel,
-        extra_options={"OpTypesToExcludeOutputQuantization": ["MatMul"]} if linear else {},
-    )
+    infer_shapes_path = onnx.shape_inference.infer_shapes_path
+    if WINDOWS and not f"{onnx_file}{tempfile.gettempdir()}".isascii():  # ONNX C++ code cannot open these paths
+        onnx.shape_inference.infer_shapes_path = lambda src, dst: onnx.save(
+            onnx.shape_inference.infer_shapes(onnx.load(src)), dst
+        )
+    try:
+        quantize_static(
+            onnx_file,
+            output_file,
+            onnx_calibration_reader(dataset),
+            nodes_to_exclude=[] if whole_graph else exclude,
+            per_channel=per_channel,
+            extra_options={"OpTypesToExcludeOutputQuantization": ["MatMul"]} if linear else {},
+        )
+    finally:
+        onnx.shape_inference.infer_shapes_path = infer_shapes_path
     return str(output_file)
 
 

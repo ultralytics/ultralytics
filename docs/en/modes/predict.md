@@ -499,7 +499,9 @@ The below table contains valid Ultralytics video formats.
 
 From Ultralytics 8.4.253, every YOLO task accepts a `.pdf` path or URL, for example
 `yolo predict source=document.pdf`. Each page is rendered at 150 dpi and returns one `Results` object, so use
-`stream=True` for long files. The first PDF installs `pypdfium2`.
+`stream=True` for long files. If OCR misses small print,
+[render the page at 300 dpi](../guides/ocr.md#why-are-words-missing-on-dense-pages) first. The first PDF installs
+`pypdfium2`.
 
 Pass a PDF by its path, its URL, or a glob such as `'path/*.pdf'`. A directory source skips the PDFs in it, and a
 directory with only PDFs raises `FileNotFoundError`. PDF paths in a Python list are not supported. To extract text,

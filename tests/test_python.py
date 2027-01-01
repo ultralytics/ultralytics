@@ -1393,6 +1393,7 @@ def test_attempt_download_asset_bare_name_downloads_to_weights_dir(tmp_path, mon
     assert attempt_download_asset("yolo26n.pt") == "yolo26n.pt"
     assert len(downloads) == 3
 
+
 def test_safe_download_unzips_local_path_archive(tmp_path):
     """Test safe_download() unzips local zip and tar paths to the archive's single top-level directory."""
     dataset_dir = tmp_path / "coco8 local"

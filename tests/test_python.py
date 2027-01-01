@@ -37,13 +37,14 @@ from ultralytics.utils import (
     MACOS,
     ONLINE,
     ROOT,
+    SETTINGS,
     WEIGHTS_DIR,
     WINDOWS,
     YAML,
     checks,
     is_github_action_running,
 )
-from ultralytics.utils.downloads import download, safe_download
+from ultralytics.utils.downloads import attempt_download_asset, download, safe_download
 from ultralytics.utils.torch_utils import TORCH_1_10, TORCH_1_11, TORCH_1_13, TORCH_2_0
 
 
@@ -1375,6 +1376,22 @@ def test_data_utils(tmp_path):
         ref = np.where(polygon2mask(shape, [segments[-1]], 1, 4), 2, polygon2mask(shape, [segments[0]], 1, 4))
         assert order.tolist() == [0, 1] and np.array_equal(overlap, ref)
 
+
+def test_attempt_download_asset_bare_name_downloads_to_weights_dir(tmp_path, monkeypatch):
+    """Test bare official model names download to weights_dir while explicit paths and local files are unchanged."""
+    downloads = []
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setitem(SETTINGS, "weights_dir", tmp_path / "weights")
+    monkeypatch.setattr("ultralytics.utils.downloads.safe_download", lambda **kwargs: downloads.append(kwargs["file"]))
+
+    assert attempt_download_asset("yolo26n.pt") == str(tmp_path / "weights" / "yolo26n.pt")
+    assert attempt_download_asset("./yolo26n.pt") == "yolo26n.pt"
+    assert attempt_download_asset("models/yolo26n.pt") == str(Path("models/yolo26n.pt"))
+    assert downloads == [tmp_path / "weights" / "yolo26n.pt", Path("yolo26n.pt"), Path("models/yolo26n.pt")]
+
+    (tmp_path / "yolo26n.pt").touch()  # a local copy still takes precedence over weights_dir
+    assert attempt_download_asset("yolo26n.pt") == "yolo26n.pt"
+    assert len(downloads) == 3
 
 def test_safe_download_unzips_local_path_archive(tmp_path):
     """Test safe_download() unzips local zip and tar paths to the archive's single top-level directory."""

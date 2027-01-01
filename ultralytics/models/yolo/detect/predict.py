@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from functools import lru_cache
+from functools import lru_cache, reduce
+from math import gcd
 
 import torch
 import torch.nn.functional as F
@@ -192,7 +193,7 @@ class DetectionPredictor(BasePredictor):
         Returns:
             (list[torch.Tensor]): Object feature tensors for each image, including empty tensors without detections.
         """
-        s = min(x.shape[1] for x in feat_maps)  # find shortest vector length
+        s = reduce(gcd, (x.shape[1] for x in feat_maps))  # longest vector length that divides all channels
         obj_feats = torch.cat(
             [x.permute(0, 2, 3, 1).reshape(x.shape[0], -1, s, x.shape[1] // s).mean(dim=-1) for x in feat_maps], dim=1
         )  # mean reduce all vectors to same length

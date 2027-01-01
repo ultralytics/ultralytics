@@ -57,7 +57,7 @@ ruff format . && ruff check --fix .
 uvx --from ultralytics-actions@latest ultralytics-actions-prettier --tab-width 4 --print-width 120 --write docs/en/page.md
 ```
 
-- `ci.yml` Tests: Python 3.13 on ubuntu-latest, macos-latest, windows-latest and ubuntu-26.04-arm, plus Python 3.8 with torch 1.8.0 (the supported floors) and Python 3.15 (base package only; ONNX Runtime and OpenVINO tests skipped). CI restores cached weights and datasets (`.github/actions/ci-assets`, built from `tests/cache_test_assets.py`) and sets `YOLO_AUTOINSTALL=false`.
+- `ci.yml` Tests: Python 3.13 on ubuntu-latest, macos-latest, windows-latest and ubuntu-26.04-arm, plus Python 3.8 with torch 1.8.0 (the supported floors) and Python 3.15 (`export-openvino` only; ONNX Runtime tests skipped). CI restores cached weights and datasets (`.github/actions/ci-assets`, built from `tests/cache_test_assets.py`) and sets `YOLO_AUTOINSTALL=false`.
 - `--export-env` filters `tests/test_exports.py` by the env ids of `EXPORT_ENVS` in `engine/exporter.py` and never installs anything. The IsolatedExports job builds each env with `.github/scripts/create-export-env.py --env <id>` (`--list` prints the ids). GPU tests live in `tests/test_cuda.py` and skip without CUDA.
 
 ## Where to look

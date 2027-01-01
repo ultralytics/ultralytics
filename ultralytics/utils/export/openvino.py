@@ -226,6 +226,8 @@ def torch2openvino(
                     # Unscoped ops stay float: NMSModel's IoU math (quantizing it drops boxes) and stray frontend ops
                     or (mod is None and op_type != "ConvolutionBackpropData")
                     or (mod is not None and (mod == name or mod.startswith(f"{name}.dfl")))
+                    # The bare convolutions of the head make its outputs and stay float, as in ONNX and TensorRT
+                    or (op_type == "Convolution" and mod.startswith(f"{name}.") and not mod.endswith("conv"))
                 ):
                     names.append(fname)
         # NPU runs CNN detection heads about 2x faster with symmetric activations; CPU and GPU gain little

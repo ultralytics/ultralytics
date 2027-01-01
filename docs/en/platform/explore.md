@@ -243,10 +243,11 @@ See [Datasets](data/datasets.md) for managing and annotating your cloned dataset
 
 Sign in to download a public dataset. You don't need to clone it first:
 
-- **Images and YOLO labels:** run `ul cloud download` with the owner's username and the dataset's slug, both in the page address.
+- **Images and YOLO labels:** save your [Platform API key](account/api-keys.md) once with `ul login`, then run `ul cloud download` with the owner's username and the dataset's slug, both in the page address.
 - **NDJSON file:** click the **download icon** in the dataset header. The file holds the annotations and links to the images, not the images themselves.
 
 ```bash
+ul login YOUR_API_KEY # once
 ul cloud download data=ul://username/datasets/dataset-slug save_dir=datasets
 ```
 

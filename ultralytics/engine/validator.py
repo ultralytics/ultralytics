@@ -188,7 +188,7 @@ class BaseValidator:
                     },
                 )
             elif self.args.task == "classify":
-                pred = {"probs": pred}
+                pred = {"probs": pred.clone()}  # backends may reuse their output buffers for the next batch
             elif self.args.task == "semantic":
                 pred = {
                     "semantic_mask": ops.scale_masks(

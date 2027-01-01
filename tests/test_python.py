@@ -34,6 +34,7 @@ from ultralytics.utils import (
     IS_JETSON,
     IS_RASPBERRYPI,
     LINUX,
+    MACOS,
     ONLINE,
     ROOT,
     WEIGHTS_DIR,
@@ -241,14 +242,14 @@ def test_autobackend_memory_format(tmp_path):
 
     cpu_supported = (
         TORCH_1_13
-        and platform.machine() in {"AMD64", "x86_64", "aarch64"}
+        and platform.machine() in {"AMD64", "x86_64", "aarch64", "arm64"}
         and torch.backends.mkldnn.is_available()
         and torch.backends.mkldnn.enabled
     )
     for channels_last in (None, False, True):
         model = torch.nn.Sequential(torch.nn.Conv2d(3, 4, 3))
         backend = AutoBackend(model=model, device=torch.device("cpu"), channels_last=channels_last)
-        expected = cpu_supported and (channels_last is True or (channels_last is None and (LINUX or WINDOWS)))
+        expected = cpu_supported and (channels_last is True or (channels_last is None and (ARM64 or not MACOS)))
         assert model[0].weight.is_contiguous(memory_format=torch.channels_last) is expected
         assert backend(torch.zeros(1, 3, 32, 32)).shape == (1, 4, 30, 30)
     if hasattr(torch, "inference_mode"):
@@ -2543,7 +2544,10 @@ def test_load_yolo_dota_whitespace_lines(tmp_path):
 
 
 def test_ocr(tmp_path):
-    """Test native YOLO26-OCR inference, line grouping, checkpoint metadata, and JSON export with yolo26n-ocr.pt."""
+    """Test native YOLO26-OCR inference, line grouping, checkpoint metadata, JSON, and Markdown with yolo26n-ocr.pt."""
+    import pickle
+
+    from ultralytics.engine.results import Results
     from ultralytics.models.yolo.ocr import OCRPredictor
 
     polygons = np.array(
@@ -2558,11 +2562,26 @@ def test_ocr(tmp_path):
     model = YOLO(WEIGHTS_DIR / "yolo26n-ocr.pt")
     assert model.task == "ocr"
     assert model.ckpt.get("format") == "yolo26-ocr-v1"
-    assert not ({"detector", "detail_stem", "p2_lin", "head"} & model.ckpt.keys())
+    assert not ({"detector", "detail_stem", "p2_lin", "head", "document"} & model.ckpt.keys())
     saved = tmp_path / "ocr.pt"
     model.save(saved)
-    assert YOLO(saved).ckpt.get("format") == "yolo26-ocr-v1"
+    reloaded = YOLO(saved)
+    assert reloaded.ckpt.get("format") == "yolo26-ocr-v1"
     result = model(SOURCE, imgsz=320, verbose=False)[0]
     assert result.texts is not None and result.obb is not None
     assert result.plot().shape == result.orig_img.shape
     assert result.to_json()
+    if result.blocks is not None:  # published weights with document heads, on torch>=2.0
+        assert reloaded(SOURCE, imgsz=320, verbose=False)[0].to_markdown() == result.to_markdown()
+
+    calls = []
+    blocks = [
+        {"type": "title", "level": 1, "text": "Report"},
+        {"type": "formula", "text": "E = mc^2"},
+        {"type": "page_footer", "text": "1"},
+    ]
+    lazy = Results(result.orig_img, path="", names={}, texts=[], blocks=lambda: calls.append(1) or blocks)
+    assert "Report" not in repr(lazy) and not calls  # printing results must not parse the page
+    unpickled = pickle.loads(pickle.dumps(lazy.cpu()))
+    assert unpickled.to_markdown() == "# Report\n\n$$\nE = mc^2\n$$\n\n1"
+    assert unpickled.to_markdown(headers_footers=False) == "# Report\n\n$$\nE = mc^2\n$$"

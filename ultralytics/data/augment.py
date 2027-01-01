@@ -921,7 +921,8 @@ class CutMix(BaseMixTransform):
             labels (dict[str, Any]): Input labels dictionary.
 
         Returns:
-            (dict[str, Any]): Parameters with 'skip' if skipped, otherwise 'mix_labels', 'area', 'indexes2', 'w', and 'h'.
+            (dict[str, Any]): Parameters with 'skip' if skipped, otherwise 'mix_labels', 'area', 'indexes2', 'w', and
+                'h'.
         """
         h, w = labels["img"].shape[:2]
         cut_areas = np.asarray([self._rand_bbox(w, h) for _ in range(self.num_areas)], dtype=np.float32)

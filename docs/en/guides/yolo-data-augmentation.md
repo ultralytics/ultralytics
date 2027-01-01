@@ -224,6 +224,8 @@ Each run draws new random values, so run it a few times. Check that boxes still 
 
 ## Geometric Transformations
 
+One in five images is only shifted by whole pixels, without rotation, scaling, shear, or perspective, so that the model also trains on images as sharp as those in validation. A `scale` range that excludes `1.0` turns this off. Classification training uses its own random crops instead.
+
 !!! tip "Validate on tiles like those used at deployment"
 
     Cropping around each annotation can teach a model to expect objects near the center, even with augmentation. A validation set cropped the same way can hide this bias. Validate on held-out tiles cut as they will be at deployment. If those tiles are unavailable, shift validation images and labels together by a fixed offset and compare metrics. Keep objects fully visible and reflect only background into the gap.
@@ -257,7 +259,7 @@ Each run draws new random values, so run it a few times. Check that boxes still 
 
 - **Range**: `0.0` - `1.0` as a float, or an explicit `(min, max)` tuple
 - **Default**: `{{ scale }}`
-- **Usage**: Resizes images by a random factor within the specified range. As a float, the `scale` hyperparameter defines the scaling gain, with the final factor randomly chosen between `1-scale` and `1+scale`. For example, with `scale=0.5`, the scaling is randomly selected within `0.5` to `1.5`. As a tuple, `scale` sets that range directly, so `scale=(0.5, 2.0)` samples the factor between `0.5` and `2.0`. If the range includes `1.0`, one in five images is only shifted by whole pixels, without scaling, rotation, shear, or perspective, so that the model also trains on images as sharp as those in validation.
+- **Usage**: Resizes images by a random factor within the specified range. As a float, the `scale` hyperparameter defines the scaling gain, with the final factor randomly chosen between `1-scale` and `1+scale`. For example, with `scale=0.5`, the scaling is randomly selected within `0.5` to `1.5`. As a tuple, `scale` sets that range directly, so `scale=(0.5, 2.0)` samples the factor between `0.5` and `2.0`.
 - **Purpose**: Enables models to handle objects at different distances and sizes. For example, in autonomous driving applications, vehicles can appear at various distances from the camera, requiring the model to recognize them regardless of their size.
 - **Ultralytics' implementation**: [RandomPerspective](../reference/data/augment.md#ultralytics.data.augment.RandomPerspective)
 - **Note**:

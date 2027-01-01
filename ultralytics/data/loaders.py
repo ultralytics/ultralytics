@@ -411,7 +411,7 @@ class LoadImagesAndVideos:
         source_path = path
         parent = None
         if isinstance(path, (str, Path)) and Path(path).suffix.lower() in {".txt", ".csv"}:  # txt/csv file with sources
-            parent, content = Path(path).parent, Path(path).read_text(encoding="utf-8")
+            parent, content = Path(path).parent, Path(path).read_text(encoding="utf-8-sig")
             if Path(path).suffix.lower() == ".txt":
                 path = content.splitlines()
             else:

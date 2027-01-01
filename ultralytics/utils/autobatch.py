@@ -39,8 +39,10 @@ def check_train_batch_size(
 
     Notes:
         If 0.0 < batch < 1.0, it's used as the fraction of available GPU memory to use.
-        Otherwise, a default fraction of 0.6 is used.
+        Otherwise, a default fraction of 0.6 is used, and batches above 64 keep at least 16 steps per epoch.
     """
+    if batch < 0:
+        dataset_size = min(dataset_size, max(64, dataset_size // 16))
     with autocast(enabled=amp, device=next(model.parameters()).device.type):
         return autobatch(
             deepcopy(model).train(),

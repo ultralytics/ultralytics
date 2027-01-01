@@ -224,7 +224,7 @@ Each run draws new random values, so run it a few times. Check that boxes still 
 
 ## Geometric Transformations
 
-One in five images is only shifted by whole pixels, without rotation, scaling, shear, or perspective, so that the model also trains on images as sharp as those in validation. A `scale` range that excludes `1.0` turns this off. Classification training uses its own random crops instead.
+One in four images is only shifted by whole pixels, without rotation, scaling, shear, or perspective, so that the model also trains on images as sharp as those in validation. A `scale` range that excludes `1.0` turns this off. Classification training uses its own random crops instead.
 
 !!! tip "Validate on tiles like those used at deployment"
 

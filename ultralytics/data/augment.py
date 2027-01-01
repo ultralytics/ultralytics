@@ -1024,7 +1024,7 @@ class RandomPerspective(BaseTransform):
 
     This class applies random rotations, translations, scaling, shearing, and perspective transformations to images and
     their associated bounding boxes, segments, and keypoints. It can be used as part of an augmentation pipeline for
-    object detection and instance segmentation tasks. If the scale range includes 1.0, one in five images is only
+    object detection and instance segmentation tasks. If the scale range includes 1.0, one in four images is only
     shifted by whole pixels, so that its pixels are not interpolated.
 
     Attributes:
@@ -1130,7 +1130,7 @@ class RandomPerspective(BaseTransform):
         T[1, 2] = random.uniform(0.5 - self.translate, 0.5 + self.translate) * size[1]  # y translation (pixels)
         T[:2, 2] = np.round(T[:2, 2] + C[:2, 2]) - C[:2, 2]  # whole pixels, a shift alone does not blur the image
 
-        if lo <= 1 <= hi and random.random() < 0.2:  # shift only, to keep some images as sharp as in val
+        if lo <= 1 <= hi and random.random() < 0.25:  # shift only, to keep some images as sharp as in val
             return T @ C, 1.0
 
         # Combined rotation matrix

@@ -35,6 +35,7 @@ def onnx2deepx(
     """
     # dx_com requires GUI opencv-python, which would replace headless OpenCV, so install its other requirements only
     check_requirements("dx_com>=2.5.0", cmds="--no-deps")
+    check_requirements("packaging")
     check_requirements(
         [
             f"{r.name}{r.specifier.partition(';')[0].strip()}"

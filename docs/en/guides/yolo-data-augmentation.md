@@ -224,6 +224,8 @@ Each run draws new random values, so run it a few times. Check that boxes still 
 
 ## Geometric Transformations
 
+One in four images is only shifted by whole pixels, without rotation, scaling, shear, or perspective, so that the model also trains on images as sharp as those in validation. A `scale` range that excludes `1.0` turns this off. Classification training uses its own random crops instead.
+
 !!! tip "Validate on tiles like those used at deployment"
 
     Cropping around each annotation can teach a model to expect objects near the center, even with augmentation. A validation set cropped the same way can hide this bias. Validate on held-out tiles cut as they will be at deployment. If those tiles are unavailable, shift validation images and labels together by a fixed offset and compare metrics. Keep objects fully visible and reflect only background into the gap.

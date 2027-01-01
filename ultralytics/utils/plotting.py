@@ -782,7 +782,8 @@ def _obb_crops(im: np.ndarray, boxes: np.ndarray) -> list[np.ndarray]:
     sizes = np.maximum(1, np.rint(np.linalg.norm(p[:, :1] - p[:, [3, 1]], axis=2)).astype(int))
     crops = []
     for corners, (w, h) in zip(p, sizes):
-        matrix = cv2.getAffineTransform(corners[:3], np.float32([[w, h], [w, 0], [0, 0]]))
+        # Corners start at the outer edge of the first pixel, but cv2 warps start at its center
+        matrix = cv2.getAffineTransform(corners[:3] - 0.5, np.float32([[w, h], [w, 0], [0, 0]]) - 0.5)
         crops.append(cv2.warpAffine(im, matrix, (w, h)).reshape(h, w, -1))
     return crops
 

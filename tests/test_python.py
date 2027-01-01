@@ -4,6 +4,7 @@ import contextlib
 import csv
 import os
 import platform
+import random
 import shutil
 import tarfile
 import zipfile
@@ -1927,12 +1928,12 @@ def test_utils_ops():
         {"scale": 0.0, "degrees": 45.0, "shear": 5.0, "perspective": 0.0002},
     ],
 )
-def test_random_perspective_labels_follow_pixels(monkeypatch, kwargs):
+def test_random_perspective_labels_follow_pixels(kwargs):
     """Warped boxes, segments, keypoints and dense maps must stay centered on the object seen in the warped image."""
     from ultralytics.data.augment import RandomPerspective
     from ultralytics.utils.instance import Instances
 
-    monkeypatch.setattr("random.uniform", lambda a, b: b)  # exactly the requested angle and scale
+    random.seed(0)
     x, y = np.meshgrid(np.arange(320) + 0.5, np.arange(320) + 0.5)  # pixel centers, as pixel i covers [i, i + 1]
     dist = np.hypot(x - 170, y - 150)  # a soft disk at (170, 150)
     t = np.linspace(0, 2 * np.pi, 100, endpoint=False)
@@ -1960,6 +1961,21 @@ def test_random_perspective_labels_follow_pixels(monkeypatch, kwargs):
         assert np.abs(center(out["depth"]) - true).max() < 0.3
         if len(segments):
             assert np.abs(instances.segments[0].mean(0) - true).max() < 0.1
+
+
+@pytest.mark.parametrize("angle", [0, 30, 44, 120])
+def test_obb_crops_centered(angle):
+    """An object at the center of an oriented box must be at the center of its crop."""
+    from ultralytics.utils.ops import xywhr2xyxyxyxy
+    from ultralytics.utils.plotting import _obb_crops
+
+    x, y = np.meshgrid(np.arange(200) + 0.5, np.arange(200) + 0.5)  # pixel centers, as pixel i covers [i, i + 1]
+    im = (255 * np.clip(10.5 - np.hypot(x - 100, y - 90), 0, 1)).astype(np.uint8)  # a soft disk at (100, 90)
+    box = xywhr2xyxyxyxy(np.array([[100, 90, 60, 40, np.deg2rad(angle)]], np.float32))
+    crop = _obb_crops(im, box)[0][..., 0].astype(float)
+    h, w = crop.shape
+    center = [(crop.sum(0) * (np.arange(w) + 0.5)).sum(), (crop.sum(1) * (np.arange(h) + 0.5)).sum()] / crop.sum()
+    assert np.abs(center - [w / 2, h / 2]).max() < 0.1
 
 
 def test_scale_coords_nonuniform_letterbox():

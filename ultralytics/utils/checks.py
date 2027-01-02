@@ -53,12 +53,25 @@ from ultralytics.utils import (
     env_bool,
     is_github_action_running,
     is_online,
-    is_pip_package,
     url2file,
 )
 from ultralytics.utils.files import missing_path_hint
 
 REMOTE_FILE_PREFIXES = ("https://", "http://", "rtsp://", "rtmp://", "tcp://", "ul://", "gs://", "hf://")
+MARKER_ENV = {  # PEP 508 environment marker variables
+    "implementation_name": sys.implementation.name,
+    "implementation_version": "{}.{}.{}".format(*sys.implementation.version),
+    "os_name": os.name,
+    "platform_machine": platform.machine(),
+    "platform_python_implementation": platform.python_implementation(),
+    "platform_release": platform.release(),
+    "platform_system": platform.system(),
+    "platform_version": platform.version(),
+    "python_full_version": PYTHON_VERSION,
+    "python_implementation": platform.python_implementation(),
+    "python_version": "{}.{}".format(*sys.version_info),
+    "sys_platform": sys.platform,
+}
 
 
 def normalize_platform_uri(uri):
@@ -147,6 +160,47 @@ def resolve_platform_uri(uri, hard=True):
     return None
 
 
+def evaluate_marker(marker, extra=""):
+    """Evaluate a PEP 508 environment marker against the current environment.
+
+    Args:
+        marker (str): Environment marker, e.g. "python_version >= '3.11' and platform_system != 'Darwin'".
+        extra (str, optional): Name of the optional extra being evaluated.
+
+    Returns:
+        (bool): True if the marker applies to the current environment, False otherwise.
+    """
+
+    def compare(match):
+        """Return ' 1 ' or ' 0 ' for a single comparison."""
+        left, op, right = match.groups()
+        a, b = (
+            x[1:-1] if x[0] in "'\"" else extra if x == "extra" else MARKER_ENV[x.replace(".", "_")]
+            for x in (left, right)
+        )
+        if "extra" in {left, right}:  # extra names are equal regardless of case and -_. separators
+            a, b = (re.sub(r"[-_.]+", "-", x).lower() for x in (a, b))
+        if op.endswith("in"):
+            result = (a in b) == (op == "in")
+        elif ("version" in left + right or "release" in left + right) and a[:1].isdigit() and b[:1].isdigit():
+            result = check_version(a, f"{op}{b}")
+        else:
+            result = a != b if op == "!=" else "=" in op and a == b
+        return f" {result:d} "
+
+    def reduce(expression):
+        """Return '1' if any 'or' group has only true comparisons, otherwise '0'."""
+        return str(int(any(all(x.strip() == "1" for x in g.split("and")) for g in expression.split("or"))))
+
+    operand = r"""('[^']*'|"[^"]*"|[\w.]+)"""
+    marker = re.sub(rf"{operand}\s*([<>=!~]+|not\s+in\b|in\b)\s*{operand}", compare, marker)
+    while "(" in marker:
+        marker, n = re.subn(r"\(([^()]*)\)", lambda m: reduce(m[1]), marker)
+        if not n:
+            return False  # unbalanced parentheses
+    return reduce(marker) == "1"
+
+
 def parse_requirements(file_path=ROOT.parent / "requirements.txt", package="", extra=""):
     """Parse a requirements.txt file, ignoring lines that start with '#' and any text after '#'.
 
@@ -165,19 +219,10 @@ def parse_requirements(file_path=ROOT.parent / "requirements.txt", package="", e
         >>> parse_requirements(package="ultralytics")
     """
     if package:
-        if not is_pip_package("packaging"):
-            check_requirements("packaging")
-        if is_pip_package("packaging"):
-            from packaging.markers import Marker
-        else:
-            LOGGER.warning("Install packaging to include conditional dependencies in the report.")
-            Marker = None
-
         requires = [
             x.partition(";")[0]
             for x in metadata.distribution(package).requires or ()  # None when no requirements are declared
-            if ("extra == " in x) == bool(extra)
-            and (";" not in x or (Marker and Marker(x.partition(";")[2]).evaluate({"extra": extra})))
+            if ("extra == " in x) == bool(extra) and (";" not in x or evaluate_marker(x.partition(";")[2], extra))
         ]
     else:
         requires = Path(file_path).read_text().splitlines()
@@ -375,14 +420,8 @@ def check_version(
         return True
 
     req, _, marker = required.partition(";")
-    if "sys_platform" in marker:  # i.e. required='<2.4.0,>=1.8.0; sys_platform == "win32"'
-        matched = (
-            (WINDOWS and "win32" in marker)
-            or (LINUX and "linux" in marker)
-            or (MACOS and ("macos" in marker or "darwin" in marker))
-        )
-        if matched == bool(re.search(r"sys_platform\s*!=", marker)):
-            return True
+    if marker and not evaluate_marker(marker):  # i.e. required='<2.4.0,>=1.8.0; sys_platform == "win32"'
+        return True
 
     result = True
     c = parse_version(current)  # '1.2.3' -> (1, 2, 3)
@@ -639,8 +678,6 @@ def check_requirements(requirements=ROOT.parent / "requirements.txt", exclude=()
             name, required = match[1], match[3].strip() if match[3] else ""
             try:
                 if not check_version(metadata.version(name), required):
-                    continue
-                if match[2] and not check_requirements("packaging", install=install):  # extra markers
                     continue
                 if all(
                     metadata.version(x.name)  # raises PackageNotFoundError while a requested extra is not installed

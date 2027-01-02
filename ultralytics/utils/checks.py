@@ -303,7 +303,8 @@ def check_imgsz(imgsz, stride=32, min_dim=1, max_dim=2, floor=0):
         (list[int] | int): Updated image size.
 
     Raises:
-        ValueError: If `imgsz` is an unparsable string, is negative or has more than `max_dim` dimensions when `max_dim` != 1.
+        ValueError: If `imgsz` is an unparsable string, is negative, or has more than `max_dim` dimensions when
+            `max_dim` != 1.
         TypeError: If `imgsz` is not an int, list, tuple, or str.
     """
     # Convert stride to integer if it is a tensor

@@ -123,11 +123,9 @@ class RegionCounter(BaseSolution):
         annotator = SolutionAnnotator(im0, line_width=self.line_width)
         self.region_counts = {region["name"]: 0 for region in self.counting_regions}
 
-        for box, label, color in self.labeled_boxes():
-            annotator.box_label(box, label=label, color=color)
+        self._draw_boxes(annotator)
         if self.counting_regions and len(self.boxes):
-            centers = self._box_centers()
-            for region, cnt in zip(self.counting_regions, self._count_inside(self.tests, centers)):
+            for region, cnt in zip(self.counting_regions, self._count_inside(self.tests, self._box_centers())):
                 region["counts"] = cnt
                 self.region_counts[region["name"]] = cnt
 

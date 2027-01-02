@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import math
 from collections import Counter, defaultdict
-from collections.abc import Iterator
 from functools import cached_property, lru_cache, partial
+from itertools import repeat
 from typing import Any
 
 import cv2
@@ -144,12 +144,11 @@ class BaseSolution:
         name = ("" if track_id is None else f"{track_id} ") + (cls if isinstance(cls, str) else self.names[cls])
         return (f"{name} {conf:.2f}" if self.show_conf else name) if self.show_labels else None
 
-    def labeled_boxes(self) -> Iterator[tuple[Any, str | None, tuple[int, int, int]]]:
-        """Yield each box with its label and color, using the class color when `tracker=None` leaves no track IDs."""
-        ids = self.track_ids or [None] * len(self.boxes)
-        for box, track_id, cls, conf in zip(self.boxes, ids, self.clss, self.confs):
-            color = colors(cls if track_id is None else track_id, True)
-            yield box, self.adjust_box_label(cls, conf, track_id), color
+    def _draw_boxes(self, annotator: SolutionAnnotator, color_by_class: bool = False) -> None:
+        """Draw detected or tracked boxes with labels, using class colors when untracked or `color_by_class` is set."""
+        for box, cls, conf, track_id in zip(self.boxes, self.clss, self.confs, self.track_ids or repeat(None)):
+            color = colors(cls if color_by_class or track_id is None else track_id, True)
+            annotator.box_label(box, label=self.adjust_box_label(cls, conf, track_id), color=color)
 
     def extract_tracks(self, im0: np.ndarray, **kwargs: Any) -> None:
         """Apply object tracking, or prediction when `tracker` is None, and extract boxes from an image or frame.

@@ -90,12 +90,10 @@ class Heatmap(ObjectCounter):
         if self.region is not None:
             self.annotator.draw_region(reg_pts=self.region, color=(104, 0, 123), thickness=self.line_width * 2)
 
-        # Iterate over bounding boxes, track ids and classes index
         for box in self.boxes:
             self.heatmap_effect(box)  # needs no track IDs, so also runs with tracker=None
         if self.region is not None:
-            for box, track_id, cls in zip(self.boxes, self.track_ids, self.clss):
-                self._update_counts(box, track_id, cls)
+            self._update_counts()
 
         plot_im = self.annotator.result()
         if self.region is not None:

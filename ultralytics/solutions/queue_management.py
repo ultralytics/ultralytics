@@ -61,8 +61,7 @@ class QueueManager(BaseSolution):
         annotator = SolutionAnnotator(im0, line_width=self.line_width)  # Initialize annotator
         annotator.draw_region(reg_pts=self.region, color=self.rect_color, thickness=self.line_width * 2)  # Draw region
 
-        for box, label, color in self.labeled_boxes():
-            annotator.box_label(box, label=label, color=color)
+        self._draw_boxes(annotator)
         if self.region_length >= 3 and len(self.boxes):
             self.counts = self._count_inside(self.tests, self._box_centers())[0]
 

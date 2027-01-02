@@ -74,9 +74,7 @@ class TrackZone(BaseSolution):
         # Draw the region boundary
         cv2.polylines(annotator.im, [self.region], isClosed=True, color=(255, 255, 255), thickness=self.line_width * 2)
 
-        # Draw bounding boxes and labels
-        for box, label, color in self.labeled_boxes():
-            annotator.box_label(box, label=label, color=color)
+        self._draw_boxes(annotator)
 
         plot_im = annotator.result()
         self.display_output(plot_im)  # Display output with base class function

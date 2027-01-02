@@ -54,9 +54,8 @@ class VisionEye(BaseSolution):
         self.extract_tracks(im0)  # Extract tracks (bounding boxes and classes)
         annotator = SolutionAnnotator(im0, self.line_width)
 
-        for box, label, color in self.labeled_boxes():
-            # Annotate the image with bounding boxes, labels, and vision mapping
-            annotator.box_label(box, label=label, color=color)
+        self._draw_boxes(annotator)
+        for box in self.boxes:
             annotator.visioneye(self.get_enclosing_box(box), self.vision_point)
 
         plot_im = annotator.result()

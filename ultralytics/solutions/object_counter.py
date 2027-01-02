@@ -8,7 +8,6 @@ from typing import Any
 import cv2
 
 from ultralytics.solutions.solutions import BaseSolution, SolutionAnnotator, SolutionResults
-from ultralytics.utils.plotting import colors
 
 
 class ObjectCounter(BaseSolution):
@@ -135,11 +134,12 @@ class ObjectCounter(BaseSolution):
             self.classwise_count[self.names[cls]]["OUT"] += 1
         self.counted_ids.add(track_id)
 
-    def _update_counts(self, box, track_id: int, cls: int) -> None:
-        """Store the track's new position and count the object if it moved across the region."""
-        self.store_tracking_history(track_id, box)
-        line = self.track_line
-        self.count_objects(line[-1], track_id, line[-2] if len(line) > 1 else None, cls)
+    def _update_counts(self) -> None:
+        """Store each track's position and count objects that moved across the region."""
+        for box, track_id, cls in zip(self.boxes, self.track_ids, self.clss):
+            self.store_tracking_history(track_id, box)
+            line = self.track_line
+            self.count_objects(line[-1], track_id, line[-2] if len(line) > 1 else None, cls)
 
     def forget_tracks(self, track_ids: list[int]) -> None:
         """Drop retired IDs from `counted_ids` so it doesn't grow across a 24/7 stream (see BaseSolution).
@@ -200,10 +200,8 @@ class ObjectCounter(BaseSolution):
             reg_pts=self.region, color=(104, 0, 123), thickness=self.line_width * 2
         )  # Draw region
 
-        for (box, label, _), cls in zip(self.labeled_boxes(), self.clss):
-            self.annotator.box_label(box, label=label, color=colors(cls, True))
-        for box, track_id, cls in zip(self.boxes, self.track_ids, self.clss):  # IN/OUT counts need track IDs
-            self._update_counts(box, track_id, cls)
+        self._draw_boxes(self.annotator, color_by_class=True)
+        self._update_counts()  # IN/OUT counts need track IDs
 
         plot_im = self.annotator.result()
         self.display_counts(plot_im)  # Display the counts on the frame

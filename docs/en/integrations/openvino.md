@@ -172,7 +172,7 @@ For the arguments shared by all formats, see the [Export mode documentation](../
         yolo predict model=yolo26n_int8_openvino_model source='https://ultralytics.com/images/bus.jpg'
         ```
 
-In the [benchmarks](#openvino-yolo26-benchmarks), INT8 models ran 1.02 to 1.33 times faster than FP32 on a server CPU and lost 0.5 to 0.9 mAP on COCO val2017. On Intel Core Ultra CPUs INT8 ran 1.2 to 3.8 times faster than FP32. Validate an INT8 model on your own data before you deploy it.
+In the [benchmarks](#openvino-yolo26-benchmarks) (measured before Ultralytics 8.4.269 improved OpenVINO INT8 exports), INT8 models ran 1.02 to 1.33 times faster than FP32 on a server CPU and lost 0.5 to 0.9 mAP on COCO val2017. On Intel Core Ultra CPUs INT8 ran 1.2 to 3.8 times faster than FP32. Re-measure and validate an INT8 model on your own data before you deploy it.
 
 ## Output Format
 

@@ -166,8 +166,8 @@ def non_ascii_shape_inference(file):
     # Remove once the minimum ONNX version includes a fix for https://github.com/onnx/onnx/issues/9057
     infer_shapes_path = onnx.shape_inference.infer_shapes_path
     if WINDOWS and not f"{file}{tempfile.gettempdir()}".isascii():
-        onnx.shape_inference.infer_shapes_path = lambda src, dst: onnx.save(
-            onnx.shape_inference.infer_shapes(onnx.load(src)), dst
+        onnx.shape_inference.infer_shapes_path = lambda model_path, output_path="", *args, **kwargs: onnx.save(
+            onnx.shape_inference.infer_shapes(onnx.load(model_path), *args, **kwargs), output_path or model_path
         )
     try:
         yield

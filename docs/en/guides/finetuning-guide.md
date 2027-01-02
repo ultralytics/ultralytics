@@ -93,7 +93,7 @@ Larger models have more capacity but also more parameters to update, which can i
 
 The default `optimizer=auto` setting selects the optimizer and learning rate based on the number of training iterations, counted as ⌈images / max(`batch`, `nbs`)⌉ × epochs (`nbs` is 64 by default):
 
-- **10,000 iterations or fewer** (small datasets or few epochs): AdamW with lr=0.01/(4 + number of classes)
+- **10,000 iterations or fewer** (small datasets or few epochs): AdamW with lr=0.01/(4 + number of classes), lowered when a short run accumulates fewer batches per step to reach 400 optimizer steps
 - **More than 10,000 iterations** (large datasets): [MuSGD](../reference/optim/muon.md) (a [hybrid Muon+SGD optimizer](https://www.ultralytics.com/blog/how-ultralytics-yolo26-trains-smarter-with-progloss-stal-and-musgd)) with lr=0.01
 - **Any length with `quantize=8`** ([quantization-aware training](quantization-aware-training.md)): AdamW with lr=0.000001
 

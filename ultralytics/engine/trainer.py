@@ -25,7 +25,7 @@ from torch import distributed as dist
 from torch import nn, optim
 
 from ultralytics import __version__
-from ultralytics.cfg import _YOLO_CLI_COMMAND, get_cfg, get_save_dir
+from ultralytics.cfg import _YOLO_CLI_COMMAND, TRACK_TASKS, get_cfg, get_save_dir
 from ultralytics.data.utils import check_cls_dataset, check_det_dataset, convert_ndjson_to_yolo_if_needed
 from ultralytics.nn.distill_model import DistillationModel
 from ultralytics.nn.tasks import RTDETRDetectionModel, load_checkpoint
@@ -363,8 +363,10 @@ class BaseTrainer:
 
         # Check imgsz
         gs = max(int(self.model.stride.max() if hasattr(self.model, "stride") else 32), 32)  # grid size (max stride)
-        self.args.imgsz = check_imgsz(self.args.imgsz, stride=gs, floor=gs, max_dim=1)
         self.stride = gs  # for multiscale training
+        if str(self.args.imgsz) == "-1" and self.args.task in TRACK_TASKS:
+            self.args.imgsz = self.auto_imgsz()
+        self.args.imgsz = check_imgsz(self.args.imgsz, stride=gs, floor=gs, max_dim=1)
 
         # Prepare the final module structure before compile, DDP, and EMA wrap it.
         if self.args.quantize == 8:
@@ -734,6 +736,30 @@ class BaseTrainer:
         for loader in (self.train_loader, self.test_loader):
             if hasattr(loader, "close"):
                 loader.close()  # shut down persistent dataloader workers so none survive to interpreter exit
+
+    def auto_imgsz(self) -> int:
+        """Return a training size that enlarges small objects, for `imgsz=-1`.
+
+        The size grows with the square root of 94 pixels over the median object size at 640 pixels, which spends the
+        extra compute on datasets with small objects only.
+
+        Returns:
+            (int): Training size, at least that of the pretrained model, above that at most 1024 and the median image
+                size, rounded to the model stride.
+        """
+        imgsz = check_imgsz(getattr(self.model, "ckpt_imgsz", None) or DEFAULT_CFG.imgsz, stride=self.stride, max_dim=1)
+        if self.args.tile or imgsz >= 1024:  # tiles keep the image resolution
+            return imgsz
+        with torch_distributed_zero_first(LOCAL_RANK), override_configs(self.args, {"cache": False, "imgsz": imgsz}):
+            dataset = self.build_dataset(self.data["train"], mode="train", batch=16)
+        labels = [x for d in getattr(dataset, "datasets", [dataset]) for x in d.labels]
+        wh = np.concatenate([x["bboxes"][:, 2:] * x["shape"][::-1] / max(x["shape"]) for x in labels])
+        if len(size := wh.prod(1)[wh.all(1)] ** 0.5):
+            size = 640 * (94 / (640 * np.median(size))) ** 0.5  # from the median object in pixels at 640
+            size = min(size, 1024, np.median([max(x["shape"]) for x in labels]))
+            imgsz = max(imgsz, round(size / self.stride) * self.stride)
+        LOGGER.info(f"{colorstr('AutoImgsz: ')}using imgsz={imgsz} for {len(wh)} objects in {len(labels)} images")
+        return imgsz
 
     def auto_batch(self):
         """Calculate optimal batch size based on model, dataset and device memory constraints."""

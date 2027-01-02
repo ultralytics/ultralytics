@@ -61,7 +61,7 @@ SOLUTION_MAP = {
 # Define valid tasks and modes, ordered as they appear across the docs and Ultralytics Platform
 MODES = ("train", "val", "predict", "export", "track", "benchmark")
 TASKS = ("detect", "segment", "semantic", "depth", "classify", "pose", "obb")
-TRACK_TASKS = ("detect", "segment", "pose", "obb")  # tasks whose results carry boxes, so mode=track accepts them
+TRACK_TASKS = ("detect", "segment", "pose", "obb")  # tasks with boxes, for mode=track and training with imgsz=-1
 TASK2DATA = {
     "detect": "coco8.yaml",
     "segment": "coco8-seg.yaml",

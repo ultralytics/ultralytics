@@ -404,8 +404,8 @@ def check_cfg(cfg: dict, hard: bool = True) -> None:
 
     This function validates the types and values of configuration arguments, ensuring correctness and converting them if
     necessary. It checks for specific key types defined in global variables such as `CFG_FLOAT_KEYS`,
-    `CFG_FRACTION_KEYS`, `CFG_INT_KEYS`, `CFG_BOOL_KEYS`, and `CFG_STR_KEYS`, plus the `scale`, `tile`, `imgsz`,
-    `compile`, `amp`, and `quantize` arguments.
+    `CFG_FRACTION_KEYS`, `CFG_INT_KEYS`, `CFG_BOOL_KEYS`, and `CFG_STR_KEYS`, plus the `scale`, `tile`, `compile`,
+    `amp`, and `quantize` arguments.
 
     Args:
         cfg (dict): Configuration dictionary to validate.
@@ -519,10 +519,6 @@ def check_cfg(cfg: dict, hard: bool = True) -> None:
                 s = [v, v] if isinstance(v, int) else v
                 if not (isinstance(s, (list, tuple)) and len(s) == 2 and all(isinstance(x, int) and x > 0 for x in s)):
                     raise ValueError(f"'{k}={v}' is invalid. Valid '{k}' values are False, True, an int or [h, w] > 0.")
-            elif k == "imgsz" and str(v) == "-1":
-                if cfg.get("mode") != "train" or cfg.get("task") not in TRACK_TASKS:
-                    raise ValueError(f"'{k}=-1' is only valid for training a {', '.join(TRACK_TASKS)} model.")
-                cfg[k] = -1
             elif k == "compile" and not isinstance(v, (bool, str)):  # False=off, True="default", or a mode string
                 if hard:
                     raise TypeError(

@@ -303,7 +303,7 @@ def check_imgsz(imgsz, stride=32, min_dim=1, max_dim=2, floor=0):
         (list[int] | int): Updated image size.
 
     Raises:
-        ValueError: If `imgsz` is an unparsable string or has more than `max_dim` dimensions when `max_dim` != 1.
+        ValueError: If `imgsz` is an unparsable string, is negative or has more than `max_dim` dimensions when `max_dim` != 1.
         TypeError: If `imgsz` is not an int, list, tuple, or str.
     """
     # Convert stride to integer if it is a tensor
@@ -327,6 +327,9 @@ def check_imgsz(imgsz, stride=32, min_dim=1, max_dim=2, floor=0):
             f"'imgsz={imgsz}' is of invalid type {type(imgsz).__name__}. "
             f"Valid imgsz types are int i.e. 'imgsz=640' or list i.e. 'imgsz=[640,640]'"
         )
+
+    if min(imgsz, default=0) < 0:
+        raise ValueError(f"'imgsz={imgsz}' is invalid, only training a model with boxes accepts 'imgsz=-1'.")
 
     # Apply max_dim
     if len(imgsz) > max_dim:

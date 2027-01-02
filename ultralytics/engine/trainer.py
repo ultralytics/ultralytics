@@ -25,7 +25,7 @@ from torch import distributed as dist
 from torch import nn, optim
 
 from ultralytics import __version__
-from ultralytics.cfg import _YOLO_CLI_COMMAND, get_cfg, get_save_dir
+from ultralytics.cfg import _YOLO_CLI_COMMAND, TRACK_TASKS, get_cfg, get_save_dir
 from ultralytics.data.utils import check_cls_dataset, check_det_dataset, convert_ndjson_to_yolo_if_needed
 from ultralytics.nn.distill_model import DistillationModel
 from ultralytics.nn.tasks import RTDETRDetectionModel, load_checkpoint
@@ -364,7 +364,7 @@ class BaseTrainer:
         # Check imgsz
         gs = max(int(self.model.stride.max() if hasattr(self.model, "stride") else 32), 32)  # grid size (max stride)
         self.stride = gs  # for multiscale training
-        if self.args.imgsz == -1:
+        if str(self.args.imgsz) == "-1" and self.args.task in TRACK_TASKS:
             self.args.imgsz = self.auto_imgsz()
         self.args.imgsz = check_imgsz(self.args.imgsz, stride=gs, floor=gs, max_dim=1)
 

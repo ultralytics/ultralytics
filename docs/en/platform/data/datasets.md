@@ -10,7 +10,7 @@ keywords: Ultralytics Platform, datasets, dataset management, dataset versioning
 
 [Ultralytics Platform](https://platform.ultralytics.com) datasets hold the images, labels, and splits that make up your [training data](https://www.ultralytics.com/glossary/training-data). After upload, the platform processes images, labels, and statistics automatically.
 
-A dataset is marked ready to train once processing has completed and it has at least one image in the `train` split, at least one image in either the `val` or `test` split, and at least one labeled image. The dataset header shows a `Ready` badge when all three conditions are met, and a `Not Ready` badge otherwise — click the badge to see exactly which condition is missing. The badge counts images per split and labeled images, whatever task their labels are for (for depth, images with a paired depth map), so when you open the training dialog Platform also runs the checks **Start Training** does: a dataset other than depth needs class names (and a pose dataset a keypoint shape); a detect, segment, semantic, pose, or OBB dataset needs at least one label its task can train on (a box or rotated box for detect, a polygon rather than a box for segment and semantic); the `train` and `val` or `test` splits each need an image that processed without errors; a classification dataset needs labeled images in both; and a depth dataset needs depth-paired images (1 in `train`, 2 in `val`). If a check fails, the dialog shows the reason and keeps **Start Training** disabled, even when the badge reads `Ready`.
+A dataset is marked ready to train once processing has completed and it has at least one image in the `train` split, at least one image in either the `val` or `test` split, and at least one labeled image. The dataset header shows a `Ready` badge when all three conditions are met, and a `Not Ready` badge otherwise — click the badge to see exactly which condition is missing. The badge counts images per split and labeled images, whatever task their labels are for (for depth, images with a paired depth map), so when you open the training dialog Platform also runs the checks **Start Training** does: a dataset other than depth needs class names (and a pose dataset a keypoint shape); a detect, segment, semantic, pose, or OBB dataset needs at least one label in its `train` split that its task can train on (a box or rotated box for detect, a polygon rather than a box for segment and semantic); the `train` and `val` or `test` splits each need an image that processed without errors; a classification dataset needs labeled images in both; and a depth dataset needs depth-paired images (1 in `train`, 2 in `val`). If a check fails, the dialog shows the reason and keeps **Start Training** disabled, even when the badge reads `Ready`.
 
 ## Collect Images with Agents
 
@@ -250,7 +250,9 @@ The Platform supports [Ultralytics YOLO](../../datasets/detect/index.md#ultralyt
 
     When an archive contains several YAML files, Platform prefers standard names (`data.yaml`, `data.yml`, `dataset.yaml`, `dataset.yml`) closest to the archive root. Keep one clearly named YAML per archive to avoid ambiguity.
 
-    In new imports into a segment or semantic dataset, such as an archive that mixes boxes and polygons, each plain box becomes a 4-corner polygon used for training (the connected [Label Studio](../integrations/label-studio.md) import brings only the polygons); a box with no area inside the image is dropped, and labels imported earlier stay as they are.
+    When a YOLO or COCO archive mixes boxes and polygons, a new dataset becomes a segment dataset if at least 1 in 20 labels is a polygon (for YOLO, of the first 100 label rows). With fewer, it becomes a detect dataset, which doesn't show or train on the polygons.
+
+    In new imports into a segment or semantic dataset, each plain box becomes a 4-corner polygon used for training (the connected [Label Studio](../integrations/label-studio.md) import brings only the polygons); a box with no area inside the image is dropped, and labels imported earlier stay as they are.
 
 !!! warning "Pascal VOC XML Is Not Imported"
 
@@ -727,9 +729,10 @@ Depth exports declare `"task": "depth"` and `"depth_scale": 1000` in the dataset
 `depth.url` for its paired plain uint16 PNG. Ultralytics downloads image and depth URLs concurrently and writes a
 training YAML with the same scale, so the NDJSON file can be passed directly to `model.train(data=...)`.
 
-The NDJSON file links to the images rather than containing them. To get the images and YOLO-format labels on your computer, pass the file, or the dataset's [`ul://` URI](#dataset-uri), straight to `model.train(data=...)` and Ultralytics downloads the images and builds the YOLO folders for you. To get the folders without training, download the dataset with the [Platform CLI](../../integrations/agent-skills.md#connect-the-platform-cli) and the `ultralytics` package:
+The NDJSON file links to the images rather than containing them. To get the images and YOLO-format labels on your computer, pass the file, or the dataset's [`ul://` URI](#dataset-uri), straight to `model.train(data=...)` and Ultralytics downloads the images and builds the YOLO folders for you. To get the folders without training, download the dataset with the [Platform CLI](../../integrations/agent-skills.md#connect-the-platform-cli) and the `ultralytics` package, after saving your [API key](../account/api-keys.md) once with `ul login`:
 
 ```bash
+ul login YOUR_API_KEY # once
 ul cloud download data=ul://username/datasets/my-dataset save_dir=datasets
 ```
 
@@ -1126,7 +1129,7 @@ Yes. Copy or cut images in one dataset and paste them into another dataset you c
 
 ### Can I download my dataset in YOLO format?
 
-Platform exports datasets as NDJSON, not as YOLO folders. `ul cloud download data=ul://username/datasets/my-dataset` downloads the images and builds the YOLO folders in one step. See [Export Dataset](#export-dataset) for other ways. [On Premise](../integrations/on-premise.md) datasets cannot be exported. To download only some of the images, such as one split or one class, see [Download Filtered Images](#download-filtered-images).
+Platform exports datasets as NDJSON, not as YOLO folders. Once `ul login YOUR_API_KEY` has saved your [API key](../account/api-keys.md), `ul cloud download data=ul://username/datasets/my-dataset` downloads the images and builds the YOLO folders in one step. See [Export Dataset](#export-dataset) for other ways. [On Premise](../integrations/on-premise.md) datasets cannot be exported. To download only some of the images, such as one split or one class, see [Download Filtered Images](#download-filtered-images).
 
 ### How does Platform split my images into train, val and test?
 
@@ -1182,6 +1185,7 @@ Yes:
 | Classes per dataset        | 25,000                        |
 | Annotations per image      | 10,000                        |
 | Coordinates per annotation | 10,000                        |
+| Class name                 | 100 characters                |
 | Dataset name               | 100 characters                |
 | Dataset description        | 1,000 characters              |
 | Custom metadata            | 500,000 serialized characters |

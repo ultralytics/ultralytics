@@ -6,7 +6,7 @@ import random
 import shutil
 from pathlib import Path
 
-from ultralytics.data.utils import IMG_FORMATS, img2label_paths
+from ultralytics.data.utils import IMG_FORMATS, _cls_dirs, img2label_paths
 from ultralytics.utils import DATASETS_DIR, LOGGER, TQDM
 
 
@@ -72,7 +72,7 @@ def split_classify_dataset(source_dir: str | Path, train_ratio: float = 0.8) -> 
     val_path.mkdir(exist_ok=True)
 
     # Process class directories
-    class_dirs = [d for d in source_path.iterdir() if d.is_dir()]
+    class_dirs = _cls_dirs(source_path)
     LOGGER.info(
         f"Splitting {source_path} ({len(class_dirs)} classes) into {train_ratio:.0%} train, {1 - train_ratio:.0%} val..."
     )

@@ -9,7 +9,7 @@ keywords: YOLO26, object blurring, real-time processing, privacy protection, fac
 
 ## What is Object Blurring?
 
-Object blurring with [Ultralytics YOLO26](https://github.com/ultralytics/ultralytics/) involves [applying a blurring effect](https://www.ultralytics.com/blog/how-yolov8-blurring-works-and-its-real-time-applications) to specific detected objects in an image or video. YOLO26 locates the objects in each frame, and the blur is applied only to the detected regions.
+Object blurring with [Ultralytics YOLO26](https://github.com/ultralytics/ultralytics) involves [applying a blurring effect](https://www.ultralytics.com/blog/how-yolov8-blurring-works-and-its-real-time-applications) to specific detected objects in an image or video. YOLO26 locates the objects in each frame, and the blur is applied only to the detected regions.
 
 <p align="center">
   <br>
@@ -129,7 +129,7 @@ Content creators can use YOLO26 to blur brand logos, copyrighted material, or in
 
 ### What is object blurring with Ultralytics YOLO26?
 
-Object blurring with [Ultralytics YOLO26](https://github.com/ultralytics/ultralytics/) involves automatically detecting and applying a blurring effect to specific objects in images or videos. This technique enhances privacy by concealing sensitive information while retaining relevant visual data. YOLO26's real-time processing capabilities make it suitable for applications requiring immediate privacy protection and selective focus adjustments.
+Object blurring with [Ultralytics YOLO26](https://github.com/ultralytics/ultralytics) involves automatically detecting and applying a blurring effect to specific objects in images or videos. This technique enhances privacy by concealing sensitive information while retaining relevant visual data. YOLO26's real-time processing capabilities make it suitable for applications requiring immediate privacy protection and selective focus adjustments.
 
 ### How can I implement real-time object blurring using YOLO26?
 

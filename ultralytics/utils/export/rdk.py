@@ -21,7 +21,7 @@ def onnx2rdk(
 
     Args:
         onnx_file (str | Path): Input ONNX model path (opset 11).
-        dataset (Iterable): INT8 calibration dataloader yielding batch dicts of uint8 RGB ``img`` tensors, batch 1.
+        dataset (Iterable): INT8 calibration dataloader yielding batch dicts of 0-1 RGB ``img`` tensors, batch 1.
         head (str | None, optional): ONNX node-name scope of the model head, e.g. ``"/model.23/"``. The BPU graph ends
             at the head's per-level output convolutions and the remaining box decode is saved as ``tail.onnx`` to run on
             the host in floating point.
@@ -49,7 +49,7 @@ def onnx2rdk(
     with tempfile.TemporaryDirectory() as scratch:  # hb_mapper drops logs and intermediate models in its CWD
         (Path(scratch) / "cal").mkdir()  # hb_mapper reads every file in the calibration directory
         for i, batch in enumerate(dataset):
-            batch["img"].float().numpy().tofile(f"{scratch}/cal/{i}.rgbchw")
+            (batch["img"] * 255).numpy().tofile(f"{scratch}/cal/{i}.rgbchw")
         onnx.save(model, f"{scratch}/model.onnx")
         if outputs:  # the compiled body keeps this output order, which the tail inputs share
             onnx.utils.extract_model(f"{scratch}/model.onnx", f"{scratch}/body.onnx", [graph.input[0].name], outputs)

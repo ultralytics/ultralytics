@@ -103,8 +103,10 @@ class SegmentationPredictor(DetectionPredictor):
             masks = rois, masks, shape
         result = Results(orig_img, path=img_path, names=self.model.names, boxes=pred[:, :6], masks=masks)
         if not keep.all():
-            result = result[keep]
+            result, pred = result[keep], pred[keep]
             feats = getattr(self, "_feats", None)
             if feats is not None and not isinstance(feats, torch.Tensor):
                 result._mask_keep = keep  # Anchor descriptors were sampled before mask filtering.
+        if self.args.mode == "track" and not self.args.tile and len(result):
+            result._mask_proto = proto, pred[:, 6:], img.shape[2:]
         return result

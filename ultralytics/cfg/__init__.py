@@ -28,9 +28,9 @@ from ultralytics.utils import (
     RANK,
     ROOT,
     SETTINGS,
-    SETTINGS_FILE,
     STR_OR_PATH,
     TESTS_RUNNING,
+    WINDOWS,
     YAML,
     IterableSimpleNamespace,
     checks,
@@ -544,7 +544,7 @@ def check_cfg(cfg: dict, hard: bool = True) -> None:
                     cfg[k] = scheme
 
 
-def get_save_dir(args: SimpleNamespace, name: str | None = None) -> Path:
+def get_save_dir(args: SimpleNamespace, name: str | None = None, mkdir: bool = False) -> Path:
     """Return the directory path for saving outputs, derived from arguments or default settings.
 
     Args:
@@ -552,6 +552,7 @@ def get_save_dir(args: SimpleNamespace, name: str | None = None) -> Path:
             and 'save_dir'.
         name (str | None): Optional name for the output directory. If not provided, it defaults to 'args.name' or the
             'args.mode'.
+        mkdir (bool): Create the directory, reserving a unique name unless reuse is requested.
 
     Returns:
         (Path): Directory path where outputs should be saved.
@@ -562,11 +563,11 @@ def get_save_dir(args: SimpleNamespace, name: str | None = None) -> Path:
         >>> get_save_dir(args).parts[-3:]
         ('detect', 'my_project', 'exp')
     """
-    if getattr(args, "save_dir", None):
-        save_dir = args.save_dir
-    else:
-        from ultralytics.utils.files import increment_path
+    from ultralytics.utils.files import increment_path
 
+    if getattr(args, "save_dir", None):
+        path, exist_ok = Path(args.save_dir), True
+    else:
         project = args.project or ""
         if not Path(project).is_absolute():
             base = ROOT.parent / "tests/tmp/runs" if TESTS_RUNNING else Path(SETTINGS["runs_dir"])
@@ -574,10 +575,10 @@ def get_save_dir(args: SimpleNamespace, name: str | None = None) -> Path:
             if worker and TESTS_RUNNING:  # isolate parallel pytest-xdist workers
                 base = base / worker
             project = base / args.task / project
-        name = name or args.name or f"{args.mode}"
-        save_dir = increment_path(Path(project) / name, exist_ok=args.exist_ok if RANK in {-1, 0} else True)
-
-    return Path(save_dir).resolve()  # resolve to display full path in console
+        path = Path(project) / (name or args.name or f"{args.mode}")
+        exist_ok = args.exist_ok or RANK not in {-1, 0}
+    path = path.parent.resolve() / path.name  # '..' behind a missing folder can hide existing runs
+    return increment_path(path, exist_ok=exist_ok, mkdir=mkdir).resolve()
 
 
 def _handle_deprecation(custom: dict) -> dict:
@@ -758,6 +759,12 @@ def merge_equals_args(args: list[str]) -> list[str]:
     return new_args
 
 
+def _require_settings():
+    """Require a readable settings file before changing saved settings or credentials."""
+    if SETTINGS.load_error:
+        raise SystemExit(SETTINGS.load_error)
+
+
 def handle_yolo_login(args: list[str]) -> None:
     """Log in to Ultralytics Platform with an API key or remove the saved key.
 
@@ -766,16 +773,16 @@ def handle_yolo_login(args: list[str]) -> None:
             for obtaining one are logged.
 
     Raises:
-        SystemExit: If the API key is invalid or the authentication request fails.
+        SystemExit: If settings are unreadable, the API key is invalid or the authentication request fails.
     """
+    if args[0] != "logout" and len(args) < 2:
+        LOGGER.info(f"Get an API key from {PLATFORM_URL}/settings?tab=api-keys and then run 'yolo login API_KEY'.")
+        return
+
+    _require_settings()
     if args[0] == "logout":
         SETTINGS["api_key"] = ""
         LOGGER.info("Logged out ✅. To log in again, use 'yolo login API_KEY'.")
-        return
-
-    api_key_url = f"{PLATFORM_URL}/settings?tab=api-keys"
-    if len(args) < 2:
-        LOGGER.info(f"Get an API key from {api_key_url} and then run 'yolo login API_KEY'.")
         return
 
     from ultralytics import APIConnectionError, APIError, Platform
@@ -808,7 +815,7 @@ def handle_yolo_settings(args: list[str]) -> None:
 
     Notes:
         - If no arguments are provided, the function will display the current settings.
-        - The 'reset' command will delete the existing settings file and create new default settings.
+        - The 'reset' command restores the default settings.
         - Other arguments are treated as key-value pairs to update specific settings.
         - The function will check for alignment between the provided settings and the existing ones.
         - After processing, the updated settings will be displayed.
@@ -819,12 +826,11 @@ def handle_yolo_settings(args: list[str]) -> None:
     try:
         if any(args):
             if args[0] == "reset":
-                SETTINGS_FILE.unlink()  # delete the settings file
-                SETTINGS.reset()  # create new settings
-                LOGGER.info("Settings reset successfully")  # inform the user that settings have been reset
+                SETTINGS.reset()
             else:  # save a new setting
                 new = dict(parse_key_value_pair(a) for a in args)
                 check_dict_alignment(SETTINGS, new)
+                _require_settings()
                 SETTINGS.update(new)
                 for k, v in new.items():
                     LOGGER.info(f"✅ Updated '{k}={v}'")
@@ -921,8 +927,8 @@ def handle_yolo_solutions(args: list[str]) -> None:
                 solution.fps = fps
             if solution_name == "analytics":  # output frames are the chart canvas, not the source video
                 w, h = solution.size
-            save_dir = get_save_dir(SimpleNamespace(task="solutions", name="exp", exist_ok=False, project=None))
-            save_dir.mkdir(parents=True, exist_ok=True)  # create the output directory i.e. runs/solutions/exp
+            run = SimpleNamespace(task="solutions", name="exp", exist_ok=False, project=None)
+            save_dir = get_save_dir(run, mkdir=True)  # create the output directory i.e. runs/solutions/exp
             vw = cv2.VideoWriter(str(save_dir / f"{solution_name}.avi"), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
 
         try:  # Process video frames
@@ -1016,7 +1022,8 @@ def smart_value(v: str) -> Any:
         return False
     else:
         try:
-            return ast.literal_eval(v)
+            # Windows paths: backslashes are separators, not escapes, unless doubled after the first two characters
+            return ast.literal_eval(v.replace("\\", "\\\\") if WINDOWS and "\\\\" not in v[2:] else v)
         except Exception:
             name, _, attr = v.rpartition(".")
             if (module := sys.modules.get(name)) and attr.isupper():
@@ -1165,10 +1172,6 @@ def entrypoint(debug: str = "") -> None:
         from ultralytics import SAM
 
         model = SAM(model)
-    elif "yolo_nas" in stem:
-        from ultralytics import NAS
-
-        model = NAS(model)
     else:
         from ultralytics import YOLO, YOLOE, YOLOWorld
 

@@ -89,7 +89,7 @@ Select **Get started** to finish signup and claim your welcome credits.
 
 ## Home Dashboard
 
-After signing in, you will be directed to the Home page of Ultralytics Platform, which provides a welcome card with workspace stats, an overview video, quick access to datasets, projects, and storage, and a recent activity feed. Once you finish the Nav Tour, in a workspace where you can create content, a strip above the welcome card announces what's new, currently [Ultralytics VLM1](data/annotation.md#ultralytics-vlm1), and stays hidden in that browser once you close it.
+After signing in, you will be directed to the Home page of Ultralytics Platform, which shows your workspace stats, datasets, projects, storage, and recent activity on cards you can [rearrange or hide](#customize-the-home-page). A strip across the top of Platform announces what's new, currently [Ultralytics VLM](data/annotation.md#ultralytics-vlm1), and stays hidden in that browser once you close it.
 
 ![Ultralytics Platform Home Dashboard Welcome Card](https://cdn.ul.run/i/platform-home-dashboard-welcome-card.avif)
 
@@ -136,15 +136,25 @@ Each stat links to the matching workspace view:
 
 ### Quick Actions
 
-Below the welcome card, the dashboard shows three cards:
+Alongside the welcome card, the Home page shows these cards:
 
 - **Datasets**: Create a new dataset or drop images, videos, or dataset files to upload. Shows your recent datasets.
 - **Projects**: Create a new project or drop `.pt` model files to upload. Shows your recent projects.
 - **Storage**: Overview of your storage usage (datasets, models, exports) with plan limits.
+- **Get Started**: A quickstart video.
+- **Latest from the Blog**: Recent articles from the Ultralytics blog.
+- **Detection Leaderboard**: A chart of accuracy against latency for models that annotate detection datasets.
+- **Recent Activity**: Your latest datasets, projects, and deployments with their status and last update time. A dataset still processing an upload shows **Running**, and one whose processing failed shows **Failed**.
 
-A **Recent Activity** table at the bottom shows your latest datasets, projects, and deployments with their status and
-last update time. A dataset still processing an upload shows **Running**, and one whose processing failed shows
-**Failed**.
+### Customize the Home Page
+
+On a desktop-size window, move the pointer near a card's top-left or bottom-right corner to show its controls:
+
+- **Move**: Drag the grip at the top left.
+- **Resize**: Drag the bottom-right corner. Touch devices can't resize cards.
+- **Hide**: Click the **X** at the top left, then **Undo** in the message if you change your mind.
+
+At any window size, click **Customize** at the top of the page to show or hide cards under **Card Visibility**, or select **Reset Layout** to bring back every card in its original place and size. Your layout is saved in that browser.
 
 ### Global Search
 
@@ -160,12 +170,12 @@ To work from another app, [connect an assistant with MCP](mcp.md#connect) and as
 
 The Platform includes guided tours that introduce key features as you explore different sections:
 
-| Tour                       | Trigger                                                                                                                                                                                              | What It Covers                                                                                                                                                                                                  |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Nav Tour**               | First visit to Home after onboarding                                                                                                                                                                 | Explore, Agents, Annotate, Train, Deploy, Your Account                                                                                                                                                          |
-| **Project Tour**           | Owner's first visit to a project page                                                                                                                                                                | Models, Training Charts, Train a Model                                                                                                                                                                          |
-| **Dataset Tour**           | Owner's first visit to a dataset page                                                                                                                                                                | Images, Dataset Splits, Classes, Train a Model, Upload Images                                                                                                                                                   |
-| **Ultralytics VLM1 Intro** | On desktop, the first unlabeled image you open with edit rights in a detect, segment, or OBB dataset of up to 200 classes where [smart annotation](data/annotation.md#annotation-modes) is available | A **Try Ultralytics VLM1** callout: **Predict now** switches to Smart mode and labels the image with [Ultralytics VLM1](data/annotation.md#ultralytics-vlm1), 2B unless Ultralytics VLM1 4B is already selected |
+| Tour                         | Trigger                                                                                                                                                                                              | What It Covers                                                                                                                                                                                                        |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Nav Tour**                 | First visit to Home after onboarding                                                                                                                                                                 | Explore, Agents, Annotate, Train, Deploy, Your Account                                                                                                                                                                |
+| **Project Tour**             | Owner's first visit to a project page                                                                                                                                                                | Models, Training Charts, Train a Model                                                                                                                                                                                |
+| **Dataset Tour**             | Owner's first visit to a dataset page                                                                                                                                                                | Images, Dataset Splits, Classes, Train a Model, Upload Images                                                                                                                                                         |
+| **Ultralytics VLM1.1 Intro** | On desktop, the first unlabeled image you open with edit rights in a detect, segment, or OBB dataset of up to 200 classes where [smart annotation](data/annotation.md#annotation-modes) is available | A **Try Ultralytics VLM1.1** callout: **Predict now** switches to Smart mode and labels the image with [Ultralytics VLM1.1](data/annotation.md#ultralytics-vlm1), 2B unless Ultralytics VLM1.1 4B is already selected |
 
 !!! tip "Enterprise Users"
 
@@ -261,7 +271,7 @@ Sign in and click `New Model` in a project you can edit to open the **Train New 
 ### Training Configuration
 
 1. **Base Model**: Select official Ultralytics weights (such as [YOLO26](https://platform.ultralytics.com/ultralytics/yolo26)) or one of your own trained models. The dialog warns if the selected model cannot train the dataset task.
-2. **Dataset**: Choose a ready dataset with at least one train image, at least one validation or test image, and at least one image labeled for its task; classification and depth datasets have [extra requirements](train/cloud-training.md#step-2-select-dataset)
+2. **Dataset**: Choose a ready dataset with at least one train image, at least one validation or test image, and at least one train image labeled for its task; classification and depth datasets have [extra requirements](train/cloud-training.md#step-2-select-dataset)
 3. **Parameters**: Set **Epochs** (default 100), **Batch Size** (blank means auto), **Image Size** (default 640), and an optional run **Name**. Expand **Advanced Settings** to edit more training arguments in a YAML editor.
 4. **Select GPU**: On the **Cloud Training** tab, choose compute based on your budget and model size. The default is **RTX PRO 6000** (96 GB Blackwell), which handles every YOLO26 variant. See the full [GPU table](index.md#what-gpu-options-are-available-for-cloud-training) or the [Cloud Training GPU step](train/cloud-training.md#step-5-select-gpu-cloud-tab) for the complete list and tier gating.
 5. **Start Training**: Review the estimated cost and duration next to your credit balance, then click `Start Training`.

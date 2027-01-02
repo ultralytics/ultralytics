@@ -75,6 +75,11 @@ from ultralytics.utils.torch_utils import (
 )
 
 
+def _is_finite(state_dict):
+    """Return True if no tensor in a state dict contains NaN/Inf."""
+    return all(torch.isfinite(v).all() for v in state_dict.values() if isinstance(v, torch.Tensor))
+
+
 class BaseTrainer:
     """A base class for creating trainers.
 
@@ -809,7 +814,7 @@ class BaseTrainer:
         # Resync each poisoned EMA tensor from the live model where finite; any tensor that is non-finite in both is
         # left for the nan_to_num_ pass below, so a usable checkpoint is always written.
         ema = self.ema.ema
-        if not all(torch.isfinite(v).all() for v in ema.state_dict().values() if isinstance(v, torch.Tensor)):
+        if not _is_finite(ema.state_dict()):
             model_sd = unwrap_model(self.model).state_dict()
             for k, v in ema.state_dict().items():
                 if isinstance(v, torch.Tensor) and not torch.isfinite(v).all() and torch.isfinite(model_sd[k]).all():
@@ -1136,11 +1141,13 @@ class BaseTrainer:
         self.stopper.__dict__.update(ckpt.get("stopper") or {})  # older checkpoints keep a fresh stopper
 
     def _handle_nan_recovery(self, epoch):
-        """Detect and recover from NaN/Inf loss by loading last checkpoint."""
+        """Detect and recover from NaN/Inf loss, fitness or model state by loading last checkpoint."""
         loss_nan = self.loss is not None and not self.loss.isfinite()
         fitness_nan = self.fitness is not None and not np.isfinite(self.fitness)
-        corrupted = RANK in {-1, 0} and (loss_nan or fitness_nan)
-        reason = "Loss NaN/Inf" if loss_nan else "Fitness NaN/Inf"
+        # One bad batch leaves BatchNorm statistics NaN for good while later losses stay finite
+        model_nan = not _is_finite(unwrap_model(self.model).state_dict())
+        corrupted = RANK in {-1, 0} and (loss_nan or fitness_nan or model_nan)
+        reason = "Loss NaN/Inf" if loss_nan else "Fitness NaN/Inf" if fitness_nan else "Model NaN/Inf"
         if RANK != -1:  # DDP: broadcast to all ranks
             broadcast_list = [corrupted if RANK == 0 else None]
             dist.broadcast_object_list(broadcast_list, 0)
@@ -1160,7 +1167,7 @@ class BaseTrainer:
         _, ckpt = load_checkpoint(self.last)
         ema = ckpt["ema"].float()
         ema_state = ema.state_dict()
-        if not all(torch.isfinite(v).all() for v in ema_state.values() if isinstance(v, torch.Tensor)):
+        if not _is_finite(ema_state):
             raise RuntimeError(f"Checkpoint {self.last} is corrupted with NaN/Inf weights")
         model = unwrap_model(self.model)
         if hasattr(model, "student_model"):

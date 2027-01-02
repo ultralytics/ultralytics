@@ -239,20 +239,22 @@ def test_load_checkpoint_state_dict_rejected(ckpt, tmp_path):
 
 
 def test_nan_recovery(tmp_path):
-    """Test NaN loss detection and recovery during training."""
+    """Test recovery from a NaN loss and from NaN BatchNorm statistics during training."""
     epochs = []
 
     def inject_nan(trainer):
-        """Inject NaN into loss during batch processing to test recovery mechanism."""
+        """Inject NaN into the loss in epoch 1 and into a BatchNorm statistic in epoch 2."""
         if trainer.epoch == 1 and trainer.tloss is not None and epochs.count(1) == 1:
             trainer.loss = torch.tensor(float("nan"))  # the loss _handle_nan_recovery checks at epoch end
+        elif trainer.epoch == 2 and epochs.count(2) == 1:
+            next(trainer.model.buffers())[0] = float("nan")
 
     overrides = {"data": "coco8.yaml", "model": "yolo26n.yaml", "imgsz": 32, "epochs": 3, "project": tmp_path}
     trainer = detect.DetectionTrainer(overrides=overrides)
     trainer.add_callback("on_train_epoch_start", lambda t: epochs.append(t.epoch))
     trainer.add_callback("on_train_batch_end", inject_nan)
     trainer.train()
-    assert epochs == [0, 1, 1, 2], f"Expected epoch 1 NaN recovery retry, got epochs {epochs}"
+    assert epochs == [0, 1, 1, 2, 2], f"Expected NaN recovery retries in epochs 1 and 2, got epochs {epochs}"
 
 
 def test_checkpoint_fp16_overflow(tmp_path):

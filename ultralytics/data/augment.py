@@ -1023,7 +1023,8 @@ class RandomPerspective(BaseTransform):
 
     This class applies random rotations, translations, scaling, shearing, and perspective transformations to images and
     their associated bounding boxes, segments, and keypoints. It can be used as part of an augmentation pipeline for
-    object detection and instance segmentation tasks.
+    object detection and instance segmentation tasks. If the scale range includes 1.0, one in four images is only
+    shifted by whole pixels, so that its pixels are not interpolated.
 
     Attributes:
         degrees (float): Maximum absolute degree range for random rotations.
@@ -1112,10 +1113,8 @@ class RandomPerspective(BaseTransform):
         # Rotation and Scale
         R = np.eye(3, dtype=np.float32)
         a = random.uniform(-self.degrees, self.degrees)
-        if isinstance(self.scale, (tuple, list)):
-            s = random.uniform(self.scale[0], self.scale[1])
-        else:
-            s = random.uniform(1 - self.scale, 1 + self.scale)
+        lo, hi = sorted(self.scale if isinstance(self.scale, (tuple, list)) else (1 - self.scale, 1 + self.scale))
+        s = random.uniform(lo, hi)
         R[:2] = cv2.getRotationMatrix2D(angle=a, center=(0, 0), scale=s)
 
         # Shear
@@ -1128,6 +1127,10 @@ class RandomPerspective(BaseTransform):
 
         T[0, 2] = random.uniform(0.5 - self.translate, 0.5 + self.translate) * size[0]  # x translation (pixels)
         T[1, 2] = random.uniform(0.5 - self.translate, 0.5 + self.translate) * size[1]  # y translation (pixels)
+        T[:2, 2] = np.round(T[:2, 2] + C[:2, 2]) - C[:2, 2]  # whole pixels, a shift alone does not blur the image
+
+        if lo <= 1 <= hi and random.random() < 0.25:  # shift only, to keep some images as sharp as in val
+            return T @ C, 1.0
 
         # Combined rotation matrix
         M = T @ S @ R @ P @ C  # order of operations (right to left) is IMPORTANT

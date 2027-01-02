@@ -72,12 +72,12 @@ Choose a dataset to train on (see [Datasets](../data/datasets.md)):
 
 Set core training parameters:
 
-| Parameter      | Description                                                                   | Default   |
-| -------------- | ----------------------------------------------------------------------------- | --------- |
-| **Epochs**     | Number of passes over the training data (1-10000)                             | 100       |
-| **Batch Size** | Samples per iteration (`-1` auto-fits available VRAM, or a fixed image count) | -1 (auto) |
-| **Image Size** | Input resolution slider, 32-1280 in steps of 32                               | 640       |
-| **Name**       | Optional name for the training run                                            | auto      |
+| Parameter      | Description                                                                                              | Default   |
+| -------------- | -------------------------------------------------------------------------------------------------------- | --------- |
+| **Epochs**     | Number of passes over the training data (1-10000)                                                        | 100       |
+| **Batch Size** | Samples per iteration (`-1` auto-fits available VRAM, smaller on small datasets, or a fixed image count) | -1 (auto) |
+| **Image Size** | Input resolution slider, 32-1280 in steps of 32                                                          | 640       |
+| **Name**       | Optional name for the training run                                                                       | auto      |
 
 Values typed outside a parameter's range are clamped when the field loses focus.
 
@@ -454,7 +454,7 @@ Before starting a cloud job, the training dialog shows your current credit balan
     | Parameter       | Type      | Default   | Range                     | Description                                                               |
     | --------------- | --------- | --------- | ------------------------- | ------------------------------------------------------------------------- |
     | `epochs`        | int       | 100       | 1-10000                   | Number of training epochs                                                 |
-    | `batch`         | int/float | -1 (auto) | -1, 0-1, or >=1           | Batch size (`-1` = auto-fit to available VRAM, 0-1 = GPU memory fraction) |
+    | `batch`         | int/float | -1 (auto) | -1, 0-1, or >=1           | Batch size (`-1` = auto-fit to available VRAM, smaller on small datasets; 0-1 = GPU memory fraction) |
     | `imgsz`         | int       | 640       | 32-4096                   | Input image size                                                          |
     | `pretrained`    | bool      | True      | -                         | Start from pretrained weights instead of random init                      |
     | `patience`      | int       | 100       | 0-1000                    | Early stopping patience (`0` disables)                                    |

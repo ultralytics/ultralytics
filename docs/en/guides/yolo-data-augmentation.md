@@ -455,7 +455,7 @@ One in four images is only shifted by whole pixels, without rotation, scaling, s
 
 - **Type**: `list` of Albumentations transforms
 - **Default**: `None`
-- **Usage**: Replaces the default Albumentations set with your own list of [Albumentations](https://albumentations.ai/) transforms, such as elastic deformations for medical imaging or noise and brightness shifts that simulate low-light conditions. Every other augmentation on this page stays active. The [Albumentations integration](../integrations/albumentations.md) covers the default set, the CLI and YAML forms, how labels follow spatial transforms, your own transform classes, versions and resume.
+- **Usage**: Replaces the default Albumentations set with your own list of [Albumentations](https://albumentations.ai/) transforms, such as elastic deformations for medical imaging or [noise](https://www.ultralytics.com/glossary/signal-to-noise-ratio-snr) and brightness shifts that simulate low-light conditions. Every other augmentation on this page stays active. The [Albumentations integration](../integrations/albumentations.md) covers the default set, the CLI and YAML forms, how labels follow spatial transforms, your own transform classes, versions and resume.
 - **Ultralytics' implementation**: [Albumentations](../reference/data/augment.md#ultralytics.data.augment.Albumentations)
 
 This example groups transforms with `A.OneOf` and needs Albumentations 1.4.22 or newer, and therefore Python 3.9 or newer:

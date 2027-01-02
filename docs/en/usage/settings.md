@@ -1,8 +1,8 @@
 ---
 title: Ultralytics Settings and Configuration
 comments: true
-description: View, change, and reset persistent Ultralytics settings such as the datasets, weights, and runs directories, the Platform API key, and experiment-logger toggles.
-keywords: Ultralytics settings, SettingsManager, yolo settings, runs_dir, datasets_dir, weights_dir, experiment tracking, YOLO configuration
+description: View, change, and reset persistent Ultralytics settings such as the datasets, weights, and runs directories, the Platform API key, and experiment-logger toggles, or keep them separate per project.
+keywords: Ultralytics settings, settings.json location, YOLO_CONFIG_DIR, SettingsManager, yolo settings, runs_dir, datasets_dir, weights_dir, experiment tracking, YOLO configuration
 ---
 
 # Ultralytics Settings
@@ -55,3 +55,35 @@ If `settings.json` can't be read, for example because a Windows path contains si
 | `openvino_msg`     | `True`                | `bool`    | On Intel CPUs, show a tip suggesting [OpenVINO](../integrations/openvino.md) export for faster inference                                                              |
 
 A bare model name such as `YOLO("yolo26n.pt")` loads from the current working directory, then from `weights_dir`; if neither has it, the weights download to the current working directory. To download them into `weights_dir` instead, pass the full path, e.g. `YOLO(Path(settings["weights_dir"]) / "yolo26n.pt")`.
+
+## Keep Settings Separate per Project
+
+By default, all your projects and virtual environments share one `settings.json`, so a folder set in one project also applies in the others. The file is in this folder:
+
+| Operating system | Default folder                                                                     |
+| ---------------- | ---------------------------------------------------------------------------------- |
+| Linux            | `~/.config/Ultralytics`, or `$XDG_CONFIG_HOME/Ultralytics` if that variable is set |
+| macOS            | `~/Library/Application Support/Ultralytics`                                        |
+| Windows          | `%USERPROFILE%\AppData\Roaming\Ultralytics`                                        |
+
+To give a project its own file, set the `YOLO_CONFIG_DIR` environment variable from the project folder, in every new shell, before you run `yolo` or import Ultralytics. The last command prints the path in use, which ends in `.yolo/Ultralytics/settings.json`:
+
+!!! example "Use one settings file per project"
+
+    === "Linux and macOS"
+
+        ```bash
+        export YOLO_CONFIG_DIR="$PWD/.yolo"
+        yolo settings runs_dir=runs weights_dir=weights
+        python -c "from ultralytics.utils import SETTINGS_FILE; print(SETTINGS_FILE)"
+        ```
+
+    === "Windows PowerShell"
+
+        ```powershell
+        $Env:YOLO_CONFIG_DIR = "$PWD\.yolo"
+        yolo settings runs_dir=runs weights_dir=weights
+        python -c "from ultralytics.utils import SETTINGS_FILE; print(SETTINGS_FILE)"
+        ```
+
+Relative folders such as `runs` are created in the directory you run from. A new file starts with the default settings, so set `datasets_dir` and `api_key` again if you use them, and keep `.yolo` out of version control because the file can hold your API key.

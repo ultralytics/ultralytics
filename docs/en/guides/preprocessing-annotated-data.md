@@ -26,7 +26,7 @@ This step comes after you've [defined your project's goals](./defining-project-g
 
 Preprocessing gets your data into a format that reduces computational load and improves model performance. It addresses three common issues in raw data:
 
-- **Noise**: Irrelevant or random variations in the data.
+- **Noise**: Irrelevant or random variations in the data, such as camera grain that lowers an image's [signal-to-noise ratio](https://www.ultralytics.com/glossary/signal-to-noise-ratio-snr).
 - **Inconsistency**: Variations in image sizes, formats, and quality.
 - **Imbalance**: Unequal distribution of classes or categories across the dataset.
 

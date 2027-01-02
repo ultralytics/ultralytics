@@ -237,8 +237,10 @@ class Detect(nn.Module):
             self.anchors, self.strides = (a.transpose(0, 1) for a in make_anchors(x["feats"], self.stride, 0.5))
             self.shape = shape
 
-        dbox = self.decode_bboxes(self.dfl(x["boxes"]), self.anchors.unsqueeze(0), x.get("angle")) * self.strides
-        return dbox
+        boxes = self.dfl(x["boxes"])
+        if not self.export:  # FP16 rounds pixel coordinates to 0.25 px from 256 px and to 0.5 px from 512 px
+            boxes = boxes.float()
+        return self.decode_bboxes(boxes, self.anchors.unsqueeze(0), x.get("angle")) * self.strides
 
     def bias_init(self):
         """Initialize Detect() biases, WARNING: requires stride availability."""

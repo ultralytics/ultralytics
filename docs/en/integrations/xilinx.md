@@ -35,8 +35,8 @@ This installs AMD Quark. With a plain `pip install ultralytics`, the first expor
 
 | Requirement   | Version                                                                                                                                                    |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Python        | 3.11 to 3.14, the versions AMD Quark supports; Python 3.14 needs AMD Quark 0.14                                                                            |
-| `amd-quark`   | 0.13 or newer. It installs `onnx` 1.21 or 1.22 with it                                                                                                     |
+| Python        | 3.11 to 3.14, the versions AMD Quark supports                                                                                                              |
+| `amd-quark`   | 0.14.1 or newer. It installs `onnx` 1.21 or 1.22 with it                                                                                                   |
 | `onnxruntime` | Any build, installed by the first export if no ONNX Runtime package is present. Quark uses it to run the calibration images                                |
 | C++ compiler  | `g++` or another `c++` on `PATH`. AMD Quark compiles its custom operators with it on the first export, see [Limitations](#limitations-and-troubleshooting) |
 

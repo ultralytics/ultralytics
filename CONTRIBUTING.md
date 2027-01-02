@@ -1,3 +1,5 @@
+<a href="https://www.ultralytics.com" target="_blank"><img src="https://raw.githubusercontent.com/ultralytics/assets/main/logo/Ultralytics_Logotype_Original.svg" width="320" alt="Ultralytics logo"></a>
+
 # Contributing to Ultralytics
 
 Thank you for helping improve Ultralytics open-source projects! The full [Contributing Guide](https://docs.ultralytics.com/help/contributing) covers setup, docstrings, tests, and licensing. In short:

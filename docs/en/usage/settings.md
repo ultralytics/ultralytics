@@ -59,6 +59,8 @@ If `settings.json` can't be read, for example because a Windows path contains si
 | `vscode_msg`       | `True`                | `bool`    | Show a prompt to install the [Ultralytics-Snippets](../integrations/vscode.md) extension when a VS Code terminal is detected                                          |
 | `openvino_msg`     | `True`                | `bool`    | On Intel CPUs, show a tip suggesting [OpenVINO](../integrations/openvino.md) export for faster inference                                                              |
 
+By default, `weights_dir` is `weights` and `runs_dir` is `runs`, both relative to the current working directory, so each project keeps its own. `datasets_dir` defaults to an absolute path so that projects share downloaded datasets. Existing settings files keep their saved values; run `yolo settings runs_dir=runs weights_dir=weights` to switch to the relative defaults.
+
 A bare model name such as `YOLO("yolo26n.pt")` loads from the current working directory, then from `weights_dir`; if neither has it, the weights download to the current working directory. To download them into `weights_dir` instead, pass the full path, e.g. `YOLO(Path(settings["weights_dir"]) / "yolo26n.pt")`.
 
 ## Keep Settings Separate per Project
@@ -79,7 +81,7 @@ To give a project its own file, set the `YOLO_CONFIG_DIR` environment variable f
 
         ```bash
         export YOLO_CONFIG_DIR="$PWD/.yolo"
-        yolo settings runs_dir=runs weights_dir=weights
+        yolo settings tensorboard=True
         python -c "from ultralytics.utils import SETTINGS_FILE; print(SETTINGS_FILE)"
         ```
 
@@ -87,8 +89,8 @@ To give a project its own file, set the `YOLO_CONFIG_DIR` environment variable f
 
         ```powershell
         $Env:YOLO_CONFIG_DIR = "$PWD\.yolo"
-        yolo settings runs_dir=runs weights_dir=weights
+        yolo settings tensorboard=True
         python -c "from ultralytics.utils import SETTINGS_FILE; print(SETTINGS_FILE)"
         ```
 
-Relative folders such as `runs` are created in the directory you run from. A new file starts with the default settings, so repeat any changes such as `datasets_dir`, `api_key`, or `sync=False`, and keep `.yolo` out of version control because the file can hold your API key.
+A new file starts with the default settings, so repeat any changes such as `datasets_dir`, `api_key`, or `sync=False`, and keep `.yolo` out of version control because the file can hold your API key.

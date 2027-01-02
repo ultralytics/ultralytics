@@ -1709,8 +1709,8 @@ class SettingsManager(JSONDict):
         self._defaults = {
             "settings_version": version,  # Settings schema version
             "datasets_dir": str(datasets_root / "datasets"),  # Datasets directory
-            "weights_dir": str(root / "weights"),  # Model weights directory
-            "runs_dir": str(root / "runs"),  # Experiment runs directory
+            "weights_dir": "weights",  # Model weights directory
+            "runs_dir": "runs",  # Experiment runs directory
             "uuid": "",  # string type for validation
             "sync": True,  # Enable synchronization
             "api_key": "",  # Ultralytics API Key

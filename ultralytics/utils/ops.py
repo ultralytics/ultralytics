@@ -557,6 +557,23 @@ def ltwh2xyxy(x):
     return y
 
 
+def mirror_classes(names, classes=None):
+    """Return the class ids of a mirrored image, where a "left hand" is a "right hand".
+
+    Args:
+        names (dict | list | None): Class names. Classes swap if their names differ only in left and right.
+        classes (int | list[int], optional): Ids of the classes in use, all by default.
+
+    Returns:
+        (list[int] | None): Mirrored id of every class id, or None if no classes swap.
+    """
+    names = [str(n).lower() for n in (names.values() if isinstance(names, dict) else names or ())]
+    ids = {n: i for i, n in enumerate(names) if classes is None or np.isin(i, classes)}
+    mirror = {n: n.replace("left", "\0").replace("right", "left").replace("\0", "right") for n in ids}
+    swap = {ids[n]: ids[m] for n, m in mirror.items() if m != n and m in ids}
+    return [swap.get(i, i) for i in range(len(names))] if swap else None
+
+
 def segments2boxes(segments):
     """Convert segment coordinates to bounding box labels in xywh format.
 

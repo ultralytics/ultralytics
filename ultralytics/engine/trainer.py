@@ -329,7 +329,8 @@ class BaseTrainer:
         self.accumulate = max(round(self.args.nbs / self.batch_size), 1)  # accumulate loss before optimizing
         weight_decay = self.args.weight_decay * self.batch_size * self.accumulate / self.args.nbs  # scale weight_decay
         if not self.args.time:  # time mode re-estimates epochs after the first epoch
-            self.accumulate = min(self.accumulate, len(self.train_loader) * self.epochs)
+            # Accumulate less in short runs to keep at least 400 optimizer steps where the batches allow it
+            self.accumulate = min(self.accumulate, max(1, len(self.train_loader) * self.epochs // 400))
         if self.optimizer is None:
             iterations = math.ceil(len(self.train_loader.dataset) / max(self.batch_size, self.args.nbs)) * self.epochs
             self.optimizer = self.build_optimizer(
@@ -606,7 +607,8 @@ class BaseTrainer:
                     nb = len(self.train_loader)
                     nw = self._get_warmup_iterations(nb)
                     last_opt_step = -1
-                    acc0 = self.accumulate  # the rebuild recomputed the nominal for the reduced batch size
+                    # Keep the images per step that the retained lr was set for, up to the nominal batch size
+                    acc0 = self.accumulate = max(self.accumulate, min(2 * acc0, round(self.args.nbs / self.batch_size)))
                     self.optimizer.zero_grad()
                     break  # restart epoch loop with reduced batch size
                 if do_step:
@@ -732,6 +734,11 @@ class BaseTrainer:
         with override_configs(self.args, overrides={"cache": False}):
             dataset = self.build_dataset(self.data["train"], mode="train", batch=16)
         dataset_size = len(dataset)
+        if self.batch_size < 0:
+            limit = max(64, dataset_size // 16)  # at least 16 steps per epoch above batch 64
+            if not self.args.time:  # at least 400 steps per run above batch 8
+                limit = max(8, min(limit, dataset_size * self.epochs // 400))
+            dataset_size = min(dataset_size, limit)
         dataset = getattr(dataset, "datasets", [dataset])  # concatenated datasets keep labels per subset
         max_num_obj = max((len(lb["cls"]) for d in dataset for lb in getattr(d, "labels", ())), default=0) * 4  # mosaic
         del dataset  # free memory before profiling
@@ -1223,7 +1230,8 @@ class BaseTrainer:
                 f"ignoring 'lr0={self.args.lr0}' and determining best 'optimizer' and 'lr0' automatically... "
             )
             nc = self.data.get("nc", 10)  # number of classes
-            lr_fit = round(0.002 * 5 / (4 + nc), 6)  # lr0 fit equation to 6 decimal places
+            step_size = self.accumulate / max(round(self.args.nbs / self.batch_size), 1)  # < 1 in short runs
+            lr_fit = round(0.002 * 5 / (4 + nc) * step_size**0.5, 6)  # lr0 fit equation to 6 decimal places
             name, lr, momentum = ("MuSGD", 0.01, 0.9) if iterations > 10000 else ("AdamW", lr_fit, 0.9)
             if self.args.quantize == 8:  # QAT only adapts trained weights to INT8, larger steps lose accuracy
                 name, lr = "AdamW", 0.000001

@@ -225,7 +225,7 @@ To save somewhere else, set these [arguments](../usage/cfg.md#logging-checkpoint
 - **`name`** names the run folder: `name="exp"` saves to `runs/detect/exp`.
 - **`project`** adds a folder above it. A relative path stays under `runs/<task>`, so `project="my_project"` saves to `runs/detect/my_project/exp`; an absolute path such as `/data/experiments` is used as-is and saves to `/data/experiments/exp`.
 - **`exist_ok=True`** reuses an existing folder of the same name instead of creating `exp-2`, replacing its weights and `results.csv`.
-- The **`runs_dir`** [setting](../usage/settings.md#settings-reference) moves `runs` itself, for example `yolo settings runs_dir=/data/runs`. Its default is set when the settings file is first created: `runs` in the current working directory, or that repository's `runs` folder when the installed package sits inside a git repository (a clone, an editable install, or a virtual environment inside your project). `yolo settings` shows the value in use.
+- The **`runs_dir`** [setting](../usage/settings.md#settings-reference) moves `runs` itself, for example `yolo settings runs_dir=/data/runs`. The default, `runs`, is relative to the current working directory. A settings file created by an earlier version may hold an absolute path; run `yolo settings runs_dir=runs` to switch. `yolo settings` shows the value in use.
 
 !!! example "Choose the Run Folder"
 
@@ -266,14 +266,14 @@ Since Ultralytics 8.4.251, MuSGD replays its orthogonalized update as a CUDA gra
     The `batch` argument accepts three kinds of values, and the trainer adds two safeguards:
 
     - **Fixed [Batch Size](https://www.ultralytics.com/glossary/batch-size)**: Set an integer value (e.g., `batch=16`), specifying the number of images per batch directly. Multi-GPU training splits this global batch evenly across GPUs, so it must be at least the GPU count; a remainder is dropped (e.g., `batch=15` on 2 GPUs trains 7 images per GPU).
-    - **Auto Mode (60% GPU Memory)**: Use `batch=-1` to automatically adjust batch size for approximately 60% of the CUDA memory available to training. On small datasets, batches above 64 are limited to keep at least 16 steps per epoch.
+    - **Auto Mode (60% GPU Memory)**: Use `batch=-1` to automatically adjust batch size for approximately 60% of the CUDA memory available to training. On small datasets, batches above 64 are limited to keep at least 16 steps per epoch. In releases after 8.4.272, batches above 8 are also limited to keep at least 400 steps per run, unless `time` is set.
     - **Auto Mode with Utilization Fraction**: Set a fraction value (e.g., `batch=0.70`) to adjust batch size based on the specified fraction of available GPU memory.
     - **OOM Auto-Retry**: If a CUDA out-of-memory error occurs during the first epoch, the trainer automatically halves the batch size and retries (up to 3 times). This only applies to single-GPU training; multi-GPU (DDP) training will raise the error immediately.
     - **No Fit Found**: If no candidate batch size produces a usable profile, AutoBatch raises a clear `RuntimeError` instead of silently falling back to an unrelated default.
 
 ## Augmentation Settings and Hyperparameters
 
-Inspect `train_batch*.jpg` to check whether [data augmentation](https://www.ultralytics.com/glossary/data-augmentation) preserves the labels' meaning. For example, set `fliplr=0.0` if mirroring a left-turn sign would make it a right-turn sign. Compare the [augmentation examples](../guides/yolo-data-augmentation.md) or inspect the [transform implementations](../reference/data/augment.md).
+Inspect `train_batch*.jpg` to check whether [data augmentation](https://www.ultralytics.com/glossary/data-augmentation) preserves the labels' meaning. For example, set `fliplr=0.0` if mirrored text or logos would get the wrong class. `fliplr` already swaps classes whose names differ only in `left` and `right`, such as `left_hand` and `right_hand`, except in image classification. Compare the [augmentation examples](../guides/yolo-data-augmentation.md) or inspect the [transform implementations](../reference/data/augment.md).
 
 {% include "macros/augmentation-args.md" %}
 

@@ -4,7 +4,6 @@ from typing import Any
 
 from ultralytics.solutions.solutions import BaseSolution, SolutionAnnotator, SolutionResults
 from ultralytics.utils import LOGGER
-from ultralytics.utils.plotting import colors
 
 
 class SecurityAlarm(BaseSolution):
@@ -140,10 +139,7 @@ class SecurityAlarm(BaseSolution):
         self.extract_tracks(im0)  # Extract tracks
         annotator = SolutionAnnotator(im0, line_width=self.line_width)  # Initialize annotator
 
-        # Iterate over bounding boxes and classes index
-        for box, cls, conf in zip(self.boxes, self.clss, self.confs):
-            # Draw bounding box
-            annotator.box_label(box, label=self.adjust_box_label(cls, conf), color=colors(cls, True))
+        self._draw_boxes(annotator, color_by_class=True)
 
         plot_im = annotator.result()
         total_det = len(self.clss)

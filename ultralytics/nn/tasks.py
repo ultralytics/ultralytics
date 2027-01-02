@@ -621,6 +621,8 @@ class DetectionModel(BaseModel):
             yi, _, *m = super().predict(xi, embed=None if y else embed)  # forward, the first is the unaugmented image
             maps += m
             yi = self._descale_pred(yi, fi, si, img_size)
+            if fi == 3 and getattr(self, "flip_cls", None):  # absent in older checkpoints
+                yi[:, 4:] = yi[:, 4:][:, self.flip_cls]
             y.append(yi)
         y = self._clip_augmented(y)  # clip augmented tails
         return (torch.cat(y, -1), None, *maps)  # augmented inference, train

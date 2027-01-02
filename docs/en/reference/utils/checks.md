@@ -20,7 +20,7 @@ keywords: Ultralytics, YOLO, utility functions, version checks, requirements, im
 
 <br><br><hr><br>
 
-## ::: ultralytics.utils.checks._eval_marker
+## ::: ultralytics.utils.checks.evaluate_marker
 
 <br><br><hr><br>
 

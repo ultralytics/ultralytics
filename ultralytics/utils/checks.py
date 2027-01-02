@@ -148,8 +148,16 @@ def resolve_platform_uri(uri, hard=True):
     return None
 
 
-def _eval_marker(marker: str, extra: str = "") -> bool:
-    """Evaluate a PEP 508 environment marker against the current environment."""
+def evaluate_marker(marker: str, extra: str = "") -> bool:
+    """Evaluate a PEP 508 environment marker against the current environment.
+
+    Args:
+        marker (str): Environment marker, e.g. "python_version >= '3.11' and platform_system != 'Darwin'".
+        extra (str, optional): Name of the optional extra being evaluated.
+
+    Returns:
+        (bool): True if the marker applies to the current environment, False otherwise.
+    """
     u = platform.uname()
     env = {"os_name": os.name, "sys_platform": sys.platform, "python_full_version": PYTHON_VERSION, "extra": extra}
     env.update(python_version="{}.{}".format(*sys.version_info), implementation_name=sys.implementation.name)
@@ -200,7 +208,7 @@ def parse_requirements(file_path=ROOT.parent / "requirements.txt", package="", e
             req
             for x in metadata.distribution(package).requires or ()  # None when no requirements are declared
             for req, _, m in (x.partition(";"),)
-            if ("extra == " in m) == bool(extra) and (not m or _eval_marker(m, extra))
+            if ("extra == " in m) == bool(extra) and (not m or evaluate_marker(m, extra))
         ]
     else:
         requires = Path(file_path).read_text().splitlines()
@@ -394,7 +402,7 @@ def check_version(
         return True
 
     req, _, marker = required.partition(";")
-    if marker and not _eval_marker(marker):  # i.e. required='<2.4.0,>=1.8.0; sys_platform == "win32"'
+    if marker and not evaluate_marker(marker):  # i.e. required='<2.4.0,>=1.8.0; sys_platform == "win32"'
         return True
 
     result = True

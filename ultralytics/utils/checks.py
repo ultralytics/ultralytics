@@ -160,7 +160,6 @@ def resolve_platform_uri(uri, hard=True):
     return None
 
 
-@functools.lru_cache(maxsize=None)
 def evaluate_marker(marker, extra=""):
     """Evaluate a PEP 508 environment marker against the current environment.
 
@@ -421,14 +420,8 @@ def check_version(
         return True
 
     req, _, marker = required.partition(";")
-    if "sys_platform" in marker:  # i.e. required='<2.4.0,>=1.8.0; sys_platform == "win32"'
-        matched = (
-            (WINDOWS and "win32" in marker)
-            or (LINUX and "linux" in marker)
-            or (MACOS and ("macos" in marker or "darwin" in marker))
-        )
-        if matched == bool(re.search(r"sys_platform\s*!=", marker)):
-            return True
+    if marker and not evaluate_marker(marker):  # i.e. required='<2.4.0,>=1.8.0; sys_platform == "win32"'
+        return True
 
     result = True
     c = parse_version(current)  # '1.2.3' -> (1, 2, 3)

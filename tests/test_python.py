@@ -34,6 +34,7 @@ from ultralytics.utils import (
     IS_JETSON,
     IS_RASPBERRYPI,
     LINUX,
+    MACOS,
     ONLINE,
     ROOT,
     WEIGHTS_DIR,
@@ -241,14 +242,14 @@ def test_autobackend_memory_format(tmp_path):
 
     cpu_supported = (
         TORCH_1_13
-        and platform.machine() in {"AMD64", "x86_64", "aarch64"}
+        and platform.machine() in {"AMD64", "x86_64", "aarch64", "arm64"}
         and torch.backends.mkldnn.is_available()
         and torch.backends.mkldnn.enabled
     )
     for channels_last in (None, False, True):
         model = torch.nn.Sequential(torch.nn.Conv2d(3, 4, 3))
         backend = AutoBackend(model=model, device=torch.device("cpu"), channels_last=channels_last)
-        expected = cpu_supported and (channels_last is True or (channels_last is None and (LINUX or WINDOWS)))
+        expected = cpu_supported and (channels_last is True or (channels_last is None and (ARM64 or not MACOS)))
         assert model[0].weight.is_contiguous(memory_format=torch.channels_last) is expected
         assert backend(torch.zeros(1, 3, 32, 32)).shape == (1, 4, 30, 30)
     if hasattr(torch, "inference_mode"):

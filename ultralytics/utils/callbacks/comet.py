@@ -227,10 +227,7 @@ def _format_prediction_annotations(image_path, metadata, class_label_map=None, c
     Returns:
         (dict | None): Formatted prediction annotations or None if no predictions exist.
     """
-    stem = image_path.stem
-    image_id = int(stem) if stem.isnumeric() else stem
-
-    predictions = metadata.get(image_id)
+    predictions = metadata.get(ops.image_id(image_path.stem))
     if not predictions:
         LOGGER.debug(f"Comet Image: {image_path} has no bounding boxes predictions")
         return None

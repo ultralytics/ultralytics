@@ -82,7 +82,7 @@ Ultralytics Tracker (`ultralytics-tracker.yaml`) is the default. To choose anoth
 2. **Handheld, drone, or moving-camera footage?** → **BoT-SORT** (adds camera-motion compensation and optional ReID).
 3. **Non-linear motion (sports, dancing, abrupt turns) and no ReID?** → **OC-SORT** (observation-centric corrections without appearance cost).
 4. **Crowded moving-camera scenes where ID swaps are the main problem?** → **Deep OC-SORT** or **TrackTrack** (both support optional appearance matching; TrackTrack also adds multi-cue association and duplicate-ID suppression).
-5. **Frequent partial overlap in real-time, no ReID budget?** → **FastTracker** (occlusion-aware ByteTrack variant with Kalman rollback).
+5. **Frequent partial overlap in real-time, no ReID?** → **FastTracker** (occlusion-aware ByteTrack variant with Kalman rollback).
 
 ## Switching Trackers
 
@@ -164,20 +164,19 @@ The following parameters are common to most tracker YAML files; not every parame
 
     For trackers that use `track_high_thresh`, detections at or above it enter the first association stage. Trackers with two-stage matching can use lower-confidence detections to recover existing tracks. Ultralytics Tracker calibrates detection scores and applies its own confirmation rules.
 
-| Parameter           | Valid Values or Ranges                                                                           | Description                                                                                                                                                                                                                                                 |
-| ------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tracker_type`      | `ultralytics-tracker`, `botsort`, `bytetrack`, `ocsort`, `deepocsort`, `fasttrack`, `tracktrack` | Specifies the tracker type.                                                                                                                                                                                                                                 |
-| `track_high_thresh` | `0.0-1.0`                                                                                        | Threshold for the first association. Affects how confidently a detection is matched to an existing track.                                                                                                                                                   |
-| `track_low_thresh`  | `0.0-1.0`                                                                                        | Lower bound for low-confidence recovery detections. OC-SORT and Deep OC-SORT use these only when `use_byte: True`; TrackTrack includes them in its penalized association pool.                                                                              |
-| `new_track_thresh`  | `0.0-1.0`                                                                                        | Threshold to initialize a new track if the detection does not match any existing tracks.                                                                                                                                                                    |
-| `track_buffer`      | `>=0`                                                                                            | Frames lost tracks are kept alive before removal. Higher value means more tolerance for occlusion.                                                                                                                                                          |
-| `match_thresh`      | `0.0-1.0`                                                                                        | Threshold for matching tracks. Higher values make matching more lenient.                                                                                                                                                                                    |
-| `fuse_score`        | `True`, `False`                                                                                  | Whether to fuse confidence scores with IoU distances before matching.                                                                                                                                                                                       |
-| `gmc_method`        | `sparseOptFlow`, `orb`, `sift`, `ecc`, `none`                                                    | Global motion compensation method. Helps account for camera movement.                                                                                                                                                                                       |
-| `proximity_thresh`  | `0.0-1.0`                                                                                        | Minimum IoU required for a valid ReID match. Ensures spatial closeness before using appearance cues.                                                                                                                                                        |
-| `appearance_thresh` | `0.0-1.0`                                                                                        | Minimum normalized appearance similarity required for ReID.                                                                                                                                                                                                 |
-| `with_reid`         | `True`, `False`                                                                                  | Enable appearance-based matching. Supported by Ultralytics Tracker, BoT-SORT, Deep OC-SORT, and TrackTrack.                                                                                                                                                 |
-| `model`             | `auto` or compatible ReID model path                                                             | ReID model. `auto` uses native YOLO backbone features when available; otherwise falls back to `yolo26n-cls.pt`. A custom encoder can be a `.pt` checkpoint or an exported model such as `.torchscript`, `.onnx`, `.engine`, or an OpenVINO model directory. |
+| Parameter           | Valid Values or Ranges                                                                           | Description                                                                                                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `tracker_type`      | `ultralytics-tracker`, `botsort`, `bytetrack`, `ocsort`, `deepocsort`, `fasttrack`, `tracktrack` | Specifies the tracker type.                                                                                                                                                    |
+| `track_high_thresh` | `0.0-1.0`                                                                                        | Threshold for the first association. Affects how confidently a detection is matched to an existing track.                                                                      |
+| `track_low_thresh`  | `0.0-1.0`                                                                                        | Lower bound for low-confidence recovery detections. OC-SORT and Deep OC-SORT use these only when `use_byte: True`; TrackTrack includes them in its penalized association pool. |
+| `new_track_thresh`  | `0.0-1.0`                                                                                        | Threshold to initialize a new track if the detection does not match any existing tracks.                                                                                       |
+| `track_buffer`      | `>=0`                                                                                            | Frames lost tracks are kept alive before removal. Higher value means more tolerance for occlusion.                                                                             |
+| `match_thresh`      | `0.0-1.0`                                                                                        | Threshold for matching tracks. Higher values make matching more lenient.                                                                                                       |
+| `fuse_score`        | `True`, `False`                                                                                  | Whether to fuse confidence scores with IoU distances before matching.                                                                                                          |
+| `gmc_method`        | `sparseOptFlow`, `orb`, `sift`, `ecc`, `none`                                                    | Global motion compensation method. Helps account for camera movement.                                                                                                          |
+| `proximity_thresh`  | `0.0-1.0`                                                                                        | Minimum IoU required for a valid ReID match. Ensures spatial closeness before using appearance cues.                                                                           |
+| `appearance_thresh` | `0.0-1.0`                                                                                        | Minimum normalized appearance similarity required for ReID.                                                                                                                    |
+| `with_reid`         | `True`, `False`                                                                                  | Enable appearance-based matching. Supported by Ultralytics Tracker, BoT-SORT, Deep OC-SORT, and TrackTrack.                                                                    |
 
 #### Tracker-specific Arguments
 
@@ -195,54 +194,7 @@ Each algorithm exposes additional knobs on top of the shared parameters. See the
 
 [ReID](https://www.ultralytics.com/glossary/object-re-identification-re-id) is enabled by default for Ultralytics Tracker using native YOLO features and image HSV color appearance. For BoT-SORT, Deep OC-SORT, and TrackTrack, enable it with `with_reid: True` in the tracker config file.
 
-**ReID model options for BoT-SORT, Deep OC-SORT, and TrackTrack:**
-
-- **`model: auto`** — Uses native YOLO detector features, adding minimal overhead. Ideal when you need some ReID without a large performance hit. Falls back to `yolo26n-cls.pt` if the detector does not expose compatible features.
-- **Custom ReID model** — Point `model:` at a `.pt` checkpoint or a compatible exported embedding model, such as `.torchscript`, `.onnx`, `.engine`, or an OpenVINO model directory. Exported models are loaded through `AutoBackend` and must output an embedding tensor directly.
-
-Ready-to-use ONNX encoders are published for every model size. Set `model:` to one of these names and the file is downloaded automatically the first time the tracker runs (the same way YOLO weights are fetched) — no manual export or download step required:
-
-```yaml
-# In your tracker config (e.g. tracktrack.yaml)
-with_reid: True
-model: yolo26n-reid.onnx # downloaded on first use; swap n→s/m/l/x for a larger encoder
-```
-
-| Model                                                                                                 | size<br><sup>(pixels)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
-| ----------------------------------------------------------------------------------------------------- | --------------------------- | ------------------------ | ----------------------- |
-| [YOLO26n-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n-reid.onnx) | 448                         | 2.8                      | 2.0                     |
-| [YOLO26s-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26s-reid.onnx) | 448                         | 7.5                      | 6.6                     |
-| [YOLO26m-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26m-reid.onnx) | 448                         | 12.4                     | 20.1                    |
-| [YOLO26l-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26l-reid.onnx) | 448                         | 15.3                     | 25.2                    |
-| [YOLO26x-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26x-reid.onnx) | 448                         | 32.7                     | 55.9                    |
-
-!!! note "ReID is tracking-only"
-
-    Only ONNX ReID encoders for the tracker appearance branch are currently available. ReID `train`, `val`, and `predict` modes, as well as dedicated ReID export recipes, are still under development.
-
-For better performance with a separate classification model, export it to a faster backend like TensorRT:
-
-!!! example "Exporting a ReID model to TensorRT"
-
-    ```python
-    from torch import nn
-
-    from ultralytics import YOLO
-
-    # Load the classification model
-    model = YOLO("yolo26n-cls.pt")
-
-    # Add average pooling layer
-    head = model.model.model[-1]
-    pool = nn.Sequential(nn.AdaptiveAvgPool2d((1, 1)), nn.Flatten(start_dim=1))
-    pool.f, pool.i = head.f, head.i
-    model.model.model[-1] = pool
-
-    # Export to TensorRT
-    model.export(format="engine", quantize=16, dynamic=True, batch=32)
-    ```
-
-Once exported, point to the TensorRT model path in your tracker config.
+These trackers compare the detector's own features, which adds little overhead. It works with PyTorch YOLO models that use NMS. With exported models or `nms=False`, they track by motion only and log a warning. See [how built-in appearance compares with a separate ReID model](https://www.ultralytics.com/blog/separate-reid-model-object-tracking).
 
 ## Tracker Details
 
@@ -270,13 +222,12 @@ The sections below describe each tracker's design, specific parameters, and tuni
 
 **BoT-SORT-specific arguments:**
 
-| Parameter           | Valid Values or Ranges                        | Description                                                                                                    |
-| ------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `gmc_method`        | `sparseOptFlow`, `orb`, `sift`, `ecc`, `none` | Camera-motion-compensation backend. `sparseOptFlow` is the default. `none` disables CMC.                       |
-| `with_reid`         | `True`, `False`                               | Enable appearance-based matching. Off by default.                                                              |
-| `model`             | `auto` or compatible ReID model path          | `auto` uses native YOLO features when available; custom models can be `.pt` checkpoints or compatible exports. |
-| `proximity_thresh`  | `0.0-1.0`                                     | Minimum IoU before appearance features are considered.                                                         |
-| `appearance_thresh` | `0.0-1.0`                                     | Minimum normalized appearance similarity required for a ReID match. Raise to make matching stricter.           |
+| Parameter           | Valid Values or Ranges                        | Description                                                                                          |
+| ------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `gmc_method`        | `sparseOptFlow`, `orb`, `sift`, `ecc`, `none` | Camera-motion-compensation backend. `sparseOptFlow` is the default. `none` disables CMC.             |
+| `with_reid`         | `True`, `False`                               | Enable appearance-based matching. Off by default.                                                    |
+| `proximity_thresh`  | `0.0-1.0`                                     | Minimum IoU before appearance features are considered.                                               |
+| `appearance_thresh` | `0.0-1.0`                                     | Minimum normalized appearance similarity required for a ReID match. Raise to make matching stricter. |
 
 **Tuning tips:**
 
@@ -291,7 +242,7 @@ The sections below describe each tracker's design, specific parameters, and tuni
 - **Stage 1:** match high-score detections against active tracks.
 - **Stage 2:** retry unmatched tracks against low-score detections to recover through brief partial occlusion.
 
-There is no appearance model and no camera-motion compensation.
+There is no appearance matching and no camera-motion compensation.
 
 **Best for:** static or near-static cameras where detector cost dominates and you want minimum tracker overhead.
 
@@ -311,7 +262,7 @@ There is no appearance model and no camera-motion compensation.
 - **Observation-Centric Momentum (OCM):** penalizes detections moving in the wrong direction via a velocity-consistency term.
 - **Observation-Centric Recovery (OCR):** re-checks unmatched detections against recently lost tracks using their last observation rather than the predicted state.
 
-**Best for:** non-linear motion without the cost of a ReID model.
+**Best for:** non-linear motion without the cost of ReID.
 
 **OC-SORT-specific arguments:**
 
@@ -341,17 +292,16 @@ With OBB models, OCR uses the Kalman-predicted oriented box because an oriented 
 
 **Deep OC-SORT-specific arguments:**
 
-| Parameter           | Valid Values or Ranges                        | Description                                                                                                    |
-| ------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `with_reid`         | `True`, `False`                               | Enable appearance-based matching. Off by default.                                                              |
-| `model`             | `auto` or compatible ReID model path          | `auto` uses native YOLO features when available; custom models can be `.pt` checkpoints or compatible exports. |
-| `proximity_thresh`  | `0.0-1.0`                                     | Minimum IoU before appearance features are considered.                                                         |
-| `appearance_thresh` | `0.0-1.0`                                     | Minimum normalized appearance similarity required for a ReID match.                                            |
-| `alpha_fixed_emb`   | `0.0-1.0`                                     | Base EMA factor for track-embedding updates. Higher values preserve the older embedding longer.                |
-| `gmc_method`        | `sparseOptFlow`, `orb`, `sift`, `ecc`, `none` | Global motion compensation method.                                                                             |
-| `delta_t`           | `>=1`                                         | Temporal window (frames) for velocity-direction computation in OCM (inherited from OC-SORT).                   |
-| `inertia`           | `0.0-1.0`                                     | Weight of the velocity-consistency cost (inherited from OC-SORT).                                              |
-| `use_byte`          | `True`, `False`                               | Enable a ByteTrack-style second association over low-confidence detections (inherited from OC-SORT).           |
+| Parameter           | Valid Values or Ranges                        | Description                                                                                          |
+| ------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `with_reid`         | `True`, `False`                               | Enable appearance-based matching. Off by default.                                                    |
+| `proximity_thresh`  | `0.0-1.0`                                     | Minimum IoU before appearance features are considered.                                               |
+| `appearance_thresh` | `0.0-1.0`                                     | Minimum normalized appearance similarity required for a ReID match.                                  |
+| `alpha_fixed_emb`   | `0.0-1.0`                                     | Base EMA factor for track-embedding updates. Higher values preserve the older embedding longer.      |
+| `gmc_method`        | `sparseOptFlow`, `orb`, `sift`, `ecc`, `none` | Global motion compensation method.                                                                   |
+| `delta_t`           | `>=1`                                         | Temporal window (frames) for velocity-direction computation in OCM (inherited from OC-SORT).         |
+| `inertia`           | `0.0-1.0`                                     | Weight of the velocity-consistency cost (inherited from OC-SORT).                                    |
+| `use_byte`          | `True`, `False`                               | Enable a ByteTrack-style second association over low-confidence detections (inherited from OC-SORT). |
 
 **Tuning tips:**
 
@@ -361,7 +311,7 @@ With OBB models, OCR uses the Kalman-predicted oriented box because an oriented 
 
 ### FastTracker
 
-[FastTracker](https://arxiv.org/abs/2508.14370) is an occlusion-aware ByteTrack variant with no appearance model:
+[FastTracker](https://arxiv.org/abs/2508.14370) is an occlusion-aware ByteTrack variant with no appearance matching:
 
 - **Occlusion detection:** flags tracks occluded when coverage by other active tracks exceeds `occ_cover_thresh`.
 - **Kalman rollback on occlusion:** rolls the Kalman state back to a pre-occlusion frame using ring-buffered history.
@@ -392,9 +342,9 @@ With OBB models, OCR uses the Kalman-predicted oriented box because an oriented 
 
 ### Ultralytics Tracker
 
-On compatible PyTorch YOLO models, and on models [exported with `embed=1`](export.md#feature-map-outputs), [Ultralytics Tracker](https://arxiv.org/abs/2612.14102) combines quadrant features from the detector's finest feature map with lightweight 3-strip HSV color histograms sampled from the image for axis-aligned boxes (OBB models use ProbIoU geometry and native detector features). Scene-whitened color matching activates once a frame contains at least two trusted detections. It updates appearance statistics online and grows motion and appearance uncertainty during a gap. Detection scores and established tracks continuously influence the confidence required to confirm tracks in the current scene.
+On compatible PyTorch YOLO models, and on models [exported with `embed=1`](export.md#feature-map-outputs), [Ultralytics Tracker](https://arxiv.org/abs/2612.14102) combines quadrant features from the detector's finest feature map with lightweight 3-strip HSV color histograms sampled from the image for axis-aligned boxes (segmentation models weight the sampled pixels by each instance's mask prototypes except with tiled inference; OBB models use ProbIoU geometry and native detector features). Scene-whitened color matching activates once a frame contains at least two trusted detections. It updates appearance statistics online and grows motion and appearance uncertainty during a gap. Detection scores and established tracks continuously influence the confidence required to confirm tracks in the current scene.
 
-Ultralytics Tracker matches observations to existing tracks before starting new ones. A strong detection can get an ID on its first frame. Weaker detections need consistent evidence over time. Lost identities expire after ten seconds by default. Independent still images return detections without IDs. For a live track, `tracker.estimate(track_id, time)` also exposes box and appearance estimates during a gap, including marginal variances. It can interpolate the most recently closed gap after observations resume.
+Ultralytics Tracker matches observations to existing tracks before starting new ones. A strong detection can get an ID on its first frame. Weaker detections need consistent evidence over time. Lost identities expire after ten seconds by default. Independent still images return detections without IDs. For a live track, `tracker.estimate(track_id, time)` exposes box and appearance estimates at the current or a future time, including marginal variances.
 
 Video and stream inputs use the reported frame rate and source frame spacing, including frames skipped by the live stream buffer. Inputs without usable timing metadata use 30 FPS. Image folders process every image regardless of `vid_stride`. Backends without native features still use image color appearance when an image is provided. Set `with_reid: False` to use motion-only tracking.
 
@@ -434,28 +384,27 @@ For a model dedicated to a NumPy or PIL frame loop, set the rate of the frames y
 
 **TrackTrack-specific arguments:**
 
-| Parameter        | Valid Values or Ranges                        | Description                                                                                                    |
-| ---------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `iou_weight`     | `0.0-1.0`                                     | Weight of HMIoU distance when ReID is enabled; otherwise HMIoU is used directly.                               |
-| `reid_weight`    | `0.0-1.0`                                     | Weight of cosine ReID distance when ReID is enabled; otherwise it is ignored.                                  |
-| `conf_weight`    | `0.0-1.0`                                     | Weight of confidence-projection distance.                                                                      |
-| `angle_weight`   | `0.0-1.0`                                     | Weight of corner-angle distance.                                                                               |
-| `penalty_p`      | `0.0-1.0`                                     | Cost penalty for low-confidence detections.                                                                    |
-| `penalty_q`      | `0.0-1.0`                                     | Cost penalty for detections recovered by secondary NMS.                                                        |
-| `reduce_step`    | `0.0-1.0`                                     | Match-threshold tightening step per iteration.                                                                 |
-| `tai_thr`        | `0.0-1.0`                                     | IoU threshold for Track-Aware Initialization NMS.                                                              |
-| `min_track_len`  | `>=0`                                         | Minimum history length before a new track is confirmed.                                                        |
-| `lost_match_thr` | `0.0-1.0`                                     | Looser cost gate for relaxed lost-rebind pass; `0` disables it.                                                |
-| `with_reid`      | `True`, `False`                               | Enable cosine-ReID appearance matching (uses native YOLO features). Off by default.                            |
-| `model`          | `auto` or compatible ReID model path          | `auto` uses native YOLO features when available; custom models can be `.pt` checkpoints or compatible exports. |
-| `gmc_method`     | `sparseOptFlow`, `orb`, `sift`, `ecc`, `none` | Global motion compensation method.                                                                             |
+| Parameter        | Valid Values or Ranges                        | Description                                                                         |
+| ---------------- | --------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `iou_weight`     | `0.0-1.0`                                     | Weight of HMIoU distance when ReID is enabled; otherwise HMIoU is used directly.    |
+| `reid_weight`    | `0.0-1.0`                                     | Weight of cosine ReID distance when ReID is enabled; otherwise it is ignored.       |
+| `conf_weight`    | `0.0-1.0`                                     | Weight of confidence-projection distance.                                           |
+| `angle_weight`   | `0.0-1.0`                                     | Weight of corner-angle distance.                                                    |
+| `penalty_p`      | `0.0-1.0`                                     | Cost penalty for low-confidence detections.                                         |
+| `penalty_q`      | `0.0-1.0`                                     | Cost penalty for detections recovered by secondary NMS.                             |
+| `reduce_step`    | `0.0-1.0`                                     | Match-threshold tightening step per iteration.                                      |
+| `tai_thr`        | `0.0-1.0`                                     | IoU threshold for Track-Aware Initialization NMS.                                   |
+| `min_track_len`  | `>=0`                                         | Minimum history length before a new track is confirmed.                             |
+| `lost_match_thr` | `0.0-1.0`                                     | Looser cost gate for relaxed lost-rebind pass; `0` disables it.                     |
+| `with_reid`      | `True`, `False`                               | Enable cosine-ReID appearance matching (uses native YOLO features). Off by default. |
+| `gmc_method`     | `sparseOptFlow`, `orb`, `sift`, `ecc`, `none` | Global motion compensation method.                                                  |
 
 **Tuning tips:**
 
 - **Crowded pedestrians:** lower `tai_thr` (e.g. `0.45`) to suppress more duplicate spawns; raise `track_buffer` for longer occlusions.
 - **Fast camera motion:** keep `gmc_method: sparseOptFlow` enabled.
 - **Small/fast objects:** raise `angle_weight` slightly and lower `min_track_len`.
-- **Enable ReID only when needed:** it adds inference cost; for short occlusions, the default multi-cue cost is usually sufficient.
+- **Enable ReID only when needed:** for short occlusions, the default multi-cue cost is usually sufficient.
 
 With Segment and Pose models, TrackTrack skips loose-NMS detection recovery so masks and keypoints remain aligned with their detections.
 
@@ -474,7 +423,7 @@ With Segment and Pose models, TrackTrack skips loose-NMS detection recovery so m
 
 ### Persisting Tracks Loop
 
-When reading individual frames with [OpenCV](https://www.ultralytics.com/glossary/opencv), pass `persist=True` so the tracker carries IDs from one frame to the next. Use a separate model instance for each independent stream. When you pass the whole video to `model.track()`, it handles this for you.
+When reading individual frames with [OpenCV](https://www.ultralytics.com/glossary/opencv), pass `persist=True` so the tracker carries IDs from one frame to the next. Use a separate model instance for each source you read this way. When you pass the whole video to `model.track()`, it handles this for you.
 
 !!! example "Track consecutive frames with BoT-SORT"
 
@@ -536,7 +485,7 @@ Store the last 30 observed box centers for each track ID. As each object moves, 
 
 ### Multithreaded Tracking
 
-Load a model inside each worker so the two videos have independent trackers. This example saves each annotated video and counts distinct track IDs per source. An object that leaves and returns can receive a new ID, so this count can exceed the number of unique objects.
+From Ultralytics 8.4.266, one model can track several videos at once. Each `model.track()` call with `stream=True` keeps its own tracker and its own copy of the weights until it ends, so the calls can run in separate threads or take turns in one loop. This example saves each annotated video and counts distinct track IDs per source. An object that leaves and returns can receive a new ID, so this count can exceed the number of unique objects.
 
 !!! example "Track two videos in parallel"
 
@@ -545,9 +494,10 @@ Load a model inside each worker so the two videos have independent trackers. Thi
 
     from ultralytics import YOLO
 
+    model = YOLO("yolo26n.pt")
 
-    def track_video(source, weights):
-        model = YOLO(weights)  # Each video gets its own tracker
+
+    def track_video(source):
         seen = set()
         for result in model.track(source, stream=True, save=True):
             if result.boxes.is_track:
@@ -556,9 +506,8 @@ Load a model inside each worker so the two videos have independent trackers. Thi
 
 
     sources = ["entrance.mp4", "exit.mp4"]
-    models = ["yolo26n.pt", "yolo26n-seg.pt"]
     with ThreadPoolExecutor(max_workers=2) as pool:
-        for source, count in pool.map(track_video, sources, models):
+        for source, count in pool.map(track_video, sources):
             print(f"{source} assigned {count} track IDs")
     ```
 
@@ -584,7 +533,7 @@ Copy the [tracker YAML](#custom-tracker-configuration), leave `tracker_type` unc
 
 ### How can I run object tracking on multiple video streams simultaneously?
 
-Give each stream its own model and tracker so IDs stay independent. The [multithreaded example](#multithreaded-tracking) processes two videos at once and reports a separate count for each.
+Call `model.track(source, stream=True)` once for each stream. Every call keeps its own tracker, so IDs stay independent. The [multithreaded example](#multithreaded-tracking) processes two videos at once and reports a separate count for each.
 
 ### What are the real-world applications of multi-object tracking with Ultralytics YOLO?
 

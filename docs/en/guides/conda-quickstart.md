@@ -26,16 +26,16 @@ You should have Anaconda or Miniconda installed on your system. If not, download
 
 ## Installing Ultralytics
 
-Create a new Conda environment with Ultralytics from the conda-forge channel, then activate it. Install Python, Ultralytics, and `torchvision` (not a dependency of the conda-forge package) in the same command so conda resolves current, compatible versions together:
+Create a new Conda environment with Ultralytics from the conda-forge channel, then activate it. Install Python and Ultralytics in the same command so conda resolves current, compatible versions together:
 
 ```bash
-conda create --name ultralytics-env -c conda-forge python=3.11 ultralytics torchvision -y
+conda create --name ultralytics-env -c conda-forge python=3.11 ultralytics -y
 conda activate ultralytics-env
 ```
 
 !!! note "Installing in a CUDA environment"
 
-    If you're working in a CUDA-enabled environment, add the conda-forge `pytorch-gpu` metapackage to the same command so conda resolves a CUDA-enabled PyTorch build:
+    If you're working in a CUDA-enabled environment, add `torchvision` and the conda-forge `pytorch-gpu` metapackage to the same command so conda resolves matching CUDA-enabled builds:
 
     ```bash
     conda create --name ultralytics-env -c conda-forge python=3.11 ultralytics torchvision pytorch-gpu -y
@@ -115,7 +115,7 @@ You have successfully set up a Conda environment, installed the Ultralytics pack
 Create the environment with Python and Ultralytics from the conda-forge channel in one command, so conda resolves them together, then activate it:
 
 ```bash
-conda create --name ultralytics-env -c conda-forge python=3.11 ultralytics torchvision -y
+conda create --name ultralytics-env -c conda-forge python=3.11 ultralytics -y
 conda activate ultralytics-env
 ```
 
@@ -125,7 +125,7 @@ Conda is a package and environment management system that offers several advanta
 
 ### Can I use Ultralytics YOLO in a CUDA-enabled environment for faster performance?
 
-Yes. Create the environment with `ultralytics` and the conda-forge `pytorch-gpu` metapackage in the same command so a CUDA-enabled PyTorch build is resolved alongside it:
+Yes. Create the environment with `ultralytics`, `torchvision`, and the conda-forge `pytorch-gpu` metapackage in the same command so matching CUDA-enabled builds are resolved together:
 
 ```bash
 conda create --name ultralytics-env -c conda-forge python=3.11 ultralytics torchvision pytorch-gpu -y

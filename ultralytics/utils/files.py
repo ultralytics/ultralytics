@@ -117,7 +117,8 @@ def increment_path(path: str | Path, exist_ok: bool = False, sep: str = "-", mkd
         path (str | Path): Path to increment.
         exist_ok (bool, optional): If True, the path will not be incremented and returned as-is.
         sep (str, optional): Separator to use between the path and the incrementation number.
-        mkdir (bool, optional): Create a directory at the returned path if it does not exist.
+        mkdir (bool, optional): Create a directory at the returned path. Parallel calls never get the same one unless
+            `exist_ok` is True.
 
     Returns:
         (Path): Incremented path.
@@ -140,19 +141,26 @@ def increment_path(path: str | Path, exist_ok: bool = False, sep: str = "-", mkd
         ...     increment_path(results).name
         'results-2.txt'
     """
-    path = Path(path)  # os-agnostic
-    if path.exists() and not exist_ok:
-        path, suffix = (path.with_suffix(""), path.suffix) if path.is_file() else (path, "")
+    path = Path(path)
+    if not mkdir and (exist_ok or not path.exists()):
+        return path
 
-        n = 2
-        while os.path.exists(p := f"{path}{sep}{n}{suffix}"):  # increment path
+    base, suffix = (path.with_suffix(""), path.suffix) if path.is_file() else (path, "")
+    n = 2
+    while True:
+        if mkdir:
+            target = path.resolve() if path.is_symlink() else path
+            try:
+                target.mkdir(parents=True, exist_ok=exist_ok)
+                return path
+            except FileExistsError as e:  # another run may have claimed this name
+                if exist_ok or e.filename != str(target):
+                    raise
+        while os.path.exists(p := f"{base}{sep}{n}{suffix}"):
             n += 1
         path = Path(p)
-
-    if mkdir:
-        path.mkdir(parents=True, exist_ok=True)  # make directory
-
-    return path
+        if not mkdir:
+            return path
 
 
 def missing_path_hint(path) -> str:

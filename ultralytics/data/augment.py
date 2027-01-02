@@ -18,7 +18,7 @@ from ultralytics.utils import LOGGER, IterableSimpleNamespace, colorstr, depreca
 from ultralytics.utils.checks import check_version
 from ultralytics.utils.instance import Instances
 from ultralytics.utils.metrics import bbox_ioa
-from ultralytics.utils.ops import segments2boxes, xywh2xyxy, xyxyxyxy2xywhr
+from ultralytics.utils.ops import mirror_classes, segments2boxes, xywh2xyxy, xyxyxyxy2xywhr
 from ultralytics.utils.torch_utils import TORCHVISION_0_10, TORCHVISION_0_11, TORCHVISION_0_13
 
 DEFAULT_MEAN = (0.0, 0.0, 0.0)
@@ -2857,13 +2857,9 @@ def v8_transforms(dataset, imgsz: int, hyp: IterableSimpleNamespace) -> Compose:
         >>> hyp.augmentations = augmentations
         >>> transforms = v8_transforms(dataset, imgsz=640, hyp=hyp)
     """
-    # A mirrored "left hand" is a "right hand": horizontal flips swap classes whose names differ only in left and right
-    names = dataset.data.get("names") or ()
-    names = [str(n).lower() for n in (names.values() if isinstance(names, dict) else names)]
-    ids = {n: i for i, n in enumerate(names) if hyp.classes is None or np.isin(i, hyp.classes)}
-    mirror = {n: n.replace("left", "\0").replace("right", "left").replace("\0", "right") for n in ids}
-    swap = {ids[n]: ids[m] for n, m in mirror.items() if m != n and m in ids}
-    flip_cls = np.array([swap.get(i, i) for i in range(max(len(names), 256))]) if swap else None  # 255 ignores pixels
+    flip_cls = mirror_classes(dataset.data.get("names"), hyp.classes)
+    if flip_cls is not None:
+        flip_cls = np.array([*flip_cls, *range(len(flip_cls), 256)])  # semantic masks mark ignored pixels with 255
 
     mosaic = Mosaic(dataset, imgsz=imgsz, p=hyp.mosaic)
     affine = RandomPerspective(

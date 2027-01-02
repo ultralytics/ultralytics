@@ -42,6 +42,7 @@ from .utils import (
     DEPTH_PNG_SCALE,
     HELP_URL,
     IMG_FORMATS,
+    _cls_dirs,
     _replace_image,
     check_file_speeds,
     exif_size,
@@ -1270,11 +1271,23 @@ class ClassificationDataset:
 
         import torchvision  # scope for faster 'import ultralytics'
 
+        class _ImageFolder(torchvision.datasets.ImageFolder):
+            """ImageFolder ignoring hidden directories such as .ipynb_checkpoints."""
+
+            def find_classes(self, directory: str | Path) -> tuple[list[str], dict[str, int]]:
+                """Return sorted non-hidden class folder names and their class-to-index map."""
+                if not (classes := [d.name for d in _cls_dirs(directory)]):
+                    raise FileNotFoundError(f"Couldn't find any class folder in {directory}.")
+                return classes, {c: i for i, c in enumerate(classes)}
+
+            _find_classes = find_classes  # torchvision < 0.10
+
         # Base class assigned as attribute rather than used as base class to allow for scoping slow torchvision import
         kwargs = {"allow_empty": True} if TORCHVISION_0_18 else {}  # 'allow_empty' first introduced in torchvision 0.18
-        self.base = torchvision.datasets.ImageFolder(
+        self.base = _ImageFolder(
             root=root, is_valid_file=lambda x: x.rpartition(".")[-1].lower() in IMG_FORMATS, **kwargs
         )
+        self.base.__class__ = torchvision.datasets.ImageFolder  # keep picklable across spawned DataLoader workers
         is_ndjson = (Path(root).parent / ".ndjson.yaml").is_file()
         self.samples = self.base.samples
         self.root = self.base.root

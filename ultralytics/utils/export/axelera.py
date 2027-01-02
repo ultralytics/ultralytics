@@ -7,11 +7,8 @@ import shutil
 import sysconfig
 import tempfile
 import threading
-from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
-import numpy as np
 import torch
 
 from ultralytics.utils import LOGGER, YAML
@@ -33,7 +30,6 @@ def torch2axelera(
     model: torch.nn.Module,
     output_dir: Path | str,
     calibration_dataset: torch.utils.data.DataLoader,
-    transform_fn: Callable[[Any], np.ndarray],
     model_name: str = "model",
     metadata: dict | None = None,
     prefix: str = "",
@@ -45,7 +41,6 @@ def torch2axelera(
         model (torch.nn.Module): Source YOLO model for quantization.
         output_dir (Path | str): Directory to save the exported Axelera model.
         calibration_dataset (torch.utils.data.DataLoader): Calibration dataloader for quantization.
-        transform_fn (Callable[[Any], np.ndarray]): Calibration preprocessing transform function.
         model_name (str, optional): Name for the compiled model. Defaults to "model".
         metadata (dict | None, optional): Optional metadata to save as YAML. Defaults to None.
         prefix (str, optional): Prefix for log messages. Defaults to "".
@@ -98,7 +93,7 @@ def torch2axelera(
                 model=model,
                 calibration_dataset=calibration_dataset,
                 config=config,
-                transform_fn=transform_fn,
+                transform_fn=lambda batch: batch["img"].numpy(),
             )
 
             # The Axelera compiler emits invalid artifacts for absolute output paths, so compile into a local

@@ -17,7 +17,6 @@ def onnx2xilinx(
     onnx_file: str | Path,
     output_dir: str | Path,
     dataset,
-    transform_fn,
     name: str = "ve2-xc2ve3858",
     prefix: str = "",
 ) -> str:
@@ -33,8 +32,6 @@ def onnx2xilinx(
         onnx_file (str | Path): Path to the source FP32 ONNX model, deleted even if quantization fails.
         output_dir (str | Path): Directory to save the exported AMD Xilinx model.
         dataset (DataLoader): Calibration dataloader (from `Exporter.get_int8_calibration_dataloader`).
-        transform_fn (Callable): Preprocessing transform (`Exporter._transform_fn`) converting a calibration batch to a
-            normalized `float32` NCHW array.
         name (str): Vitis AI compiler device, e.g. `ve2-xc2ve3858` for the VEK385 evaluation kit.
         prefix (str): Prefix for log messages.
 
@@ -42,7 +39,7 @@ def onnx2xilinx(
         (str): Path to the exported AMD Xilinx model directory.
     """
     # Quark imports onnxruntime but only declares it in its cli extra
-    check_requirements(["amd-quark>=0.13.0", ONNXRUNTIME_BUILDS])
+    check_requirements(["amd-quark>=0.14.1", ONNXRUNTIME_BUILDS])
     if not shutil.which("c++") and (IS_UBUNTU or IS_DEBIAN):  # Quark JIT-compiles its custom ops with the C++ compiler
         check_apt_requirements(["g++"])
     import onnx
@@ -64,25 +61,22 @@ def onnx2xilinx(
     # when the interpreter is launched by absolute path instead of through an activated environment
     path = os.environ.get("PATH", "")
     os.environ["PATH"] = os.pathsep.join(filter(None, (sysconfig.get_path("scripts"), path)))
-    ranges = output_dir / "tensors_range.json"
     try:
-        from quark.onnx import VINT8_QCONFIG, CLEConfig, ModelQuantizer, QConfig, QLayerConfig, XInt8Spec
+        from quark.onnx import VINT8_QCONFIG, CLEConfig, ModelQuantizer, QConfig
 
         config = QConfig(
-            global_config=QLayerConfig(input_tensors=XInt8Spec(), weight=XInt8Spec()),  # VINT8 power-of-two INT8
+            global_config=VINT8_QCONFIG.global_config,
             exclude=exclude,
-            algo_config=[CLEConfig()],  # cross-layer equalization, which the legacy Config API ran by default
+            algo_config=[CLEConfig(replace_clip6_relu=True)],  # cross-layer equalization, as legacy Config ran
             extra_options={
                 **VINT8_QCONFIG.extra_options["extra_options"],  # the VINT8 preset's graph and QDQ options
                 "EnableNPUCnn": True,
                 "PrintSummary": False,  # otherwise Quark writes quantized_info.csv to the working directory
-                "SaveAndRestore": str(ranges),  # an explicit ranges file avoids a deprecation warning
             },
         )
-        ModelQuantizer(config).quantize_model(str(onnx_file), str(f), onnx_calibration_reader(dataset, transform_fn))
+        ModelQuantizer(config).quantize_model(str(onnx_file), str(f), onnx_calibration_reader(dataset))
     finally:
         os.environ["PATH"] = path
-        ranges.unlink(missing_ok=True)
         onnx_file.unlink(missing_ok=True)
 
     vaiml = {"device": name, "keep_outputs": True, "optimize_level": 2, "threshold_gops_percent": 20}

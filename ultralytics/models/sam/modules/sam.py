@@ -359,7 +359,7 @@ class SAM2Model(torch.nn.Module):
         """Raise NotImplementedError, as inference is handled by SAM2VideoPredictor methods."""
         raise NotImplementedError(
             "Please use the corresponding methods in SAM2VideoPredictor for inference. "
-            "See https://docs.ultralytics.com/models/sam-2/ for examples."
+            "See https://docs.ultralytics.com/models/sam-2 for examples."
         )
 
     _two_way_transformer = SAM2TwoWayTransformer

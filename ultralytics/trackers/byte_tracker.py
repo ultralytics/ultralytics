@@ -247,6 +247,7 @@ class BYTETracker:
     """
 
     track_class = STrack
+    with_reid = False
     use_byte = True
 
     def __init__(self, args):
@@ -273,8 +274,8 @@ class BYTETracker:
         Args:
             results (Any): NumPy-backed detections (e.g. `Boxes` or `OBB` after `.cpu().numpy()`) exposing `conf`,
                 `cls`, and `xywh` (or `xywhr`), and supporting boolean indexing.
-            img (np.ndarray | None): Current BGR frame, used for GMC and external ReID models.
-            feats (np.ndarray | None): Optional per-detection features for native (`model="auto"`) ReID.
+            img (np.ndarray | None): Current BGR frame, used for GMC.
+            feats (torch.Tensor | np.ndarray | None): Optional per-detection features of the detector for ReID.
             **kwargs (Any): Additional tracker-specific inputs, ignored by BYTETracker.
 
         Returns:
@@ -288,7 +289,8 @@ class BYTETracker:
         removed_stracks = []
 
         results_high, results_low, mask_high, mask_low = self._split_detections(results)
-        detections = self.init_track(results_high, self._input_for(img, feats, mask_high))
+        feats = feats[mask_high] if self.with_reid and feats is not None and len(feats) else None
+        detections = self.init_track(results_high, feats.cpu().numpy() if hasattr(feats, "cpu") else feats)
         detections_second = self.init_track(results_low) if self.use_byte else []
         for tracks, mask in ((detections, mask_high), (detections_second, mask_low)):
             for track, i in zip(tracks, np.flatnonzero(mask)):
@@ -333,28 +335,6 @@ class BYTETracker:
         remain_inds = valid & (scores >= self.args.track_high_thresh)
         inds_low = valid & (scores > self.args.track_low_thresh) & (scores < self.args.track_high_thresh)
         return results[remain_inds], results[inds_low], remain_inds, inds_low
-
-    def _input_for(self, img: np.ndarray | None, feats: np.ndarray | None, mask: np.ndarray) -> Any:
-        """Return the per-detection auxiliary input for ``init_track``.
-
-        When ``feats`` is provided it is sliced by the detection mask. Trackers with a native
-        (``model="auto"``) ReID encoder get None when feats are missing (e.g. user-supplied
-        detections), so ``init_track`` falls back to the no-encoding path instead of feeding the
-        BGR frame into the auto encoder. External ReID models always take the frame.
-
-        Args:
-            img (np.ndarray | None): Current BGR frame.
-            feats (np.ndarray | None): Optional per-detection features.
-            mask (np.ndarray): Boolean mask used to slice ``feats``.
-
-        Returns:
-            (Any): The auxiliary payload (features, image or None) to hand to ``init_track``.
-        """
-        if feats is not None and len(feats):
-            return feats[mask]
-        if getattr(self, "encoder", None) is not None and getattr(self.args, "model", "auto") == "auto":
-            return None
-        return img
 
     def _split_tracked(self) -> tuple[list[STrack], list[STrack]]:
         """Separate ``self.tracked_stracks`` into confirmed and unconfirmed lists.
@@ -523,17 +503,16 @@ class BYTETracker:
         """Return extra keyword arguments forwarded to `self.track_class` in `init_track`."""
         return {}
 
-    def init_track(self, results: Any, img: np.ndarray | None = None) -> list[STrack]:
-        """Initialize object tracking with given detections, scores, class labels, and optional ReID features."""
+    def init_track(self, results: Any, feats: np.ndarray | None = None) -> list[STrack]:
+        """Initialize object tracking with given detections, scores, class labels, and optional appearance features."""
         if len(results) == 0:
             return []
         bboxes = parse_bboxes(results)
         kw = self._track_kwargs()
-        if getattr(self, "encoder", None) is not None and img is not None:
-            features = self.encoder(img, bboxes)
+        if feats is not None:
             return [
                 self.track_class(xywh, s, c, feat=f, **kw)
-                for xywh, s, c, f in zip(bboxes, results.conf, results.cls, features)
+                for xywh, s, c, f in zip(bboxes, results.conf, results.cls, feats)
             ]
         return [self.track_class(xywh, s, c, **kw) for xywh, s, c in zip(bboxes, results.conf, results.cls)]
 

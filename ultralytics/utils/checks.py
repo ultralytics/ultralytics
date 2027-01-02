@@ -7,6 +7,7 @@ import contextlib
 import functools
 import glob
 import inspect
+import json
 import math
 import os
 import platform
@@ -19,6 +20,8 @@ import time
 from importlib import metadata
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 import cv2
 import numpy as np
@@ -1188,20 +1191,19 @@ def check_amp(model):
 def check_multiple_install():
     """Check if there are multiple Ultralytics installations."""
     try:
-        result = subprocess.run(
-            [sys.executable, "-m", "pip", "show", "ultralytics"], capture_output=True, text=True, check=False
-        )
+        # Skip the script or working directory, where an egg-info from a local build is not an installation
+        dist = next(metadata.distributions(name="ultralytics", path=sys.path[1:]), None)
         install_msg = (
             f"Install your local copy in editable mode with 'pip install -e {ROOT.parent}' to avoid "
             "issues. See https://docs.ultralytics.com/quickstart"
         )
-        if result.returncode != 0:
-            if "not found" in result.stderr.lower():  # Package not pip-installed but locally imported
-                LOGGER.warning(f"Ultralytics not found via pip but importing from: {ROOT}. {install_msg}")
+        if dist is None:  # Package not pip-installed but locally imported
+            LOGGER.warning(f"Ultralytics not found via pip but importing from: {ROOT}. {install_msg}")
             return
-        yolo_path = (
-            Path(re.findall(r"location:\s+(.+)", result.stdout, flags=re.IGNORECASE)[-1]) / "ultralytics"
-        ).resolve()
+        direct_url = json.loads(dist.read_text("direct_url.json") or "{}")
+        editable = direct_url.get("dir_info", {}).get("editable")
+        location = url2pathname(urlparse(direct_url["url"]).path) if editable else dist.locate_file("")
+        yolo_path = (Path(location) / "ultralytics").resolve()
         if not yolo_path.samefile(ROOT.resolve()):
             LOGGER.warning(
                 f"Multiple Ultralytics installations detected. The `yolo` command uses: {yolo_path}, "

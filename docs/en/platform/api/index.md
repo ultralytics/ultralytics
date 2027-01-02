@@ -107,7 +107,7 @@ Authorization: Bearer YOUR_API_KEY
 
     API keys are the literal prefix `ul_` followed by 40 hexadecimal characters, 43 characters in total (for example
     `ul_a1b2c3d4e5f6789012345678901234567890abcd`). Requests with a missing header, a malformed key, or a revoked key
-    return `401`. Keep your key secret — never commit it to version control or share it publicly.
+    return `401`, except that `POST /v1/predict` can [accept a recently used key for a short time after you revoke it](../account/api-keys.md#revoke-key). Keep your key secret — never commit it to version control or share it publicly.
 
 ### Example
 

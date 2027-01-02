@@ -292,7 +292,7 @@ The text-prompt call is the one shown in [Quick Start](#quick-start). Visual pro
         results[0].show()
         ```
 
-        To show a class from several angles, or classes that never appear together, pass a list of reference images with one `bboxes` array and one `cls` array **per reference image**. Class IDs are shared across the list, and each class averages the images that show it:
+        To show a class from several angles, or classes that never appear together, pass a list of reference images with one `bboxes` array and one `cls` array **per reference image**. Class IDs are shared across the list, and each class averages the images that show it (see [how many reference images to use](https://www.ultralytics.com/blog/visual-prompting-reference-images)):
 
         ```python
         import numpy as np

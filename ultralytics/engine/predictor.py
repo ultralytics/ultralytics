@@ -114,7 +114,7 @@ class BasePredictor:
 
     Attributes:
         args (SimpleNamespace): Configuration for the predictor.
-        save_dir (Path): Directory to save results.
+        save_dir (Path | None): Directory for results, selected when inference starts.
         done_warmup (bool): Whether the model has been warmed up.
         model (torch.nn.Module): Model used for prediction.
         data (str | Path | None): Copy of args.data, the dataset YAML AutoBackend falls back to for class names.
@@ -177,7 +177,7 @@ class BasePredictor:
         if self.task:
             self.args.task = self.task
         self.args.mode = "track" if self.args.mode == "track" else "predict"  # keep track mode so tracker callbacks run
-        self.save_dir = get_save_dir(self.args)
+        self.save_dir = self._output_dir = None  # only a run that writes output reserves a directory
         if self.args.conf is None:
             self.args.conf = self.default_conf
         if self.args.iou is None:
@@ -475,7 +475,7 @@ class BasePredictor:
             if cfg is not None:  # this call's args and save_dir, set under the lock so concurrent calls keep their own
                 keys = ("project", "name", "save_dir", "exist_ok")  # args that set save_dir
                 if any(getattr(cfg, k, None) != getattr(self.args, k, None) for k in keys):
-                    self.save_dir = get_save_dir(cfg)
+                    self.save_dir = self._output_dir = None
                 self.args = cfg
             if self.args.verbose:
                 LOGGER.info("")
@@ -500,9 +500,14 @@ class BasePredictor:
             # Setup source every time predict is called
             self.setup_source(source if source is not None else self.args.source)
 
-            # Check if save_dir/ label file exists
-            if self.args.save or self.args.save_txt or self.args.save_frames:
-                (self.save_dir / "labels" if self.args.save_txt else self.save_dir).mkdir(parents=True, exist_ok=True)
+            save = self.args.save or self.args.save_txt or self.args.save_frames or self.args.save_crop
+            if (save or self.args.visualize) and self._output_dir is None:
+                self._output_dir = get_save_dir(self.args, mkdir=True)
+            elif self.args.save or self.args.save_frames:
+                self._output_dir.mkdir(parents=True, exist_ok=True)  # a previous run's output may have been removed
+            self.save_dir = self._output_dir or self.save_dir or get_save_dir(self.args)
+            if self.args.save_txt:
+                (self.save_dir / "labels").mkdir(parents=True, exist_ok=True)
 
             self.seen, self.speed, self.pixels, self.windows, self.batch, self._bases = 0, None, None, [], None, set()
             self._sources = {}  # output base of each video path, stream slot, or batch image
@@ -591,14 +596,7 @@ class BasePredictor:
                                 for k, p, t in zip(("preprocess", "inference", "postprocess"), profilers, start_times)
                             }
                             self.results[i].colors = getattr(self.model, "colors", None)  # model class colors
-                            if (
-                                self.args.verbose
-                                or self.args.save
-                                or self.args.save_txt
-                                or self.args.save_crop
-                                or self.args.save_frames
-                                or self.args.show
-                            ):
+                            if self.args.verbose or save or self.args.show:
                                 s[i] += self.write_results(i, Path(paths[i]), im, s)
                     except StopIteration:
                         break
@@ -634,7 +632,7 @@ class BasePredictor:
             if self.args.show:
                 cv2.destroyAllWindows()  # close any open windows
 
-            if self.args.save or self.args.save_txt or self.args.save_crop or self.args.save_frames:
+            if save:
                 nl = len(list(self.save_dir.glob("labels/*.txt")))  # number of labels
                 s = f"\n{nl} label{'s' * (nl > 1)} saved to {self.save_dir / 'labels'}" if self.args.save_txt else ""
                 LOGGER.info(f"Results saved to {colorstr('bold', self.save_dir)}{s}")

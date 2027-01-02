@@ -241,8 +241,7 @@ def _spectral_lut() -> np.ndarray:
     return rgb.round().astype(np.uint8)[:, ::-1].reshape(256, 1, 3)  # RGB→BGR for cv2 convention
 
 
-_SPECTRAL_LUT = _spectral_lut()
-_DEPTH_CMAPS = {"inferno": cv2.COLORMAP_INFERNO, "jet": cv2.COLORMAP_JET, "spectral": None}
+_DEPTH_CMAPS = {"inferno": cv2.COLORMAP_INFERNO, "jet": cv2.COLORMAP_JET, "spectral": _spectral_lut()}
 
 
 def colorize_depth(
@@ -252,7 +251,7 @@ def colorize_depth(
     cmap: str = "jet",
     mode: str = "disparity",
 ) -> np.ndarray:
-    """Map a (H, W) metric-depth array to a BGR uint8 colorized image, invalid (<= 0) pixels black.
+    """Map a (H, W) metric-depth array to a BGR uint8 image, with non-finite and non-positive pixels black.
 
     Args:
         depth (np.ndarray): (H, W) depth in meters.
@@ -268,8 +267,8 @@ def colorize_depth(
         (np.ndarray): (H, W, 3) BGR uint8 colorized depth.
     """
     d = np.asarray(depth, dtype=np.float32)
-    valid = d > 0
-    v = np.where(valid, 1.0 / np.where(valid, d, 1.0), 0.0) if mode == "disparity" else d
+    valid = np.isfinite(d) & (d > 0)
+    v = np.divide(1.0, d, out=np.zeros_like(d), where=valid) if mode == "disparity" else d
     if vmin is None or vmax is None:
         pool = v[valid]
         if mode == "disparity":  # ~64k evenly spaced valid values estimate the percentiles, also for sparse maps
@@ -281,9 +280,8 @@ def colorize_depth(
     if vmax <= vmin:
         vmax = vmin + 1e-6
     dn = np.clip((v - vmin) / (vmax - vmin), 0.0, 1.0)
-    idx = (dn * 255).astype(np.uint8)
-    lut = _SPECTRAL_LUT if cmap == "spectral" else None
-    color = cv2.applyColorMap(idx, lut) if lut is not None else cv2.applyColorMap(idx, _DEPTH_CMAPS[cmap])  # BGR
+    dn[~valid] = 0
+    color = cv2.applyColorMap((dn * 255).astype(np.uint8), _DEPTH_CMAPS[cmap])  # BGR
     color[~valid] = 0
     return color
 

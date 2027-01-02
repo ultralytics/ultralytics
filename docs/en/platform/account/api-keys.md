@@ -172,9 +172,13 @@ Revoke a key that's compromised or no longer needed:
 2. Click the remove (trash) button
 3. Click **Remove Key** to confirm
 
-!!! warning "Immediate Effect"
+!!! warning "Revocation Is Permanent"
 
-    Revocation is immediate and permanent: the key record is deleted, not disabled. Applications using the key lose access to Ultralytics, except that a [deployment bound to the key](../deploy/endpoints.md#authentication), including one created in the app, still accepts it on direct requests whenever it is running, also after a stop and restart. Its Monitoring tab and predictions through Platform, including in Agents, stop working. The **Remove API Key** dialog lists these deployments. To cut off access for good, delete them.
+    The key record is deleted immediately, not disabled. Applications using the key lose access to Ultralytics, with two exceptions.
+
+    **Predict API:** [`POST /v1/predict`](../api/index.md#run-an-annotation-model) can still accept a recently used key for up to an hour after you revoke it. While requests keep arriving, it normally stops accepting the key after about a minute; after a pause, the next request can still be accepted. Models that run on your own [provider key](#provider-keys-for-agents-and-annotation) check your API key on every request.
+
+    **Deployments:** a [deployment bound to the key](../deploy/endpoints.md#authentication), including one created in the app, still accepts it on direct requests whenever it is running, also after a stop and restart. Its Monitoring tab and predictions through Platform, including in Agents, stop working. The **Remove API Key** dialog lists these deployments. To cut off access for good, delete them.
 
 ### Regenerate Key
 

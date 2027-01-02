@@ -30,7 +30,6 @@ def test_special_modes(monkeypatch, tmp_path: Path) -> None:
     subprocess.run([sys.executable, "-m", "ultralytics", "version"], check=True)
     settings_file = tmp_path / "settings.json"
     settings = SettingsManager(settings_file)
-    monkeypatch.setattr("ultralytics.cfg.SETTINGS_FILE", settings_file)
     monkeypatch.setattr("ultralytics.cfg.SETTINGS", settings)
     run("yolo settings sync=False")
     assert settings["sync"] is False

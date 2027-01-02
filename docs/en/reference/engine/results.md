@@ -54,4 +54,8 @@ keywords: Ultralytics, engine results, BaseTensor, Results class, Boxes, Masks, 
 
 ## ::: ultralytics.engine.results.Boxes3D
 
+<br><br><hr><br>
+
+## ::: ultralytics.engine.results._index
+
 <br><br>

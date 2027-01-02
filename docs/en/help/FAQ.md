@@ -128,7 +128,7 @@ Ultralytics provides many resources to help you get started with its tools:
 - [Official documentation](../index.md): Comprehensive guides, API references, and best practices.
 - [GitHub repository](https://github.com/ultralytics/ultralytics): Source code, example scripts, and community contributions.
 - [Ultralytics blog](https://www.ultralytics.com/blog): In-depth articles, use cases, and technical insights.
-- [Ultralytics Academy](https://academy.ultralytics.com/): Free courses on computer vision foundations, training your first YOLO model, and running YOLO in production.
+- [Ultralytics Academy](https://academy.ultralytics.com): Free courses on computer vision foundations, training your first YOLO model, and running YOLO in production.
 - [Community forums](https://community.ultralytics.com): Connect with other users, ask questions, and share your experiences.
 - [YouTube channel](https://www.youtube.com/ultralytics?sub_confirmation=1): Video tutorials, demos, and webinars on various Ultralytics topics.
 

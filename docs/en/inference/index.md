@@ -383,13 +383,13 @@ All Ultralytics [tasks](../tasks/index.md) are supported. When `--model` is omit
 
 Any Ultralytics model exported to ONNX can be loaded from a local file. Auto-download is available for the standard [YOLO26](https://platform.ultralytics.com/ultralytics/yolo26), [YOLO11](https://platform.ultralytics.com/ultralytics/yolo11), and [YOLOv8](https://platform.ultralytics.com/ultralytics/yolov8) model names in sizes `n`, `s`, `m`, `l`, and `x`:
 
-| Model family | Auto-downloadable variants                                                                        |
-| ------------ | ------------------------------------------------------------------------------------------------- |
-| YOLO26       | `yolo26{n,s,m,l,x}.onnx`, `-seg`, `-sem`, `-depth`, `-cls`, `-pose`, `-obb`, `-text`, and `-reid` |
-| YOLO11       | `yolo11{n,s,m,l,x}.onnx`, `-seg`, `-cls`, `-pose`, and `-obb`                                     |
-| YOLOv8       | `yolov8{n,s,m,l,x}.onnx`, `-seg`, `-cls`, `-pose`, and `-obb`                                     |
+| Model family | Auto-downloadable variants                                                               |
+| ------------ | ---------------------------------------------------------------------------------------- |
+| YOLO26       | `yolo26{n,s,m,l,x}.onnx`, `-seg`, `-sem`, `-depth`, `-cls`, `-pose`, `-obb`, and `-text` |
+| YOLO11       | `yolo11{n,s,m,l,x}.onnx`, `-seg`, `-cls`, `-pose`, and `-obb`                            |
+| YOLOv8       | `yolov8{n,s,m,l,x}.onnx`, `-seg`, `-cls`, `-pose`, and `-obb`                            |
 
-Semantic segmentation (`-sem`), depth estimation (`-depth`), the `-text` scene text detectors, and the `-reid` tracking appearance models are YOLO26-only. The PaddleOCR `PP-OCRv6_medium_rec.onnx` recognizer, its PP-OCRv5 language recognizers, and the `PP-LCNet_x0_25_textline_ori.onnx` orientation classifier used by `--ocr` (Apache-2.0) also download automatically. [RT-DETR](../models/rtdetr.md) detection models also run, but are not auto-downloaded: export one to ONNX first. Native [OpenVINO](../integrations/openvino.md) IR exports run with the `openvino-native` feature, see [OpenVINO IR models](#openvino-ir-models).
+Semantic segmentation (`-sem`), depth estimation (`-depth`), and the `-text` scene text detectors are YOLO26-only. The PaddleOCR `PP-OCRv6_medium_rec.onnx` recognizer, its PP-OCRv5 language recognizers, and the `PP-LCNet_x0_25_textline_ori.onnx` orientation classifier used by `--ocr` (Apache-2.0) also download automatically. [RT-DETR](../models/rtdetr.md) detection models also run, but are not auto-downloaded: export one to ONNX first. Native [OpenVINO](../integrations/openvino.md) IR exports run with the `openvino-native` feature, see [OpenVINO IR models](#openvino-ir-models).
 
 ## Input sources
 
@@ -461,7 +461,7 @@ for text in ocr.read(&image, &result)? {
 
 With the `track` feature, the `track` command follows objects across the frames of a video or stream like the Python [track mode](../modes/track.md). It takes every `predict` flag plus `--tracker`, a tracker name (`ultralytics-tracker`, `botsort`, `bytetrack`, `ocsort`, `deepocsort`, `fasttrack`, or `tracktrack`, with or without `.yaml`) or a YAML configuration for one of those trackers. Like the Python package's [`yolo track` command](../modes/track.md#quick-start), the Rust CLI defaults to `ultralytics-tracker.yaml` from 0.0.69 (`tracktrack.yaml` before) and to `--conf 0.1`, and saves to `runs/<task>/track`. Detect, segment, pose, and OBB models can be tracked.
 
-[Ultralytics Tracker](../modes/track.md#ultralytics-tracker) ([paper](https://arxiv.org/abs/2612.14102)) matches objects by motion, and also by appearance (with `with_reid`, on by default) when the model was exported with [`embed=1`](../modes/export.md#feature-map-outputs) by `ultralytics>=8.4.234`: it then reads the detector's finest feature map, with no separate ReID model, on ONNX and OpenVINO IR models outside tiled inference. Track age (`max_age`) is in seconds: the CLI reads the video's frame rate, `YOLOModel::track` assumes 30 FPS, and a `Tracker` you create takes the rate through `Tracker::set_fps`. For the other trackers that match by appearance, `with_reid: True` downloads `yolo26n-reid.onnx` for `model: auto`. `gmc_method` supports `sparseOptFlow` and `none`.
+[Ultralytics Tracker](../modes/track.md#ultralytics-tracker) ([paper](https://arxiv.org/abs/2612.14102)) matches objects by motion, and also by appearance (with `with_reid`, on by default) when the model was exported with [`embed=1`](../modes/export.md#feature-map-outputs) by `ultralytics>=8.4.234`: it then reads the detector's finest feature map on ONNX and OpenVINO IR models outside tiled inference. Track age (`max_age`) is in seconds: the CLI reads the video's frame rate, `YOLOModel::track` assumes 30 FPS, and a `Tracker` you create takes the rate through `Tracker::set_fps`. The other trackers match by motion. `gmc_method` supports `sparseOptFlow` and `none`.
 
 Since 0.0.71, Ultralytics Tracker can give a strong detection an ID on its first frame while weaker ones need repeated evidence, and on video `--conf` decides which boxes can start or show a track while weaker boxes on detection models still inform the tracker. On detection models that run NMS outside the graph, it can also give a recently seen track back the box that NMS removed, except in tiled inference. Release tests report the same track IDs and boxes as Python [track mode](../modes/track.md) on every frame of the tested YOLO26 exports, and the [Ultralytics Tracker benchmarks](https://www.ultralytics.com/tracker#benchmarks) show its accuracy.
 

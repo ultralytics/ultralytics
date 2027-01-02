@@ -406,7 +406,7 @@ The following Jetson devices are equipped with DLA hardware:
 
 YOLO26 benchmarks were run by the Ultralytics team on up to 10 different model formats measuring speed and [accuracy](https://www.ultralytics.com/glossary/accuracy): PyTorch, TorchScript, ONNX, OpenVINO, TensorRT, TF SavedModel, TF GraphDef, TF Lite, MNN, and NCNN (NCNN is included on Orin devices). Benchmarks were run on NVIDIA Jetson AGX Thor Developer Kit, NVIDIA Jetson AGX Orin Developer Kit (64GB), NVIDIA Jetson Orin Nano Super Developer Kit and Seeed Studio reComputer J4012 powered by Jetson Orin NX 16GB device at FP32 precision with the default input image size of 640.
 
-For a separate YOLOv8l study on Jetson Orin NX, see [measured power and energy per frame](../modes/benchmark.md#how-do-i-measure-energy-per-frame).
+For a separate YOLOv8l study on Jetson Orin NX (16.00–20.39 W; 1.00–1.95 J/frame on TensorRT, 9.43 J/frame on MNN), see [measured power and energy per frame](../modes/benchmark.md#how-do-i-measure-energy-per-frame).
 
 ### Comparison Charts
 

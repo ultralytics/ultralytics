@@ -215,7 +215,7 @@ YOLO26 is specifically designed to run on hardware-constrained devices such as t
 
 YOLO26 [benchmarks](../modes/benchmark.md) were run by the Ultralytics team on eight different model formats measuring speed and accuracy: PyTorch, TorchScript, ONNX, OpenVINO, LiteRT, MNN, NCNN, ExecuTorch. Benchmarks were run on a Raspberry Pi 5 with FP32 exports, plus INT8 for LiteRT and FP16 for NCNN and ExecuTorch, at the default input image size of 640.
 
-For a separate YOLOv8l study on Raspberry Pi 5, see [measured power and energy per frame](../modes/benchmark.md#how-do-i-measure-energy-per-frame).
+For a separate YOLOv8l study on Raspberry Pi 5 (7.62–9.99 W, 6.80–8.11 J/frame across NCNN and MNN), see [measured power and energy per frame](../modes/benchmark.md#how-do-i-measure-energy-per-frame).
 
 ### Comparison Chart
 

@@ -2,7 +2,7 @@
 title: Ultralytics Settings and Configuration
 comments: true
 description: View, change, and reset persistent Ultralytics settings such as the datasets, weights, and runs directories, the Platform API key, and experiment-logger toggles, or keep them separate per project.
-keywords: Ultralytics settings, settings.json location, YOLO_CONFIG_DIR, SettingsManager, yolo settings, runs_dir, datasets_dir, weights_dir, experiment tracking, YOLO configuration
+keywords: Ultralytics settings, settings.json location, YOLO_CONFIG_DIR, YOLO_AUTOINSTALL, SettingsManager, yolo settings, runs_dir, datasets_dir, weights_dir, experiment tracking, YOLO configuration
 ---
 
 # Ultralytics Settings
@@ -29,14 +29,6 @@ Ultralytics stores persistent, per-machine settings in a JSON file in the user c
         yolo settings runs_dir='/path/to/runs' tensorboard=False # update one or more settings
         yolo settings reset                                      # restore defaults
         ```
-
-The settings file is `settings.json` in `~/.config/Ultralytics` on Linux (or `$XDG_CONFIG_HOME/Ultralytics` if that variable is set), `~/Library/Application Support/Ultralytics` on macOS, and `%USERPROFILE%\AppData\Roaming\Ultralytics` on Windows. All projects and virtual environments of a user share it. To store it elsewhere, set the `YOLO_CONFIG_DIR` environment variable before you start Python or run `yolo`. For example, this command gives the active virtual environment its own settings, saved to `$VIRTUAL_ENV/Ultralytics/settings.json`:
-
-```bash
-export YOLO_CONFIG_DIR="$VIRTUAL_ENV"
-```
-
-The new location starts with the default settings, so repeat any changes you made before, such as `sync=False`. `export` lasts only for the current shell, and a new terminal uses the shared file again unless you set the variable there too.
 
 !!! note "Analytics and automatic installation are on by default"
 
@@ -99,4 +91,4 @@ To give a project its own file, set the `YOLO_CONFIG_DIR` environment variable f
         python -c "from ultralytics.utils import SETTINGS_FILE; print(SETTINGS_FILE)"
         ```
 
-Relative folders such as `runs` are created in the directory you run from. A new file starts with the default settings, so set `datasets_dir` and `api_key` again if you use them, and keep `.yolo` out of version control because the file can hold your API key.
+Relative folders such as `runs` are created in the directory you run from. A new file starts with the default settings, so repeat any changes such as `datasets_dir`, `api_key`, or `sync=False`, and keep `.yolo` out of version control because the file can hold your API key.

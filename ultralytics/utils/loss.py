@@ -365,14 +365,14 @@ class v8DetectionLoss:
         self._anchors = {}
 
     def _cached_anchors(self, feats: list[torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor]:
-        """Return cached anchor points and stride tensors for the current feature shapes, dtype, and device."""
-        f0 = feats[0]
-        key = (f0.dtype, f0.device, *[f.shape[2:] for f in feats])
+        """Return cached FP32 anchor points and stride tensors for the current feature shapes and device."""
+        key = (feats[0].device, *[f.shape[2:] for f in feats])
         if (anchors := self._anchors.get(key)) is None:
             if len(self._anchors) >= 64:
                 self._anchors.clear()
             with torch.inference_mode(False) if TORCH_1_9 else torch.no_grad():
-                self._anchors[key] = anchors = make_anchors(feats, self.stride, 0.5)
+                # FP16 and BF16 round far anchor points, decoded boxes and keypoints
+                self._anchors[key] = anchors = make_anchors([f[:0].float() for f in feats], self.stride, 0.5)
         return anchors
 
     def preprocess(
@@ -761,7 +761,7 @@ class v8PoseLoss(v8DetectionLoss):
     @staticmethod
     def kpts_decode(anchor_points: torch.Tensor, pred_kpts: torch.Tensor) -> torch.Tensor:
         """Decode predicted keypoints to feature-grid (stride-normalized) coordinates."""
-        y = pred_kpts.clone()
+        y = pred_kpts.to(anchor_points.dtype, copy=True)
         y[..., :2].mul_(2.0)
         offsets = anchor_points - 0.5
         y[..., 0].add_(offsets[:, :1])
@@ -854,7 +854,7 @@ class PoseLoss26(v8PoseLoss):
     @staticmethod
     def kpts_decode(anchor_points: torch.Tensor, pred_kpts: torch.Tensor) -> torch.Tensor:
         """Decode predicted keypoints to feature-grid (stride-normalized) coordinates."""
-        y = pred_kpts.clone()
+        y = pred_kpts.to(anchor_points.dtype, copy=True)
         y[..., 0].add_(anchor_points[:, :1])
         y[..., 1].add_(anchor_points[:, 1:2])
         return y

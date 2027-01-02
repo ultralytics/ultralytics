@@ -1,30 +1,27 @@
 # AGENTS.md
 
-Instructions for `docs/`. Follow the root `AGENTS.md` for repository-wide rules, including the pinned prettier command for `docs/**/*.md`.
+Instructions for `docs/`, in addition to the root `AGENTS.md`. `docs/README.md` explains the layout, the build and the preview.
 
-## Ownership
+## Content
 
-- Pages live in `docs/en/`; the root `mkdocs.yml` owns navigation and Markdown configuration. Relative `.md` cross-file links are the correct convention in `docs/en/` — production is rendered by the centralized publisher, and the local build intentionally omits production-owned site chrome.
-- Shared tables live in `docs/macros/` (`augmentation-args.md`, `export-args.md`, `export-table.md`, `platform-*.md`, ...) and are included into pages such as `docs/en/usage/cfg.md`; edit the macro owner, never copy a table into a consuming page. Jinja default values come from `ultralytics/cfg/default.yaml`. Production renders macros with Portal's publisher (`packages/ui/src/lib/mkdocs-content-build.ts`), which binds only literal `{%set%}` values and evaluates no filters or computed expressions; `build_docs.py`'s MiniJinja accepts more.
-- `docs/en/reference/` is generated from Python docstrings — API prose belongs in the docstring, not in the reference page. `reference/index.md` is the one hand-written page there.
-- Comparison pages are imported from the `ultralytics/docs` GitHub repository during the full build.
-- Citation blocks use an explicitly titled `!!! quote "Citation"` admonition containing an `=== "BibTeX"` tab and a `bibtex` code fence, indented four spaces per level. Use this format across datasets, models, and guides; keep the admonition title and icon visible. Blocks that only acknowledge sources use the title "Acknowledgments".
-- `<benchmark-chart models="YOLO27,YOLO26"></benchmark-chart>` and `<platform-annotation-models></platform-annotation-models>` are components the production publisher renders (the benchmark chart, and Platform's paid annotation models from its model registry); keep them even though they render empty locally and on GitHub.
+- **`docs/en/platform/` describes Ultralytics Platform, whose code is not in this repository.** Do not add or change a claim about it from inference. Check it in the product or cite a confirmed source, and otherwise say in the PR that it is unverified.
+- **Numbers in one table or comparison come from one measurement session,** with the hardware and the package versions stated. Mixed sessions make differences that are only noise look real. Never fill a gap with an estimate.
+- **Run the code and commands you document,** and check behavior against the package, not against another page.
+- **Change what a reader would notice.** Do not open PRs that only reword or satisfy a linter, do not repeat in prose what a chart or table next to it shows, and leave the introductions and banner images of the README files alone unless asked.
+- **Citations** use a `!!! quote "Citation"` admonition that holds an `=== "BibTeX"` tab and a `bibtex` code fence, indented four spaces per level. A block that only thanks sources is titled "Acknowledgments".
 
-## Commands
+## Publishing
 
-Run from the repository root. Full validation needs Python 3.10+ and `uv pip install -e ".[dev]"` (installs `zensical` and `minijinja`), plus network access for the comparison-page clone.
+Production is not built by `build_docs.py`. A central publisher, outside this repository, renders the same files with its own code, so a page can pass the local build and still be wrong online.
 
-```bash
-# Regenerate docs/en/reference/ after adding/removing/renaming public APIs (docs.yml runs this and pushes the result)
-python docs/build_reference.py
+- **Keep Jinja as simple as the existing macros.** The publisher supports `{% include %}`, `{% set %}` with literal values, the imported `param_table`, plain variables, `name or "text"`, and `"a" if "x" in name else "b"`. It has no filters, other loops or computed values, and prints an expression it does not know as raw text.
+- **Keep `<benchmark-chart>` and `<platform-annotation-models>`.** The publisher renders them. They are empty locally and on GitHub.
+- **Link between pages with relative `.md` paths.** The publisher converts them.
+- **Redirects are in the publisher, not here.** When you move, rename or delete a page, list the old and new URLs in the PR so that a maintainer can add them.
 
-# Prepare the complete docs tree (macros, references, comparison pages) and validate it with `zensical build --strict`
-python docs/build_docs.py
+## Generated pages
 
-# Preview the completed build
-python -m http.server --directory site
-```
-
-- `build_reference.py` (stub flow, `build_reference_placeholders`) rewrites the tracked placeholder stubs, deletes orphan stubs, preserves `reference/index.md`, and updates the reference navigation in `mkdocs.yml`.
-- `build_docs.py` temporarily renders the full docstring-based references (`create_markdown`), comparison pages, and macros into `docs/en`, builds `site/`, then restores `docs/en` and `docs/macros` from a backup. The full render fails when a parameter type is missing from both the signature and the docstring, and `create_markdown()` runs `git add -f` on newly created reference files — the directory restore does not touch the Git index, so inspect `git diff --cached` as well as `git diff` before committing. `zensical serve` is fine for simple page previews but performs none of that preparation, so it cannot validate macros, references, or comparison pages.
+- **`docs/en/reference/` is generated from docstrings,** except `reference/index.md`. Edit the docstring. `docs.yml` regenerates the pages and pushes them to PRs from branches of this repository; for a fork, run `python docs/build_reference.py` yourself after you add, remove or rename a public API.
+- **Every parameter needs a type,** in the signature or the docstring. The full build fails without it.
+- **Comparison pages** (`docs/en/compare/`) belong to the `ultralytics/docs` repository. Change them there.
+- **Check `git diff --cached` after `python docs/build_docs.py`.** It restores the files it changed, but it stages new reference pages with `git add -f`, and the restore does not undo that.

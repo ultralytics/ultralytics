@@ -17,17 +17,26 @@
 
 **Follow-up reviews finish a review, they do not start it over.** Check that earlier findings are settled, then review everything that changed since the last review as strictly as the first time, including fixes the reviewer asked for. On code that was already reviewed, raise something new only if it is HIGH or CRITICAL. Accept a maintainer's decision, and any rejection that holds up in the code. In every review, give the smallest fix for each finding, preferably one that deletes or changes lines, and never ask for a guard, option, test or abstraction that the problem does not need.
 
-## PR Review
+## Protect existing users
 
-Beyond the shared rules above:
+Every release reaches people with their own trained models, caches and scripts. The changes that have hurt them passed CI.
 
-- Accept only a fix for a reproducible production bug or a broadly useful feature. Close incorrect, niche, speculative or AI-generated bloat.
-- New arguments and new dependencies are high-barrier exceptions: accept one only when nothing existing can do the job. Never add base dependencies: use the standard library or existing ones, or lazily `check_requirements` a truly needed package where it is used.
-- Delete mock tests, including monkeypatched platform or device state. Validate the real code path on real CI targets.
-- Keep an implementation that a maintainer asked to leave disabled at its owner, with a linked tracking issue that says what evidence is needed to re-enable it.
-- Cover every supported task, platform, version and integration that the changed owner affects.
-- Remind unsigned contributors to complete the CLA. Do not close PRs opened by Ultralytics organization team members.
-- Fix accepted contributions on their existing PR branches; never create replacement or follow-up PRs for review repairs.
+- **Saved models.** A `.pt` file pickles whole model objects, so loading it needs the class at its old import path and every attribute the code now reads. When you move or rename a class in `nn/` or `utils/loss.py`, add the old path to `temporary_modules` in `nn/tasks.py`. When code reads a new attribute, fall back to a default or set it in `__setstate__`.
+- **Released weights.** Changing a module's constructor default, or how `parse_model` fills in a missing argument, changes the graph of every older model YAML that relied on it. The weights still load and the predictions are silently different. Rebuild released models of each affected generation from YAML and compare their outputs with the checkpoint.
+- **Accuracy.** A change to metrics, losses, augmentation, pre- or post-processing, or training defaults needs before and after numbers in the PR: released weights on the full validation set, across model sizes and affected tasks, and trained models when it affects training. Small datasets such as `coco8` and passing tests do not show a regression. When a test fails after such a change, find out why instead of relaxing it.
+- **Files on disk.** Renaming or reformatting caches, settings, or run outputs makes every user rebuild them and leaves the old copies behind. Bump `DATASET_CACHE_VERSION` when label scanning gives a different result, because old `.cache` files are otherwise reused, and only then, because a bump makes everyone rescan.
+- **Supported range.** Python 3.8 and torch 1.8 are supported, so check when a torch API or argument was added before using it. Check every task, platform and export format that shares the code you change.
+- **Deliberate behavior.** Odd-looking behavior and version caps in `pyproject.toml` or `EXPORT_ENVS` are often a recorded trade-off. Read the PR that introduced them (`git log -S`) before changing them.
+
+## What to accept
+
+- **A bug must be reachable.** Reproduce it on current `main` through a normal `train`, `val`, `predict`, `track` or `export` run. A hand-built tensor, a modified model or a direct call to an internal helper is not evidence that users hit it, and a real defect that no user reaches is closed, not fixed.
+- **A speedup must show in the complete run,** with identical results and no slower device among CUDA, MPS and CPU. Make the existing path cheaper rather than adding a faster path beside it.
+- **New arguments, settings, export formats, trackers and architectures** need demand from several users and nothing existing that does the job, since each is maintained across every task and platform.
+- **Never add a base dependency.** Use the standard library or an existing one, or call `check_requirements` where a truly needed package is used. Fix a bug in another library there, not with a workaround here.
+- **Put the evidence in the PR description, not in new tests.** Maintainers remove most added tests before merging. Delete tests that mock the code under test or fake a platform or device, and run the real path instead.
+- **Leave code that a maintainer disabled where it is,** with a linked issue that says what evidence would re-enable it.
+- **Fix an accepted contribution on its own branch,** never in a replacement or follow-up PR. Remind unsigned contributors about the CLA, and do not close PRs from Ultralytics organization members.
 
 ## PR Workflow
 
@@ -46,50 +55,35 @@ Work on a feature branch in a new git worktree (`git fetch origin main && git wo
 5. **Share the branch.** Bots and people push to it too: `git pull --rebase` before pushing, and never reset or revert commits you did not author.
 6. **Clean up after the merge:** remove the PR's worktree and branch, and fast-forward local `main` if nobody is working in it.
 
-## Commands
+## Rules the code does not show
+
+- **Changing `__version__` publishes a release.** `publish.yml` tags, releases and uploads to PyPI on a push to `main` by the maintainer account it names. A bump that someone else merges waits and goes out with that account's next push. Use `MAJOR.MINOR.PATCH` without a suffix.
+- **Keep the exact text `"opencv-python>=` and `name = "ultralytics"` in `pyproject.toml`.** `publish.yml`, CI and the Dockerfiles replace those strings to get the headless OpenCV build. If they no longer match, nothing fails and the wrong OpenCV is installed.
+- **Keep export formats out of model heads.** Do not add `self.format` branches to `nn/modules/head.py`; a few remain and are not a pattern to copy. Put the behavior in `utils/export/` and bind it at export time.
+- **Override hooks of the engine classes** in `engine/` for a task or model instead of copying a training, validation or prediction loop.
+- **Use `quantize` and `nms`, never `half`, `int8` or `end2end`,** in code and docs. The old names exist only in `_handle_deprecation`. `nms=None` means external NMS, `True` embeds NMS in the export, and `False` uses the NMS-free head where there is one.
+- **List tasks and modes in the order of `TASKS` and `MODES`** in `cfg/__init__.py`, in code, tables, navigation and prose. Ultralytics Platform uses the same order.
+- **A new argument** also needs its `CFG_*_KEYS` set in `cfg/__init__.py`, or its type is never checked, and its row in `docs/macros/`.
+- **A new export format** also needs an `EXPORT_ENVS` entry, a backend in `AutoBackend._BACKEND_MAP`, and its row in `docs/macros/export-table.md`.
+- Do not add or edit license headers. The Ultralytics GitHub App adds them.
+
+## Testing
 
 ```bash
-# Editable install matching ci.yml's Tests job; [dev] does not include ruff
+# Same install as the CI Tests job; [dev] does not include ruff
 uv pip install -e ".[dev,export-base,export-openvino]" ruff
 
-# Tests job suite (slow tests run only with --slow); single test
-pytest -n auto --dist=loadfile tests/ --export-env base
-pytest tests/test_python.py::test_predict_img -v
+# From an empty directory, with <repo> as the path of your worktree
+YOLO_AUTOINSTALL=false pytest -n auto --dist=loadfile <repo>/tests --export-env base
 
-# Lint and format; [tool.ruff] in pyproject.toml (line length 120, Google docstrings) is what docs.yml enforces
-ruff format . && ruff check --fix .
-
-# Markdown with the bot's pinned Prettier: --tab-width 4 for docs/**/*.md (4-space list continuation), omit it elsewhere
-uvx --from ultralytics-actions@latest ultralytics-actions-prettier --tab-width 4 --print-width 120 --write docs/en/page.md
+# Markdown outside docs/; add --tab-width 4 for files in docs/
+uvx --from ultralytics-actions@latest ultralytics-actions-prettier --print-width 120 --write <files>
 ```
 
-- `ci.yml` Tests: Python 3.13 on ubuntu-latest, macos-latest, windows-latest and ubuntu-26.04-arm, plus Python 3.8 with torch 1.8.0 (the supported floors) and Python 3.15 (`export-openvino` only; ONNX Runtime tests skipped). CI restores cached weights and datasets (`.github/actions/ci-assets`, built from `tests/cache_test_assets.py`) and sets `YOLO_AUTOINSTALL=false`.
-- `--export-env` filters `tests/test_exports.py` by the env ids of `EXPORT_ENVS` in `engine/exporter.py` and never installs anything. The IsolatedExports job builds each env with `.github/scripts/create-export-env.py --env <id>` (`--list` prints the ids). GPU tests live in `tests/test_cuda.py` and skip without CUDA.
-
-## Where to look
-
-Paths are under `ultralytics/` unless they start with `docs/` or `tests/`.
-
-- Training loop, AMP, EMA, resume, DDP → `engine/trainer.py`, `utils/torch_utils.py`, `utils/dist.py`; losses → `utils/loss.py`, `utils/tal.py`, `models/utils/loss.py` (RT-DETR), the model's `init_criterion()` in `nn/tasks.py`.
-- Wrong mAP/metrics or val output → `engine/validator.py`, `models/yolo/<task>/val.py`, `utils/metrics.py`.
-- Predict results, plotting, saving → `engine/predictor.py`, `engine/results.py`, `utils/plotting.py`; source routing → `data/build.py` `check_source`/`load_inference_source`, `data/loaders.py`; NMS/postprocess → `utils/nms.py`.
-- New or changed argument → `cfg/default.yaml`, the matching `CFG_*_KEYS` type set, `_handle_deprecation` if renaming, then `docs/en/usage/cfg.md` and the shared tables in `docs/macros/`.
-- New layer → the matching module under `nn/modules/`, exported from `nn/modules/__init__.py` and imported into `nn/tasks.py` so `parse_model` resolves it; touch `base_modules`/`repeat_modules` only if it needs channel or repeat handling.
-- New export format → `export_formats()` row plus an `EXPORT_ENVS` recipe, `export_<fmt>` method, conversion code under `utils/export/`, a runtime class in `nn/backends/` exported from `nn/backends/__init__.py` and registered in `AutoBackend._BACKEND_MAP`, then `tests/test_exports.py`.
-- New trainable YOLO task → Trainer/Validator/Predictor under `models/yolo/<task>/` wired into `task_map`, a model class with `init_criterion` in `nn/tasks.py`, a head in `nn/modules/head.py`, a YAML in `cfg/models/`, and `TASKS`, `TASK2DATA`, `TASK2CALIBRATIONDATA`, `TASK2MODEL`, `TASK2METRIC`; check `guess_model_task()`, `build_yolo_dataset()`, and the `Results` type it produces.
-- Dataset load/label/cache errors → `data/utils.py`, `data/base.py`, `data/dataset.py` (delete the stale `.cache`); augmentation → `data/augment.py`, `utils/instance.py`.
-- Download or asset failures → `utils/downloads.py`, `utils/checks.py` `check_file`.
-
-## Conventions
-
-- Versions are `MAJOR.MINOR.PATCH`, no suffixes. Bumping `__version__` in `ultralytics/__init__.py` releases: on push to main, `publish.yml` tags, creates the GitHub release, and publishes to PyPI.
-- The Ultralytics GitHub App adds license headers and pushes auto-format commits, and `docs.yml` pushes ruff fixes and "Auto-update Ultralytics Docs Reference" commits to same-repo PR branches; don't add or revert headers by hand.
-- Google-style docstrings with types in parentheses (`arg1 (int): ...`).
-- Tasks and modes always appear in the order of the `TASKS` and `MODES` tuples in `cfg/__init__.py` (`detect, segment, semantic, depth, classify, pose, obb`; `train, val, predict, export, track, benchmark`) — in tables, navs, prose, code, and the Ultralytics Platform.
-- Precision is the single `quantize` arg and `nms` is tri-state (`None` external NMS, `True` embed NMS on export, `False` NMS-free head where supported); `_handle_deprecation` maps legacy `half`/`int8`/`end2end` onto them, so never use those in new code or docs.
-
-## Pitfalls
-
-- Tests hit the network (weights and assets download into `WEIGHTS_DIR`; `MODEL` sits under a "path with spaces" directory on purpose). Even a focused run's session cleanup (`tests/conftest.py` `pytest_sessionfinish`) deletes `bus.jpg`, `yolo26n.onnx` and `yolo26n.torchscript` from the cwd and exported models under `WEIGHTS_DIR`, so run tests from a scratch cwd. Export tests use the `isolated_model` fixture (or `isolated_model_path(tmp_path, model)`) to avoid xdist filename races.
-- pytest `addopts` includes `--doctest-modules`, but CI runs only `tests/`, so package doctests are not exercised in CI.
-- Subclass the task-neutral engine and override hooks; do not fork training or prediction loops. Keep format-specific export behavior in `utils/export/` and bind it at export time; do not add `self.format` branches to `nn/modules/head.py`. Preserve lazy imports so importing Ultralytics does not eagerly load torchvision through SAM.
+- **Give pytest only paths in `tests/`.** `--doctest-modules` is always on, so a path in `ultralytics/` runs the package's docstring examples, which reset your Ultralytics settings, including the API key, and start training and downloads.
+- **Run from an empty directory.** Even a single test ends by deleting `bus.jpg`, `yolo26n.onnx` and `yolo26n.torchscript` from the current directory and exported models from the weights directory.
+- **Set `YOLO_AUTOINSTALL=false`,** as CI does. Otherwise an export can install or upgrade packages in your environment.
+- **A passing export test does not mean correct output.** Most export at `imgsz=32` and check only that inference runs. Compare the exported model's results with PyTorch at a normal image size.
+- **Export tests** use `isolated_model` or `isolated_model_path()`, because parallel workers otherwise overwrite each other's files. `--export-env` only selects tests. For a format outside `base`, build its environment with `.github/scripts/create-export-env.py --env <id>` (`--list` shows the ids).
+- **New test assets** go in `tests/__init__.py` and `tests/cache_test_assets.py`, so CI caches them instead of downloading them in each run.
+- **Green PR checks do not cover everything.** Slow tests, torch versions between the oldest and newest, AMD, Raspberry Pi, Jetson and Conda run only nightly or on request, and PRs from forks also skip the GPU tests. An organization member can start the full set by commenting `@ultralytics/run-all` on the PR. Changes only to `docs/` or Markdown skip `ci.yml`.

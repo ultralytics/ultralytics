@@ -16,9 +16,64 @@ keywords: Ultralytics, data collection, YOLO, Python package, Google Analytics, 
 
 ### What We Collect
 
-- **Usage Metrics**: These metrics help us understand how frequently and in what ways the package is utilized, what features are favored, and the typical command-line arguments that are used.
-- **System Information**: We collect general non-identifiable information about your computing environment to ensure our package performs well across various systems.
-- **Performance Data**: Understanding the performance of our models during training, validation, and inference helps us in identifying optimization opportunities.
+An event is recorded when a training run ends, a standalone validation starts, a prediction or tracking run ends, or an export starts. Events are sent to Google Analytics over HTTPS, at most once every 30 seconds. Nothing is sent when `sync=False`, when you are offline, or when running under pytest or GitHub Actions.
+
+Values that are unavailable or do not apply to a run are left out. Model and dataset names are sent as written, so a descriptive name such as `customer-x.pt` is included in the event.
+
+**Every event** includes:
+
+| Field                  | Data sent                                                                                                                               |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `client_id`            | Installation ID, a SHA-256 hash of the MAC address and hostname. It is saved as `uuid` in your settings and stays the same between runs |
+| `session_id`           | Random number generated for each Python process                                                                                         |
+| `engagement_time_msec` | Constant value of `1000`                                                                                                                |
+| Event name             | Mode: `train`, `val`, `predict`, `export`, or `track`                                                                                   |
+| `task`                 | Task, such as `detect`                                                                                                                  |
+| `model`                | Model filename without its folder path, such as `yolo26n.pt`                                                                            |
+| `device`               | Device used, such as `cpu` or `cuda:0`                                                                                                  |
+| `cli`                  | Whether the run was started with the `yolo` command                                                                                     |
+| `install`              | Install method: `git`, `pip`, or `other`                                                                                                |
+| `version`              | Ultralytics version                                                                                                                     |
+| `python`               | Python major and minor version                                                                                                          |
+| `torch`                | PyTorch version                                                                                                                         |
+| `CPU`                  | CPU model name                                                                                                                          |
+| `env`                  | `Colab`, `Kaggle`, `Docker`, or the operating system name                                                                               |
+
+**Training events** also include:
+
+| Field         | Data sent                                                                                                                     |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `data`        | Dataset file or folder name, without its path or extension                                                                    |
+| `n`           | Number of images in the training split                                                                                        |
+| `imgsz`       | Training image size                                                                                                           |
+| `epochs_done` | Epochs completed in this session                                                                                              |
+| `batch`       | Batch size                                                                                                                    |
+| `hours`       | Training duration                                                                                                             |
+| `fitness`     | Best model fitness, a score computed from the validation metrics                                                              |
+| `optimizer`   | Optimizer name                                                                                                                |
+| `lr0`         | Lowest initial learning rate used by the optimizer                                                                            |
+| `flags`       | Which of these were active: `pretrained`, `cos_lr`, `amp`, `rect`, `multi_scale`, `freeze`, `dropout`, `early_stop`, `resume` |
+| `arch`        | Model architecture, such as `yolo26n`                                                                                         |
+| `ngpu`        | Number of GPUs, when more than one is used                                                                                    |
+| `GPU`         | GPU model name                                                                                                                |
+
+**Prediction and tracking events** also include:
+
+| Field                                             | Data sent                                                   |
+| ------------------------------------------------- | ----------------------------------------------------------- |
+| `n`                                               | Number of images or frames processed                        |
+| `pixels`                                          | Average number of pixels per image at inference size        |
+| `preprocess_ms`, `inference_ms`, `postprocess_ms` | Average time per image for each stage                       |
+| `batch`                                           | Batch size                                                  |
+| `format`                                          | Model format, such as `pt` or `onnx`                        |
+| `nc`                                              | Number of classes, without their names                      |
+| `flags`                                           | Which of these were active: `compile`, `end2end`, `augment` |
+| `arch`                                            | Model architecture, such as `yolo26n`                       |
+| `quantize`                                        | Model precision                                             |
+| `GPU`                                             | GPU model name                                              |
+| `provider`                                        | ONNX Runtime provider or OpenVINO device                    |
+
+**Export events** also include `format`, the export format. Validation events have no additional fields.
 
 For more information about Google Analytics and [data privacy](https://www.ultralytics.com/glossary/data-privacy), visit [Google Analytics Privacy](https://support.google.com/analytics/answer/6004245).
 
@@ -67,7 +122,7 @@ To learn more about how Sentry handles data, please visit [Sentry's Privacy Poli
 
 We believe in providing our users with full control over their data. By default, our package is configured to collect analytics and crash reports to help improve the experience for all users. However, we respect that some users may prefer to opt out of this data collection.
 
-To opt out of sending analytics and crash reports, you can simply set `sync=False` in your YOLO settings. This ensures that no data is transmitted from your machine to our analytics tools.
+To opt out of sending analytics and crash reports, you can simply set `sync=False` in your YOLO settings. This ensures that no data is transmitted from your machine to our analytics tools. If you change it in a Python session that has already run a model, restart the session for it to take effect.
 
 ### Inspecting Settings
 
@@ -149,11 +204,11 @@ Ultralytics prioritizes user privacy through [several key measures](#privacy-con
 
 Ultralytics collects three primary types of data using Google Analytics:
 
-- **Usage Metrics**: These include how often and in what ways the YOLO Python package is used, preferred features, and typical command-line arguments.
-- **System Information**: General non-identifiable information about the computing environments where the package is run.
-- **Performance Data**: Metrics related to the performance of models during training, validation, and inference.
+- **Usage Metrics**: The mode, task, model filename, dataset name, and selected run settings.
+- **System Information**: A hashed installation ID, software versions, operating system or environment, and CPU and GPU model names.
+- **Performance Data**: Training duration and best fitness, and inference image counts and speeds.
 
-This data helps us enhance user experience and optimize software performance. Learn more in the [Anonymized Google Analytics](#anonymized-google-analytics) section.
+This data helps us enhance user experience and optimize software performance. See [What We Collect](#what-we-collect) for every field.
 
 ### How can I disable data collection in the Ultralytics YOLO package?
 

@@ -108,6 +108,10 @@ keywords: Ultralytics, dataset utils, data handling, image verification, Python,
 
 <br><br><hr><br>
 
+## ::: ultralytics.data.utils._cls_dirs
+
+<br><br><hr><br>
+
 ## ::: ultralytics.data.utils.check_cls_dataset
 
 <br><br><hr><br>

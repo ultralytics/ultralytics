@@ -162,6 +162,8 @@ Fine-tuning generally requires fewer hyperparameter adjustments than training fr
 - **`patience`**: The default of 100 is designed for long training runs. Reducing this to 10-20 avoids wasting time on runs that have already converged.
 - **`warmup_epochs`**: Warmup eases the learning rate into its scheduled value over the first epochs, so early batches are less likely to disturb pretrained features. Keep it non-zero when fine-tuning, but the full 3-epoch default is not required: the evolutionary search behind the [official YOLO26 COCO fine-tune](yolo26-training-recipe.md#optimizer-and-learning-rate) — a multi-epoch continuation from Objects365 weights — settled on about one epoch for every model size.
 
+The saved `best.pt` and `last.pt` hold an average of the weights over about the last 1/17 of the training updates up to that checkpoint, with the decay capped at 0.9999. There is nothing to set, and it adds no training time. Before Ultralytics 8.4.267, the average covered far fewer updates during the first 10,000, so short runs saved weights with little averaging. In [100-epoch detection fine-tuning](https://github.com/ultralytics/ultralytics/pull/28097) on datasets of up to 1,000 images, the change raised YOLO26s `best.pt` from 40.38 to 40.97 mAP50-95 on average over 10 datasets, and YOLO26n `last.pt` from 45.36 to 45.67 over 35 datasets. The YOLO26n `best.pt` gain was not conclusive, and results on other tasks were mixed.
+
 For the full list of training parameters, see the [training configuration reference](../usage/cfg.md). For behavior the parameters do not expose — per-layer learning rates, gradient clipping, or custom validation metrics — [subclass the trainer](custom-trainer.md).
 
 ## Two-Stage Fine-Tuning

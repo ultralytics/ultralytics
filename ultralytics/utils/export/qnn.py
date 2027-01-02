@@ -67,7 +67,6 @@ def onnx2qnn(
     onnx_file: str | Path,
     output_file: Path | str,
     dataset,
-    transform_fn,
     name: str = "73",
     metadata: dict | None = None,
     prefix: str = "",
@@ -79,10 +78,9 @@ def onnx2qnn(
     compiles FP16.
 
     Args:
-        onnx_file (str | Path): Path to the source ONNX file (already exported).
+        onnx_file (str | Path): Path to the source ONNX file (already exported), which takes channel-last images.
         output_file (Path | str): Path to save the exported QNN ONNX context-binary model.
         dataset (DataLoader | None): W8A16 calibration dataloader, or `None` for FP16.
-        transform_fn (Callable): Preprocessing transform for W8A16 calibration images.
         name (str): Target Hexagon Tensor Processor (HTP) architecture version, e.g. `"73"` (Snapdragon 8 Gen 2), `"75"`
             (8 Gen 3), `"79"` (8 Elite), or supported SoC name such as `"iq-8275"`. Finalizes the graph for the target
             chip when exporting on a host without a Snapdragon NPU.
@@ -128,24 +126,12 @@ def onnx2qnn(
 
             from ultralytics.utils.export.onnx import onnx_calibration_reader
 
-            channels = int((metadata or {}).get("channels", 3))
-            dims = [
-                d.dim_value
-                for d in onnx.load(str(onnx_file), load_external_data=False).graph.input[0].type.tensor_type.shape.dim
-            ]
-            if len(dims) == 4 and dims[3] == channels and dims[1] != channels:  # channel-last graph (QNNModel)
-                nchw_transform = transform_fn
-
-                def transform_fn(data_item):
-                    """Transform calibration data from NCHW to NHWC."""
-                    return nchw_transform(data_item).transpose(0, 2, 3, 1)
-
             quant_pre_process(str(onnx_file), str(pre_file))
             # 16-bit activations + 8-bit weights is the ORT-recommended accuracy/perf balance for the HTP backend, and
             # per-channel weight scales keep small-magnitude output channels from rounding away under one shared scale
             qdq_config = get_qnn_qdq_config(
                 str(pre_file),
-                onnx_calibration_reader(dataset, transform_fn),
+                onnx_calibration_reader(dataset, nhwc=True),
                 activation_type=QuantType.QUInt16,
                 weight_type=QuantType.QUInt8,
                 per_channel=True,

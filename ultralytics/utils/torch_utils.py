@@ -798,13 +798,12 @@ class ModelEMA:
         - https://www.tensorflow.org/api_docs/python/tf/train/ExponentialMovingAverage
     """
 
-    def __init__(self, model, decay=0.9999, tau=2000, updates=0):
+    def __init__(self, model, decay=0.9999, *, updates=0):
         """Initialize EMA for 'model' with given arguments.
 
         Args:
             model (nn.Module): Model to create EMA for.
             decay (float, optional): Maximum EMA decay rate.
-            tau (int, optional): EMA decay time constant.
             updates (int, optional): Initial number of updates.
         """
         self.ema = deepcopy(unwrap_model(model)).eval()  # FP32 EMA
@@ -812,7 +811,7 @@ class ModelEMA:
             # DistillationModel: strip the teacher so the EMA does not carry a full duplicate copy.
             self.ema.teacher_model = None
         self.updates = updates  # number of EMA updates
-        self.decay = lambda x: decay * (1 - math.exp(-x / tau))  # decay exponential ramp (to help early epochs)
+        self.decay = lambda x: min(decay, max(0.0, (x - 1) / (x + 16)))  # average over the last ~1/17 of updates
         for p in self.ema.parameters():
             p.requires_grad_(False)
         self.enabled = True

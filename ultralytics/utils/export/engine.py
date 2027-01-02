@@ -383,7 +383,7 @@ def onnx2engine(
                 """Get the next batch to use for calibration, as a list of device memory pointers."""
                 try:
                     # Keep the active calibration batch on self so CUDA memory stays alive while TensorRT reads it
-                    self.im = next(self.data_iter)["img"].to("cuda").float() / 255.0
+                    self.im = next(self.data_iter)["img"].to("cuda")
                     return [int(self.im.data_ptr())]
                 except StopIteration:
                     self.im = None

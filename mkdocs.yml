@@ -739,6 +739,7 @@ nav:
                   - predict: reference/models/yolo/detect/predict.md
                   - train: reference/models/yolo/detect/train.md
                   - val: reference/models/yolo/detect/val.md
+              - document: reference/models/yolo/document.md
               - model: reference/models/yolo/model.md
               - obb:
                   - predict: reference/models/yolo/obb/predict.md

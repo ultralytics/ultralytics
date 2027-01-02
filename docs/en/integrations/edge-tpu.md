@@ -378,7 +378,7 @@ No Coral device was available for this page, so the speed of the models on the E
     | YOLO26l | 263 of 621                 | 6.84                 | 4.52                  |
     | YOLO26x | 126 of 621                 | 3.63                 | 0.00                  |
 
-With the default calibration, the INT8 model was 4.0 to 6.5 mAP below PyTorch. The FP32 [TensorFlow SavedModel](tf-savedmodel.md) that `format="saved_model"` exports through the same conversion matched the ONNX accuracy for each model in the table, so the difference comes from the quantization.
+With the default calibration, the INT8 model was 4.0 to 6.5 mAP below PyTorch. The FP32 [TensorFlow SavedModel](tf-savedmodel.md) that `format="saved_model"` exports through the same conversion matched the ONNX accuracy for each model in the table, so the difference comes from the quantization. The INT8 accuracy figures on this page predate Ultralytics 8.4.268, which changes INT8 calibration, so export again from the `.pt` file and validate on your own images.
 
 Measured with `ultralytics` 8.4.251, TensorFlow 2.19.0, ONNX 1.22.0, the Edge TPU compiler 16.0.384591198, `ai-edge-litert` 2.5.0, PyTorch 2.16.0, and ONNX Runtime 1.32.0 at `batch=1`. PyTorch ran with `rect=False`, at the same 640x640 input as the exported models. Accuracy is on the last 500 images of COCO val2017 in sorted order, so it differs from the values for the full validation set on the [YOLO26 model page](../models/yolo26.md). The 500 calibration images are the first 500 images of COCO train2017 in sorted order.
 

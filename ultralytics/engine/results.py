@@ -8,6 +8,7 @@ Usage: See https://docs.ultralytics.com/modes/predict
 from __future__ import annotations
 
 from bisect import bisect_left
+from collections.abc import Callable
 from functools import cached_property
 from pathlib import Path
 from typing import Any
@@ -219,6 +220,7 @@ class Results(SimpleClass, DataExportMixin):
         keypoints (Keypoints | None): Detected keypoints.
         obb (OBB | None): Oriented bounding boxes.
         texts (list[dict] | None): Per-word OCR records with text, confidence, polygon, line, and detection index.
+        blocks (list[dict] | None): Reading-order document blocks, parsed from the page on first access.
         semantic_mask (SemanticMask | None): Semantic segmentation class map.
         depth (DepthMap | None): Per-pixel depth map.
         speed (dict): Dictionary containing inference speed information.
@@ -244,6 +246,7 @@ class Results(SimpleClass, DataExportMixin):
         to_df: Return detection results as a built-in table.
         to_json: Convert detection results to JSON format.
         to_csv: Convert detection results to a CSV format.
+        to_markdown: Convert document blocks, or plain OCR lines, to Markdown.
 
     Examples:
         >>> results = model("path/to/image.jpg")
@@ -268,6 +271,7 @@ class Results(SimpleClass, DataExportMixin):
         semantic_mask: torch.Tensor | None = None,
         depth: torch.Tensor | None = None,
         texts: list[dict[str, Any]] | None = None,
+        blocks: Callable[[], list[dict[str, Any]]] | None = None,
     ) -> None:
         """Initialize the Results class for storing and manipulating inference results.
 
@@ -285,6 +289,7 @@ class Results(SimpleClass, DataExportMixin):
             semantic_mask (torch.Tensor | None): A 2D tensor of class IDs for semantic segmentation results.
             depth (torch.Tensor | None): A 2D float tensor of per-pixel depth values (H, W).
             texts (list[dict[str, Any]] | None): Ordered OCR word records with text, confidence, line, and polygon.
+            blocks (Callable | None): Function that parses the page into document blocks when they are first needed.
 
         Notes:
             For the default pose model, keypoint indices for human body pose estimation are:
@@ -303,6 +308,7 @@ class Results(SimpleClass, DataExportMixin):
         self.semantic_mask = SemanticMask(semantic_mask, self.orig_shape) if semantic_mask is not None else None
         self.depth = DepthMap(depth, self.orig_shape) if depth is not None else None
         self.texts = texts
+        self._blocks = blocks
         self.speed = speed if speed is not None else {"preprocess": None, "inference": None, "postprocess": None}
         self.names = names
         self.colors = None
@@ -455,6 +461,8 @@ class Results(SimpleClass, DataExportMixin):
                 ]
             elif fn != "__getitem__":
                 r.texts = self.texts
+        if fn != "__getitem__":
+            r._blocks = self._blocks
         for k in self._keys:
             v = getattr(self, k)
             if v is None:
@@ -1020,6 +1028,33 @@ class Results(SimpleClass, DataExportMixin):
             results.append(result)
 
         return results
+
+    def __getattr__(self, attr: str) -> Any:
+        """Parse `blocks` on first access; unlike a property, this keeps `print(results)` from running the parser."""
+        if attr != "blocks":
+            return super().__getattr__(attr)
+        if callable(self._blocks):
+            self._blocks = self._blocks()
+        return self._blocks
+
+    def __getstate__(self) -> dict[str, Any]:
+        """Return the picklable state, with document blocks parsed."""
+        return {**self.__dict__, "_blocks": self.blocks}
+
+    def to_markdown(self, headers_footers: bool = True) -> str:
+        """Return document blocks as Markdown, or plain OCR lines for models without document heads.
+
+        Args:
+            headers_footers (bool): Include `page_header` and `page_footer` blocks in the rendered Markdown.
+
+        Returns:
+            (str): Rendered Markdown string.
+        """
+        from ultralytics.models.yolo.document import blocks_to_markdown, lines_to_text
+
+        return (
+            lines_to_text(self.texts or []) if self.blocks is None else blocks_to_markdown(self.blocks, headers_footers)
+        )
 
 
 class Boxes(BaseTensor):

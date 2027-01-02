@@ -8,6 +8,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import sysconfig
 import tarfile
 import venv
 import zipfile
@@ -69,6 +70,13 @@ def test_virtualenv_settings_are_isolated(tmp_path):
     """The settings CLI migrates existing settings into a venv and uses that interpreter's config path."""
     virtual_env = tmp_path / "venv"
     venv.EnvBuilder(system_site_packages=True).create(virtual_env)
+    if LINUX:
+        library_dir = sysconfig.get_config_var("LIBDIR")
+        library_name = sysconfig.get_config_var("INSTSONAME")
+        if library_dir and library_name:
+            library = Path(library_dir) / library_name
+            if library.is_file():
+                shutil.copy2(library, virtual_env / "lib" / library_name)
     python = virtual_env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     home = tmp_path / "home"
     home.mkdir()

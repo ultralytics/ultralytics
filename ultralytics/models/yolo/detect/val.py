@@ -129,7 +129,7 @@ class DetectionValidator(BaseValidator):
         if self.args.save_txt:  # labels are appended per image, drop those a previous run or epoch left in save_dir
             with torch_distributed_zero_first(LOCAL_RANK):
                 if LOCAL_RANK in {-1, 0}:
-                    for f in (self.save_dir / "labels").glob("*.txt"):
+                    for f in (self.save_dir / "labels").rglob("*.txt"):
                         f.unlink(missing_ok=True)
         self.label_root = os.path.commonpath([self._driveless(f).parent for f in self.dataloader.dataset.im_files])
         if not self.training:
@@ -340,10 +340,10 @@ class DetectionValidator(BaseValidator):
                         batch["img"][si], im_name, self.save_dir, self.args.show_labels, self.args.show_conf
                     )
 
-            if self.args.save_txt and has_pred:  # flatten the split-relative path to avoid filename collisions
-                name = "_".join(im_name.with_suffix("").parts)
+            if self.args.save_txt and has_pred:  # retain the split-relative path to avoid filename collisions
+                name = im_name.with_suffix(".txt")
                 self.save_one_txt(
-                    predn_scaled, self.args.save_conf, pbatch["ori_shape"], self.save_dir / "labels" / f"{name}.txt"
+                    predn_scaled, self.args.save_conf, pbatch["ori_shape"], self.save_dir / "labels" / name
                 )
 
     def _gather_image_metrics(self, metric) -> None:

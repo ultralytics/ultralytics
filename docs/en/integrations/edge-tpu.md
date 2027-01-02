@@ -335,7 +335,6 @@ For the interpreter, `tflite-runtime` 2.14.0, its last release, has packages for
 - **Output directory and leftover files**: every export of one checkpoint deletes and rewrites `yolo26n_saved_model/`, whatever its `imgsz` or `data`, so rename the directory before you export a second variant and keep the `_edgetpu.tflite` ending. During the conversion the export writes an intermediate `yolo26n.onnx` next to the `.pt` file and deletes it afterwards, so it also deletes an [ONNX export](onnx.md) of the same checkpoint in that directory: keep your ONNX export in another directory or export it again.
 - **Missing `libedgetpu`**: when `libedgetpu` is missing, `AttributeError: 'Delegate' object has no attribute '_library'` follows the `OSError` of the prediction.
 - **RT-DETR**: the export of `rtdetr-l.pt` failed during the INT8 conversion with `Could not translate MLIR to FlatBuffer` and the errors `'tf.Erf' op is neither a custom op nor a flex op` and `'tf.TruncateDiv' op is neither a custom op nor a flex op`.
-- **YOLO-NAS models**: the Ultralytics code rejects them with the assertion `Edge TPU export is not supported for YOLO-NAS models.`; this was not run for this page.
 
 For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md).
 
@@ -379,7 +378,7 @@ No Coral device was available for this page, so the speed of the models on the E
     | YOLO26l | 263 of 621                 | 6.84                 | 4.52                  |
     | YOLO26x | 126 of 621                 | 3.63                 | 0.00                  |
 
-With the default calibration, the INT8 model was 4.0 to 6.5 mAP below PyTorch. The FP32 [TensorFlow SavedModel](tf-savedmodel.md) that `format="saved_model"` exports through the same conversion matched the ONNX accuracy for each model in the table, so the difference comes from the quantization.
+With the default calibration, the INT8 model was 4.0 to 6.5 mAP below PyTorch. The FP32 [TensorFlow SavedModel](tf-savedmodel.md) that `format="saved_model"` exports through the same conversion matched the ONNX accuracy for each model in the table, so the difference comes from the quantization. The INT8 accuracy figures on this page predate Ultralytics 8.4.268, which changes INT8 calibration, so export again from the `.pt` file and validate on your own images.
 
 Measured with `ultralytics` 8.4.251, TensorFlow 2.19.0, ONNX 1.22.0, the Edge TPU compiler 16.0.384591198, `ai-edge-litert` 2.5.0, PyTorch 2.16.0, and ONNX Runtime 1.32.0 at `batch=1`. PyTorch ran with `rect=False`, at the same 640x640 input as the exported models. Accuracy is on the last 500 images of COCO val2017 in sorted order, so it differs from the values for the full validation set on the [YOLO26 model page](../models/yolo26.md). The 500 calibration images are the first 500 images of COCO train2017 in sorted order.
 

@@ -849,6 +849,12 @@ def check_det_dataset(dataset: str | Path, autodownload: bool = True, split: str
     return data  # dictionary
 
 
+def _cls_dirs(path: str | Path) -> list[Path]:
+    """Return sorted non-hidden class subdirectories under `path`."""
+    with os.scandir(path) as it:
+        return sorted((Path(d.path) for d in it if not d.name.startswith(".") and d.is_dir()), key=lambda d: d.name)
+
+
 def check_cls_dataset(dataset: str | Path, split: str = "") -> dict[str, Any]:
     """Check a classification dataset such as ImageNet.
 
@@ -908,10 +914,12 @@ def check_cls_dataset(dataset: str | Path, split: str = "") -> dict[str, Any]:
         else:
             download(f"{ASSETS_URL}/{dataset}.zip", dir=data_dir.parent)
         LOGGER.info(f"Dataset download success ✅ ({time.time() - t:.1f}s), saved to {colorstr('bold', data_dir)}\n")
+    ext = tuple(f".{x}" for x in IMG_FORMATS)
     if not (data_dir / "train").is_dir():
-        dirs = {d.name.lower() for d in data_dir.iterdir() if d.is_dir()}
-        if dirs <= {"train", "training", "val", "valid", "validation", "test", "testing"} or not any(
-            f.suffix[1:].lower() in IMG_FORMATS for f in data_dir.glob("*/**/*.*")
+        dirs = _cls_dirs(data_dir)
+        splits = {"train", "training", "val", "valid", "validation", "test", "testing"}
+        if {d.name.lower() for d in dirs} <= splits or not any(
+            f.lower().endswith(ext) for d in dirs for _, _, fs in os.walk(d, followlinks=True) for f in fs
         ):
             raise FileNotFoundError(f"Expected a 'train' directory or class directories with images in {data_dir}")
         from ultralytics.data.split import split_classify_dataset
@@ -934,7 +942,7 @@ def check_cls_dataset(dataset: str | Path, split: str = "") -> dict[str, Any]:
     if (ndjson_names := data_dir / ".ndjson.yaml").is_file():
         names = YAML.load(ndjson_names)["names"]
     else:
-        names = dict(enumerate(sorted(x.name for x in (data_dir / "train").iterdir() if x.is_dir())))
+        names = dict(enumerate(d.name for d in _cls_dirs(train_set)))
     nc = len(names)
 
     # Print to console
@@ -943,11 +951,9 @@ def check_cls_dataset(dataset: str | Path, split: str = "") -> dict[str, Any]:
         if v is None:
             LOGGER.info(prefix)
         else:
-            ext = tuple(f".{x}" for x in IMG_FORMATS)
-            n = [  # images per class directory, counted as torchvision ImageFolder finds them
+            n = [  # images per class directory, counted as ClassificationDataset finds them
                 sum(f.lower().endswith(ext) for _, _, fs in os.walk(d, followlinks=True) for f in fs)
-                for d in v.iterdir()
-                if d.is_dir()
+                for d in _cls_dirs(v)
             ]
             nf = sum(n)  # number of files
             nd = sum(x > 0 for x in n)  # number of classes

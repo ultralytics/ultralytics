@@ -151,7 +151,7 @@ class ClassificationValidator(BaseValidator):
         dataset = self.build_dataset(dataset_path)
         if not dataset.samples:
             raise FileNotFoundError(f"No images from the model's classes found in {dataset_path}")
-        shuffle = not (self.data or {}).get("multi_label")  # mAP ranks tied scores in image order, so keep it fixed
+        shuffle = not (self.args.tile or (self.data or {}).get("multi_label"))  # keep tiles grouped and mAP order fixed
         return build_dataloader(dataset, batch_size, self.args.workers, shuffle, rank=-1, device=self.device)
 
     def print_results(self) -> None:

@@ -2,13 +2,14 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from copy import copy
-from functools import partial
+from functools import lru_cache, partial
 
+import numpy as np
 import torch
 
 from ultralytics.cfg import TASKS, TRACK_TASKS
 from ultralytics.engine.results import Boxes
-from ultralytics.utils import MACOS_VERSION, YAML, IterableSimpleNamespace
+from ultralytics.utils import LOGGER, MACOS, MACOS_VERSION, YAML, IterableSimpleNamespace
 from ultralytics.utils.checks import check_version, check_yaml
 from ultralytics.utils.ops import clip_boxes
 from ultralytics.utils.torch_utils import TORCH_2_1
@@ -19,7 +20,17 @@ from .deep_oc_sort import DeepOCSORT
 from .fast_tracker import FASTTracker
 from .oc_sort import OCSORT
 from .track_tracker import TRACKTRACK
-from .ultralytics_tracker import UltralyticsTracker
+from .ultralytics_tracker import _GRID_X, _GRID_Y, UltralyticsTracker
+
+_MPS_GRID_SAMPLE = TORCH_2_1 and MACOS and check_version(MACOS_VERSION, "13.2")
+
+
+@lru_cache(maxsize=8)
+def _mask_points(device: torch.device) -> torch.Tensor:
+    """Return cached 12x6 box-relative sampling points derived from UltralyticsTracker's color grid."""
+    pts = np.stack(np.broadcast_arrays(_GRID_X, _GRID_Y.T), -1).reshape(-1, 2)
+    return torch.tensor(pts, dtype=torch.float32, device=device)
+
 
 # A mapping of tracker types to corresponding tracker classes
 TRACKER_MAP = {
@@ -62,7 +73,6 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
 
     tracker = check_yaml(predictor.args.tracker)
     cfg = IterableSimpleNamespace(**YAML.load(tracker))
-    cfg.device = predictor.device  # run any ReID encoder on the predictor's device
     if cfg.tracker_type not in TRACKER_MAP:
         raise AssertionError(f"Only {sorted(TRACKER_MAP)} are supported for now, but got '{cfg.tracker_type}'")
 
@@ -74,11 +84,7 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
         del predictor._orig_postprocess
     spatial = cfg.tracker_type == "ultralytics-tracker"
     predictor._embed = None  # Detect feature maps for `BasePredictor.inference` to request from the model
-    if (
-        (spatial or cfg.tracker_type in {"botsort", "tracktrack", "deepocsort"})
-        and getattr(cfg, "with_reid", False)
-        and (spatial or getattr(cfg, "model", "auto") == "auto")
-    ):
+    if (spatial or cfg.tracker_type in {"botsort", "tracktrack", "deepocsort"}) and getattr(cfg, "with_reid", False):
         from ultralytics.nn.modules.head import Detect
 
         head = getattr(predictor.model.model, "model", [None])[-1] if predictor.model.format == "pt" else None
@@ -86,11 +92,14 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
             predictor._embed = 1 if spatial else head.nl  # the finest Detect map, or every level
         elif spatial:  # exports bake `embed` in
             predictor._embed = predictor.model.metadata.get("args", {}).get("embed")
-        if spatial and predictor.device.type == "mps" and not (TORCH_2_1 and check_version(MACOS_VERSION, "13.2")):
+        if spatial and predictor.device.type == "mps" and not _MPS_GRID_SAMPLE:
             predictor._embed = None  # Older MPS runtimes lack device bilinear grid sampling.
         if not predictor._embed:
             if not spatial:
-                cfg.model = "yolo26n-cls.pt"
+                cfg.with_reid = False
+                LOGGER.warning(
+                    f"'with_reid=True' needs a PyTorch YOLO model with NMS, {cfg.tracker_type} tracks by motion only."
+                )
         else:
 
             def hook(module, input, output):
@@ -174,6 +183,7 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
             predictor.vid_path[i if is_stream else 0] = vid_path
 
         src = result.obb if is_obb else result.boxes
+        mp = vars(result).pop("_mask_proto", None)
         is_ultralytics = isinstance(tracker, UltralyticsTracker)
         if is_ultralytics and not persist and predictor.dataset.mode == "image":
             # Independent images have no track history. Keep every requested detection, including weaker ones.
@@ -183,20 +193,32 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
             predictor.results[i] = result[keep]
             continue
         feats = getattr(result, "feats", None)
+        mw = None
+        if (
+            is_ultralytics
+            and mp is not None
+            and len(mp[1]) == len(src)
+            and tracker.args.with_reid
+            and (mp[0].device.type != "mps" or _MPS_GRID_SAMPLE)
+        ):
+            proto, coeffs, shape = mp
+            samples = predictor._sample_grid(proto, src.to(proto.device), shape, _mask_points(proto.device))
+            mw = torch.sigmoid(torch.einsum("cnk,nc->nk", samples, coeffs.float()))
         ultralytics_boxes = is_ultralytics and not is_obb
         if (
             ultralytics_boxes
             and isinstance(feats, torch.Tensor)
-            and feats.is_cuda
+            and feats.device.type in {"cuda", "mps"}
             and isinstance(src.data, torch.Tensor)
             and feats.device == src.data.device
             and src.data.dtype == feats.dtype == torch.float32
+            and len(feats) == len(src)
         ):
-            # One device transfer for the observations and their appearance features.
-            width = src.data.shape[1]
-            packed = torch.cat((src.data, feats), 1).cpu().numpy()
-            observations = Boxes(packed[:, :width], src.orig_shape)
-            feats = packed[:, width:]
+            # One device transfer for observations, appearance features, and optional mask weights.
+            w, fw = src.data.shape[1], feats.shape[1]
+            packed = torch.cat((src.data, feats, mw) if mw is not None else (src.data, feats), 1).cpu().numpy()
+            observations, feats = Boxes(packed[:, :w], src.orig_shape), packed[:, w : w + fw]
+            mw = packed[:, w + fw :] if mw is not None else None
         else:
             observations = src.cpu().numpy()
         kwargs = {"feats": feats}
@@ -206,6 +228,7 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
             kwargs["dt"] = _frame_dt(predictor.dataset, i)
             kwargs["classes"] = predictor.args.classes
             kwargs["conf_thresh"] = predictor.args.conf
+            kwargs["mask_weights"] = mw
             if (raw := vars(result).pop("_candidates", None)) is not None:
                 kwargs["candidates"] = (*raw, predictor.args.iou, predictor.args.max_det)
             if prepared_camera is not None and prepared_camera[0] is result.orig_img:
@@ -235,7 +258,8 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
 def register_tracker(model: object, persist: bool) -> None:
     """Register or refresh the tracking callbacks on the model for object tracking during prediction.
 
-    Any earlier registration is replaced in place, so repeat calls neither stack callbacks nor keep a stale `persist`.
+    Any earlier registration is replaced at its position, so repeat calls neither stack callbacks nor keep a stale
+    `persist`.
 
     Args:
         model (object): The model to register tracking callbacks on, exposing a `callbacks` event mapping.
@@ -247,14 +271,14 @@ def register_tracker(model: object, persist: bool) -> None:
         >>> model = YOLO("yolo26n.pt")
         >>> register_tracker(model, persist=True)
     """
+    callbacks = copy(model.callbacks)  # an unfinished stream keeps the callbacks, and so the persist, it started with
     for event, fn in (
         ("on_predict_start", on_predict_start),
         ("on_predict_batch_start", on_predict_batch_start),
         ("on_predict_postprocess_end", on_predict_postprocess_end),
     ):
-        callbacks = model.callbacks[event]
-        i = next((i for i, cb in enumerate(callbacks) if getattr(cb, "func", None) is fn), None)
-        if i is None:
-            model.add_callback(event, partial(fn, persist=persist))
-        else:
-            callbacks[i] = partial(fn, persist=persist)
+        new = partial(fn, persist=persist)
+        callbacks[event] = [new if getattr(cb, "func", None) is fn else cb for cb in callbacks[event]]
+        if new not in callbacks[event]:
+            callbacks[event].append(new)
+    model.callbacks = callbacks

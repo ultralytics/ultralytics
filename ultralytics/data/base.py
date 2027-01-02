@@ -283,6 +283,28 @@ class BaseDataset(Dataset):
             if self.single_cls:
                 self.labels[i]["cls"][:] = 0
 
+    def _read_image(self, im_file: str) -> tuple[np.ndarray, tuple[int, int]]:
+        """Read image from disk.
+
+        This method can be overridden by subclasses to support custom image reading logic,
+        such as loading multi-channel images or stereo pairs.
+
+        Args:
+            im_file (str): Path to the image file to read.
+
+        Returns:
+            im (np.ndarray): Loaded image as a NumPy array.
+            hw_original (tuple[int, int]): Original image dimensions (height, width).
+
+        Raises:
+            FileNotFoundError: If the image file is not found.
+        """
+        im = imread(im_file, flags=self.cv2_flag)  # BGR
+        if im is None:
+            raise FileNotFoundError(f"Image Not Found {im_file}")
+        h0, w0 = im.shape[:2]
+        return im, (h0, w0)
+
     def _load_source(self, i: int) -> np.ndarray:
         """Decode one source, sharing RAM cache entries and retaining only the last tiled source per worker."""
         f, fn = self.im_files[i], self.npy_files[i]
@@ -298,15 +320,13 @@ class BaseDataset(Dataset):
                 if npy_channels != self.channels or im.dtype == np.uint16:
                     raise ValueError(f"{npy_channels} channels and {im.dtype} dtype")
             except Exception as e:
-                im = imread(f, flags=self.cv2_flag)  # BGR
+                im = self._read_image(f)[0]
                 if self.cache == "disk":  # in any other mode the *.npy may be the user's own depth map or array
                     LOGGER.warning(f"{self.prefix}Refreshing stale *.npy image file {fn} due to: {e}")
                     with contextlib.suppress(Exception):  # e.g. on Windows while another worker reads the file
                         _replace_image(fn, lambda tmp: np.save(tmp, im, allow_pickle=False))
         else:  # read image
-            im = imread(f, flags=self.cv2_flag)  # BGR
-        if im is None:
-            raise FileNotFoundError(f"Image Not Found {f}")
+            im = self._read_image(f)[0]
         if self.tile:
             self._source_image = (f, im)
         return im
@@ -408,9 +428,7 @@ class BaseDataset(Dataset):
         f = self.npy_files[i]
         if f and (not f.exists() or f.stat().st_mtime < Path(self.im_files[i]).stat().st_mtime):  # missing or stale
             try:
-                _replace_image(
-                    f, lambda tmp: np.save(tmp, imread(self.im_files[i], flags=self.cv2_flag), allow_pickle=False)
-                )
+                _replace_image(f, lambda tmp: np.save(tmp, self._read_image(self.im_files[i])[0], allow_pickle=False))
             except Exception as e:
                 f.unlink(missing_ok=True)
                 LOGGER.warning(f"{self.prefix}Failed to cache image {f}: {e}")

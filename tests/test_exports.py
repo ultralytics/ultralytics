@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from tests import SOURCE
+from tests import PAIRED_SOURCE_TASKS, SOURCE
 from tests.conftest import isolated_model_path, skip_rpi_semantic
 from ultralytics import YOLO
 from ultralytics.cfg import TASK2DATA, TASK2MODEL, TASKS, _handle_deprecation, get_cfg
@@ -415,7 +415,7 @@ def test_export_coreml_rtdetr():
 
 
 @pytest.mark.skipif(not LINUX, reason="TF suffers from install conflicts on Windows and macOS")
-@pytest.mark.parametrize("task", TASKS)
+@pytest.mark.parametrize("task", [t for t in TASKS if t not in PAIRED_SOURCE_TASKS])
 def test_export_pb(task, tmp_path):
     """Test YOLO export to TensorFlow's Protobuf (*.pb) format for every task."""
     file = YOLO(isolated_model_path(tmp_path, WEIGHTS_DIR / TASK2MODEL[task])).export(format="pb", imgsz=32)

@@ -12,7 +12,7 @@ from torch import nn
 
 from ultralytics.utils import SETTINGS, checks
 from ultralytics.utils.patches import torch_load
-from ultralytics.utils.torch_utils import smart_inference_mode
+from ultralytics.utils.torch_utils import _torch_file, smart_inference_mode
 
 try:
     from clip import clip
@@ -90,10 +90,13 @@ class CLIP(TextModel):
         path = str(size)
         if url := clip._MODELS.get(size):
             path = clip._download(url, str(Path(SETTINGS["weights_dir"]) / "clip"))
-        if is_zipfile(path) and torch.serialization._is_torchscript_zip(torch._C.PyTorchFileReader(path)):
-            state = torch.jit._serialization.load(path, map_location="cpu").state_dict()
-        else:
-            state = torch_load(path, map_location="cpu", weights_only=True)
+        with _torch_file(path) as f:
+            if is_zipfile(path) and torch.serialization._is_torchscript_zip(torch._C.PyTorchFileReader(f)):
+                if f is not path:
+                    f.seek(0)  # rewind after the archive check
+                state = torch.jit._serialization.load(f, map_location="cpu").state_dict()
+            else:
+                state = torch_load(path, map_location="cpu", weights_only=True)
         device = torch.device(device or "cpu")
         self.model = clip.build_model(state)
         if device.type == "cpu":
@@ -309,7 +312,8 @@ class MobileCLIPTS(TextModel):
         device = torch.device(device or "cpu")
         self._device = device
         # torch>=2.16 removes the public torch.jit.load alias (pytorch/pytorch#203621); every torch defines it here
-        self.encoder = torch.jit._serialization.load(attempt_download_asset(weight), map_location=device)
+        with _torch_file(attempt_download_asset(weight)) as f:
+            self.encoder = torch.jit._serialization.load(f, map_location=device)
         if hasattr(self.encoder, "encode_image"):
             from torchvision import transforms as T
 

@@ -9,7 +9,7 @@ keywords: Ultralytics, YOLO26, object cropping, object extraction, object detect
 
 ## What is Object Cropping?
 
-Object cropping with [Ultralytics YOLO26](https://github.com/ultralytics/ultralytics/) involves isolating and extracting specific detected objects from an image or video. YOLO26 locates each object with a [bounding box](https://www.ultralytics.com/glossary/bounding-box), and the cropper saves that region as a separate image for further analysis or processing.
+Object cropping with [Ultralytics YOLO26](https://github.com/ultralytics/ultralytics) involves isolating and extracting specific detected objects from an image or video. YOLO26 locates each object with a [bounding box](https://www.ultralytics.com/glossary/bounding-box), and the cropper saves that region as a separate image for further analysis or processing.
 
 <p align="center">
   <br>

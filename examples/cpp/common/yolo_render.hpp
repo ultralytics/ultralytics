@@ -38,10 +38,10 @@ inline void RenderAndPrint(cv::Mat& canvas, Task task, const std::vector<Result>
                 const std::string name = NameOf(names, r.class_id);
                 if (!r.mask.empty()) DrawMask(canvas, r.mask, r.class_id);
                 if (!r.keypoints.empty()) DrawPose(canvas, r.keypoints, r.keypoint_scores);
-                DrawBox(canvas, r.box, Label(name, r.confidence), r.class_id);
+                const cv::Rect box = r.box;
+                DrawBox(canvas, box, Label(name, r.confidence), r.class_id);
                 std::cout << name << " " << std::fixed << std::setprecision(2) << r.confidence << " box=["
-                          << r.box.x << ", " << r.box.y << ", " << r.box.width << ", " << r.box.height << "]"
-                          << std::endl;
+                          << box.x << ", " << box.y << ", " << box.width << ", " << box.height << "]" << std::endl;
             }
             break;
         }
@@ -49,8 +49,7 @@ inline void RenderAndPrint(cv::Mat& canvas, Task task, const std::vector<Result>
             for (const Result& r : results) {
                 const std::string name = NameOf(names, r.class_id);
                 cv::RotatedRect rr(cv::Point2f(r.box.x + r.box.width * 0.5f, r.box.y + r.box.height * 0.5f),
-                                   cv::Size2f(static_cast<float>(r.box.width), static_cast<float>(r.box.height)),
-                                   r.angle * 180.0f / static_cast<float>(CV_PI));
+                                   r.box.size(), r.angle * 180.0f / static_cast<float>(CV_PI));
                 DrawObb(canvas, rr, Label(name, r.confidence), r.class_id);
                 std::cout << name << " " << std::fixed << std::setprecision(2) << r.confidence << " angle="
                           << r.angle << std::endl;

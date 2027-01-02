@@ -604,7 +604,7 @@ class v8SegmentationLoss(v8DetectionLoss):
                 anchors.
         """
         _, _, mask_h, mask_w = proto.shape
-        loss = 0
+        losses = []
 
         # Foreground anchors of the whole batch, found with two host syncs
         b, a = fg_mask.nonzero(as_tuple=True)
@@ -644,10 +644,10 @@ class v8SegmentationLoss(v8DetectionLoss):
                 else:
                     gt_mask = masks[mask_idx[s : s + n]]
                 pred_mask = F.binary_cross_entropy_with_logits(pred_mask, gt_mask, reduction="none")
-                loss += (crop_mask(pred_mask, mxyxy[s : s + n]).mean(dim=(1, 2)) / marea[s : s + n]).sum()
+                losses.append(crop_mask(pred_mask, mxyxy[s : s + n]).mean(dim=(1, 2)))
             i, s = j, s + n
 
-        return loss / fg_mask.sum()
+        return (torch.cat(losses) / marea).sum() / fg_mask.sum()
 
 
 class SegmentLoss26(v8SegmentationLoss):
@@ -1106,7 +1106,6 @@ class DepthLoss26:
             loss_sum (torch.Tensor): Total loss scaled by batch size.
             loss_items (dict[str, torch.Tensor]): Detached silog/gradient losses keyed by loss_names.
         """
-        loss = torch.zeros(2, device=self.device)
         pred_depth = preds["depth"] if isinstance(preds, dict) else preds
         gt_depth = batch["depth"].to(self.device)
 
@@ -1120,14 +1119,13 @@ class DepthLoss26:
         n_valid = valid.sum()
         if n_valid < 10:
             # Keep the result attached so BaseTrainer's unconditional backward() works.
-            return pred_depth.sum() * 0.0, dict(zip(self.loss_names, loss.detach()))
+            return pred_depth.sum() * 0.0, dict.fromkeys(self.loss_names, torch.zeros((), device=self.device))
 
         diff = torch.log(pred_depth.clamp(min=0.001)) - torch.log(gt_depth.clamp(min=0.001))
         valid_f = valid.float()
         # Centered variance form: non-negative by construction and fp16-stable near convergence.
         m = (diff * valid_f).sum() / n_valid
         silog = torch.sqrt(((diff - m).pow(2) * valid_f).sum() / n_valid + (1.0 - self.silog_lambda) * m**2 + 1e-6)
-        loss[0] = silog * self.silog_weight
 
         # Multi-scale gradient-matching loss (pooling and finite differences are linear, so operate on diff once).
         grad_loss = self._grad_l1(diff, valid_f)
@@ -1143,8 +1141,8 @@ class DepthLoss26:
             diff = F.avg_pool2d(diff * valid_f, 2) / vp.clamp(min=1e-6)
             valid_f = occupied.float() * keep  # zeroed images cannot re-enter deeper levels
             grad_loss = grad_loss + self._grad_l1(diff, valid_f)
-        loss[1] = grad_loss * self.grad_weight
 
+        loss = torch.stack((silog * self.silog_weight, grad_loss * self.grad_weight))
         return loss * pred_depth.shape[0], dict(zip(self.loss_names, loss.detach()))
 
 
@@ -1294,7 +1292,7 @@ class SemanticSegmentationLoss(nn.Module):
             return self._binary_dice_loss(preds, masks, valid)
         valid = valid.reshape_as(masks)[:, None]
         pred_soft = F.softmax(preds, dim=1).float() * valid
-        target = (masks[:, None] == torch.arange(self.nc, device=masks.device)[:, None, None]) & valid
+        target = masks[:, None] == torch.arange(self.nc, device=masks.device)[:, None, None]  # never true at 255
         intersection = (pred_soft * target).sum((0, 2, 3))
         cardinality = pred_soft.sum((0, 2, 3)) + target.sum((0, 2, 3))
         return (1.0 - (2.0 * intersection + 1.0) / (cardinality + 1.0)).mean()

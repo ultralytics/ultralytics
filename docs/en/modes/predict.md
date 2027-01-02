@@ -43,6 +43,8 @@ Use a list for a small batch. For video or a large directory, set `stream=True` 
         print(frame, len(result.boxes))
     ```
 
+From Ultralytics 8.4.268, you can read two videos in turn with `zip(model(left, stream=True), model(right, stream=True))`. You can also pair a prediction with [tracking](track.md#multithreaded-tracking). Each open stream needs its own copy of the weights. Process the videos one at a time to reuse the same predictor, and call `.close()` on any generator you keep after stopping early.
+
 For [batch inference](https://www.ultralytics.com/blog/using-ultralytics-yolo11-to-run-batch-inferences), pass a list of images and iterate over the results in input order. For a hosted API, see [Platform endpoints](../platform/deploy/endpoints.md).
 
 <p align="center">
@@ -360,6 +362,10 @@ Below are code examples for using each source type:
         results = model(source=0, stream=True)  # generator of Results objects
         ```
 
+!!! note "When a live camera drops"
+
+    From Ultralytics 8.4.266, a live stream or webcam that stops responding is reopened automatically. While other cameras are live, blank frames stand in for the lost one, so they can appear in saved video, and its [tracks](track.md) age as if nothing were detected. A single camera, or a batch with every camera down, waits for a real frame instead. After ten consecutive failed attempts on one camera, inference ends for every stream in the batch, so restart it from your own code if it must keep running.
+
 ## Inference Arguments
 
 `model.predict()` accepts multiple arguments that can be passed at inference time to override defaults:
@@ -493,11 +499,13 @@ The below table contains valid Ultralytics video formats.
 
 From Ultralytics 8.4.253, every YOLO task accepts a `.pdf` path or URL, for example
 `yolo predict source=document.pdf`. Each page is rendered at 150 dpi and returns one `Results` object, so use
-`stream=True` for long files. The first PDF installs `pypdfium2`.
+`stream=True` for long files. If OCR misses small print,
+[render the page at 300 dpi](../guides/ocr.md#why-are-words-missing-on-dense-pages) first. The first PDF installs
+`pypdfium2`.
 
 Pass a PDF by its path, its URL, or a glob such as `'path/*.pdf'`. A directory source skips the PDFs in it, and a
-directory with only PDFs raises `FileNotFoundError`. PDF paths in a Python list are not supported. To extract the text of
-each page, use [YOLO26-OCR](../guides/ocr.md).
+directory with only PDFs raises `FileNotFoundError`. PDF paths in a Python list are not supported. To extract text,
+tables, formulas, or Markdown from each page, use [YOLO26-OCR](../guides/ocr.md#document-blocks-and-markdown).
 
 ## Working with Results
 
@@ -523,22 +531,23 @@ All Ultralytics `predict()` calls will return a list of `Results` objects:
 
 `Results` objects have the following attributes:
 
-| Attribute       | Type                     | Description                                                                              |
-| --------------- | ------------------------ | ---------------------------------------------------------------------------------------- |
-| `orig_img`      | `np.ndarray`             | The original image as a NumPy array.                                                     |
-| `orig_shape`    | `tuple`                  | The original image shape in (height, width) format.                                      |
-| `boxes`         | `Boxes, optional`        | [Detection](../tasks/detect.md) boxes, class IDs, and confidence scores.                 |
-| `masks`         | `Masks, optional`        | One binary mask per object from [instance segmentation](../tasks/segment.md).            |
-| `semantic_mask` | `SemanticMask, optional` | One class ID per pixel from [semantic segmentation](../tasks/semantic.md).               |
-| `depth`         | `DepthMap, optional`     | Estimated distances in meters from [depth estimation](../tasks/depth.md).                |
-| `probs`         | `Probs, optional`        | Whole-image [classification](../tasks/classify.md) probabilities.                        |
-| `keypoints`     | `Keypoints, optional`    | Landmarks for each object from [pose estimation](../tasks/pose.md).                      |
-| `obb`           | `OBB, optional`          | [Oriented bounding boxes](../tasks/obb.md), class IDs, and confidence scores.            |
-| `texts`         | `list[dict], optional`   | Text read by [YOLO26-OCR](../guides/ocr.md#ocr-results) models, in reading order.        |
-| `speed`         | `dict`                   | A dictionary of preprocess, inference, and postprocess speeds in milliseconds per image. |
-| `names`         | `dict`                   | A dictionary mapping class indices to class names.                                       |
-| `path`          | `str`                    | The path to the image file.                                                              |
-| `save_dir`      | `str, optional`          | Directory to save results.                                                               |
+| Attribute       | Type                     | Description                                                                                                                  |
+| --------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `orig_img`      | `np.ndarray`             | The original image as a NumPy array.                                                                                         |
+| `orig_shape`    | `tuple`                  | The original image shape in (height, width) format.                                                                          |
+| `boxes`         | `Boxes, optional`        | [Detection](../tasks/detect.md) boxes, class IDs, and confidence scores.                                                     |
+| `masks`         | `Masks, optional`        | One binary mask per object from [instance segmentation](../tasks/segment.md).                                                |
+| `semantic_mask` | `SemanticMask, optional` | One class ID per pixel from [semantic segmentation](../tasks/semantic.md).                                                   |
+| `depth`         | `DepthMap, optional`     | Estimated distances in meters from [depth estimation](../tasks/depth.md).                                                    |
+| `probs`         | `Probs, optional`        | Whole-image [classification](../tasks/classify.md) probabilities.                                                            |
+| `keypoints`     | `Keypoints, optional`    | Landmarks for each object from [pose estimation](../tasks/pose.md).                                                          |
+| `obb`           | `OBB, optional`          | [Oriented bounding boxes](../tasks/obb.md), class IDs, and confidence scores.                                                |
+| `texts`         | `list[dict], optional`   | Text read by [YOLO26-OCR](../guides/ocr.md#ocr-results) models, in reading order.                                            |
+| `blocks`        | `list[dict], optional`   | Lazily parsed document blocks (headings, tables, formulas) from [YOLO26-OCR](../guides/ocr.md#document-blocks-and-markdown). |
+| `speed`         | `dict`                   | A dictionary of preprocess, inference, and postprocess speeds in milliseconds per image.                                     |
+| `names`         | `dict`                   | A dictionary mapping class indices to class names.                                                                           |
+| `path`          | `str`                    | The path to the image file.                                                                                                  |
+| `save_dir`      | `str, optional`          | Directory to save results.                                                                                                   |
 
 ### Results by Task
 
@@ -619,24 +628,25 @@ IDs: `torch.uint8`, `torch.int16`, or `torch.int32`, depending on class count.
 
 `Results` objects have the following methods:
 
-| Method        | Return Type            | Description                                                                                                     |
-| ------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `update()`    | `None`                 | Updates the Results object with new data such as boxes, masks, probs, obb, keypoints, semantic masks, or depth. |
-| `cpu()`       | `Results`              | Returns a copy of the Results object with all tensors moved to CPU memory.                                      |
-| `numpy()`     | `Results`              | Returns a copy of the Results object with all tensors converted to NumPy arrays.                                |
-| `cuda()`      | `Results`              | Returns a copy of the Results object with all tensors moved to GPU memory.                                      |
-| `to()`        | `Results`              | Returns a copy of the Results object with tensors moved to specified device and dtype.                          |
-| `new()`       | `Results`              | Creates a new Results object with the same image, path, names, and speed attributes.                            |
-| `plot()`      | `np.ndarray`           | Plots detection results on an input BGR image and returns the annotated image.                                  |
-| `show()`      | `None`                 | Displays the image with annotated inference results.                                                            |
-| `save()`      | `str`                  | Saves annotated inference results image to file and returns the filename.                                       |
-| `verbose()`   | `str`                  | Returns a log string for each task, detailing detection and classification outcomes.                            |
-| `save_txt()`  | `str`                  | Saves detection results to a text file and returns the path to the saved file.                                  |
-| `save_crop()` | `None`                 | Saves cropped detection images to specified directory.                                                          |
-| `summary()`   | `List[Dict[str, Any]]` | Converts inference results to a summarized dictionary with optional normalization.                              |
-| `to_df()`     | `Polars`               | Returns a built-in table of row dictionaries. Select a column with `table["confidence"]`.                       |
-| `to_csv()`    | `str`                  | Converts detection results to CSV format.                                                                       |
-| `to_json()`   | `str`                  | Converts detection results to JSON format.                                                                      |
+| Method          | Return Type            | Description                                                                                                         |
+| --------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `update()`      | `None`                 | Updates the Results object with new data such as boxes, masks, probs, obb, keypoints, semantic masks, or depth.     |
+| `cpu()`         | `Results`              | Returns a copy of the Results object with all tensors moved to CPU memory.                                          |
+| `numpy()`       | `Results`              | Returns a copy of the Results object with all tensors converted to NumPy arrays.                                    |
+| `cuda()`        | `Results`              | Returns a copy of the Results object with all tensors moved to GPU memory.                                          |
+| `to()`          | `Results`              | Returns a copy of the Results object with tensors moved to specified device and dtype.                              |
+| `new()`         | `Results`              | Creates a new Results object with the same image, path, names, and speed attributes.                                |
+| `plot()`        | `np.ndarray`           | Plots detection results on an input BGR image and returns the annotated image.                                      |
+| `show()`        | `None`                 | Displays the image with annotated inference results.                                                                |
+| `save()`        | `str`                  | Saves annotated inference results image to file and returns the filename.                                           |
+| `verbose()`     | `str`                  | Returns a log string for each task, detailing detection and classification outcomes.                                |
+| `save_txt()`    | `str`                  | Saves detection results to a text file and returns the path to the saved file.                                      |
+| `save_crop()`   | `None`                 | Saves cropped detection images to specified directory.                                                              |
+| `summary()`     | `List[Dict[str, Any]]` | Converts inference results to a summarized dictionary with optional normalization.                                  |
+| `to_df()`       | `Polars`               | Returns a built-in table of row dictionaries. Select a column with `table["confidence"]`.                           |
+| `to_csv()`      | `str`                  | Converts detection results to CSV format.                                                                           |
+| `to_json()`     | `str`                  | Converts detection results to JSON format.                                                                          |
+| `to_markdown()` | `str`                  | Renders [YOLO26-OCR](../guides/ocr.md#document-blocks-and-markdown) document blocks or plain OCR lines as Markdown. |
 
 For a third-party Polars DataFrame, use `polars.DataFrame(result.to_df())` with Polars installed.
 

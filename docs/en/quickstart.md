@@ -34,11 +34,11 @@ To try YOLO in a browser, [open the YOLO26 notebook in Colab](https://colab.rese
         Install from [conda-forge](https://anaconda.org/conda-forge/ultralytics) into a new environment, creating it with Python in the same command so conda resolves current, compatible versions together:
 
         ```bash
-        conda create --name ultralytics-env -c conda-forge python=3.11 ultralytics torchvision -y
+        conda create --name ultralytics-env -c conda-forge python=3.11 ultralytics -y
         conda activate ultralytics-env
         ```
 
-        In a CUDA environment, add the `pytorch-gpu` metapackage to the same command so conda resolves a CUDA-enabled PyTorch build. PyTorch no longer publishes new releases to the `pytorch` conda channel, so install everything from conda-forge:
+        In a CUDA environment, add `torchvision` and the `pytorch-gpu` metapackage to the same command so conda resolves matching CUDA-enabled builds. PyTorch no longer publishes new releases to the `pytorch` conda channel, so install everything from conda-forge:
 
         ```bash
         conda create --name ultralytics-env -c conda-forge python=3.11 ultralytics torchvision pytorch-gpu -y
@@ -149,7 +149,7 @@ Run `python -m pip install -U ultralytics` in your active environment. Check the
 
 ### Can I install Ultralytics YOLO using conda?
 
-Yes. The Conda tab above creates an isolated environment with Python and torchvision. See the [Conda guide](guides/conda-quickstart.md) for GPU setup.
+Yes. The Conda tab above creates an isolated environment with Python and Ultralytics from conda-forge. See the [Conda guide](guides/conda-quickstart.md) for GPU setup.
 
 ### What are the advantages of using Docker to run Ultralytics YOLO?
 

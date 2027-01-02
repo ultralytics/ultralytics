@@ -32,5 +32,4 @@ min_track_len: 3 # (int) Minimum history length before track is confirmed
 gmc_method: sparseOptFlow # (str) GMC method: sparseOptFlow, orb, sift, ecc, none
 
 # ReID
-with_reid: False # (bool) Enable ReID feature matching
-model: auto # (str) ReID model path; 'auto' uses native YOLO features
+with_reid: False # (bool) Match by the detector's own appearance features

@@ -702,16 +702,14 @@ class ConfusionMatrix(DataExportMixin):
             >>> cm_dict = results.confusion_matrix.summary(normalize=True, decimals=5)
             >>> print(cm_dict)
         """
-        import re
-
         names = (
             list(self.names.values())
             if self.task in {"classify", "semantic"}
             else [*list(self.names.values()), "background"]
         )
-        clean_names, seen = [], set()
+        clean_names, seen = [], {"predicted"}  # reserve the row label column in each exported record
         for name in names:
-            clean_name = re.sub(r"[^a-zA-Z0-9_]", "_", name)
+            clean_name = "".join(c if f"_{c}".isidentifier() else "_" for c in name)  # include combining marks
             original_clean = clean_name
             counter = 1
             while clean_name.lower() in seen:
@@ -1577,9 +1575,12 @@ class SemanticMetrics(SimpleClass, DataExportMixin):
         nz = torch.nonzero(valid.flatten()).squeeze(1)  # single device sync; every later op gathers
         t = targets.flatten()[nz].long()
         idx = self.cm_nc * t + preds.flatten()[nz]
-        for i in idx.split(1 << 24):  # float32 counts are exact up to 2**24 per chunk; bincount is very slow on MPS
-            hist = torch.zeros(self.cm_nc**2, device=i.device, dtype=self.matrix.dtype)
-            self.matrix += hist.scatter_add_(0, i, torch.ones_like(i, dtype=hist.dtype)).view_as(self.matrix)
+        if idx.device.type == "cuda":  # deterministic scatter_add_ sorts every pixel
+            self.matrix += torch.bincount(idx, minlength=self.cm_nc**2).view_as(self.matrix)
+        else:  # bincount is slower on CPU and very slow on MPS
+            for i in idx.split(1 << 24):  # float32 counts are exact up to 2**24 per chunk
+                hist = torch.zeros(self.cm_nc**2, device=i.device, dtype=self.matrix.dtype)
+                self.matrix += hist.scatter_add_(0, i, torch.ones_like(i, dtype=hist.dtype)).view_as(self.matrix)
 
         present = torch.zeros((targets.shape[0], self.cm_nc), dtype=torch.bool, device=targets.device)
         batch_idx = torch.div(nz, targets.numel() // targets.shape[0], rounding_mode="floor")

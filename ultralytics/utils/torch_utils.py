@@ -9,7 +9,7 @@ import math
 import os
 import random
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
@@ -40,7 +40,7 @@ from ultralytics.utils import (
     cpu_threads,
     torch_distributed_zero_first,  # noqa: F401, other modules import it from here
 )
-from ultralytics.utils.checks import check_version
+from ultralytics.utils.checks import check_version, is_ascii
 from ultralytics.utils.cpu import CPUInfo
 from ultralytics.utils.patches import torch_load
 
@@ -73,6 +73,11 @@ if WINDOWS and check_version(TORCH_VERSION, "==2.4.0"):  # reject version 2.4.0 
         "Known issue with torch==2.4.0 on Windows with CPU, recommend upgrading to torch>=2.4.1 to resolve "
         "https://github.com/ultralytics/ultralytics/issues/15049"
     )
+
+
+def _torch_file(path: str | Path, mode: str = "rb"):
+    """Open non-ASCII Windows paths in Python. Else pass the path so TorchScript streams instead of buffering the file."""
+    return open(path, mode) if WINDOWS and not is_ascii(path) else nullcontext(path)
 
 
 def get_torch_device_backend(device: torch.device | str):
@@ -431,7 +436,6 @@ def prepare_qat(model: nn.Module, dataloader, preprocess, batches: int = 8, excl
     assert TORCH_1_13, f"QAT requires torch>=1.13.0 but torch=={TORCH_VERSION} is installed"
     from ultralytics.nn.modules.conv import QuantConv2d
 
-    model = getattr(model, "student_model", model)  # a resumed distillation run comes with its teacher
     ranges = {}
 
     def observe(m, args):
@@ -440,7 +444,7 @@ def prepare_qat(model: nn.Module, dataloader, preprocess, batches: int = 8, excl
         ranges.setdefault(m, []).append(x[:: x.numel() // 2**20 + 1].float().quantile(0.99995))
 
     LOGGER.info(f"Calibrating INT8 input ranges on up to {batches} batches...")
-    head = f"model.{len(getattr(model, 'model', [model])) - 1}."  # YOLO-NAS has no layer list
+    head = f"model.{len(model.model) - 1}."
     hooks = [
         m.register_forward_pre_hook(observe)
         for n, m in model.named_modules()
@@ -743,6 +747,14 @@ def unset_deterministic():
     os.environ.pop("PYTHONHASHSEED", None)
 
 
+@functools.lru_cache
+def _linear_weights(n, size, scale_factor, align_corners, dtype, device):
+    """Return the (n, size) weights of the native 1D linear kernel, which deterministic mode keeps native."""
+    with torch.inference_mode(False):  # validation creates weights that training reuses
+        eye = torch.eye(n, device=device, dtype=dtype)[None]
+        return F.interpolate(eye, size, scale_factor, "linear", align_corners)[0]
+
+
 def interpolate_bilinear(x, size=None, scale_factor=None, align_corners=False):
     """Bilinearly resize a 4D tensor, as matmuls where deterministic mode makes torch decompose the native kernel.
 
@@ -759,11 +771,12 @@ def interpolate_bilinear(x, size=None, scale_factor=None, align_corners=False):
     if x.device.type == "cpu" or not decomposed or not torch.are_deterministic_algorithms_enabled():
         return F.interpolate(x, size, scale_factor, "bilinear", align_corners)
     with autocast(False, x.device.type):  # keep the input dtype, as the native kernel does
-        h, w = (  # per-axis weights from the native 1D linear kernel, which deterministic mode keeps native
-            F.interpolate(torch.eye(n, device=x.device, dtype=x.dtype)[None], s, scale_factor, "linear", align_corners)
+        h, w = (
+            _linear_weights(n, s, scale_factor, align_corners, x.dtype, x.device)
             for n, s in zip(x.shape[-2:], size or (None, None))
         )
-        return h[0].T @ x @ w[0]
+        # Real copies of h, as matmul broadcasts it with stride 0 and CUDA 13.2 reads past the end of such FP16 matrices
+        return h.T.repeat(*x.shape[:2], 1, 1) @ x @ w
 
 
 class ModelEMA:
@@ -785,13 +798,12 @@ class ModelEMA:
         - https://www.tensorflow.org/api_docs/python/tf/train/ExponentialMovingAverage
     """
 
-    def __init__(self, model, decay=0.9999, tau=2000, updates=0):
+    def __init__(self, model, decay=0.9999, *, updates=0):
         """Initialize EMA for 'model' with given arguments.
 
         Args:
             model (nn.Module): Model to create EMA for.
             decay (float, optional): Maximum EMA decay rate.
-            tau (int, optional): EMA decay time constant.
             updates (int, optional): Initial number of updates.
         """
         self.ema = deepcopy(unwrap_model(model)).eval()  # FP32 EMA
@@ -799,7 +811,7 @@ class ModelEMA:
             # DistillationModel: strip the teacher so the EMA does not carry a full duplicate copy.
             self.ema.teacher_model = None
         self.updates = updates  # number of EMA updates
-        self.decay = lambda x: decay * (1 - math.exp(-x / tau))  # decay exponential ramp (to help early epochs)
+        self.decay = lambda x: min(decay, max(0.0, (x - 1) / (x + 16)))  # average over the last ~1/17 of updates
         for p in self.ema.parameters():
             p.requires_grad_(False)
         self.enabled = True

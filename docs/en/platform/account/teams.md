@@ -72,7 +72,7 @@ When you switch to a team workspace, all resources you see and create belong to 
 
 ## Roles and Permissions
 
-Each member has one role, which inherits all permissions from the roles below it, and any number of add-ons.
+Each member has one role, which inherits all permissions from the roles below it, and any number of add-ons. For contractors, see [how to give outside annotators limited access](https://www.ultralytics.com/blog/data-annotation-outsourcing-access).
 
 {% include "macros/platform-team-roles.md" %}
 

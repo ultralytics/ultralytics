@@ -44,7 +44,7 @@ inline std::string TaskName(Task task) {
 struct Result {
     int class_id = 0;
     float confidence = 0.0f;
-    cv::Rect box;
+    cv::Rect2f box;                     // Original-image coordinates, rounded only for drawing and mask crops
     float angle = 0.0f;                  // OBB rotation in radians
     std::vector<cv::Point2f> keypoints;  // Pose keypoints, original-image coordinates
     std::vector<float> keypoint_scores;  // Per-keypoint confidence

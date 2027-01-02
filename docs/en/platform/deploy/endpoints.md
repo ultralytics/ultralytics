@@ -30,7 +30,7 @@ The suggested name combines the model name and region city (for example `yolo26n
 Create a deployment from the **Deployments** tab on your profile or from the sidebar:
 
 1. Click **New Deployment** on the Deployments tab, or the `+` next to **Deployments** in the sidebar
-2. Select a model from the model selector, which lists your completed models
+2. Select a model from the model selector, where models without weights are disabled
 3. Select a region from the mini map or the latency table
 4. Choose CPU and memory, review the pricing, and edit the suggested deployment name if needed
 5. Click **Create Deployment**
@@ -81,7 +81,7 @@ The table is searchable by city, country, and zone, and is sorted by latency by 
 
 !!! note "New Deployment Dialog"
 
-    The `New Deployment` dialog (from the Deployments tab or the sidebar) shows a simpler region table with only Location, Latency, and Select columns, listing the 20 fastest regions with a note about the remaining ones. Use the mini map to pick any other region.
+    The `New Deployment` dialog (from the Deployments tab or the sidebar) shows a simpler region table with only Location, Latency, and Select columns, listing all 42 regions with the fastest first. Select a region in the table or on the mini map.
 
 !!! tip "How Latency Is Measured"
 

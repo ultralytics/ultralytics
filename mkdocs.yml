@@ -692,10 +692,6 @@ nav:
               - utils: reference/models/fastsam/utils.md
               - val: reference/models/fastsam/val.md
           - llm: reference/models/llm.md
-          - nas:
-              - model: reference/models/nas/model.md
-              - predict: reference/models/nas/predict.md
-              - val: reference/models/nas/val.md
           - rtdetr:
               - model: reference/models/rtdetr/model.md
               - predict: reference/models/rtdetr/predict.md
@@ -744,6 +740,7 @@ nav:
                   - predict: reference/models/yolo/detect/predict.md
                   - train: reference/models/yolo/detect/train.md
                   - val: reference/models/yolo/detect/val.md
+              - document: reference/models/yolo/document.md
               - model: reference/models/yolo/model.md
               - obb:
                   - predict: reference/models/yolo/obb/predict.md
@@ -841,7 +838,6 @@ nav:
               - gmc: reference/trackers/utils/gmc.md
               - kalman_filter: reference/trackers/utils/kalman_filter.md
               - matching: reference/trackers/utils/matching.md
-              - reid: reference/trackers/utils/reid.md
               - stracks: reference/trackers/utils/stracks.md
       - utils:
           - __init__: reference/utils/__init__.md

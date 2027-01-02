@@ -81,7 +81,7 @@ With [Ultralytics Tracker](https://docs.ultralytics.com/modes/track#ultralytics-
 
 ## Python Examples
 
-When passing consecutive OpenCV frames to `model.track()`, use `persist=True` to carry IDs between frames. Give each independent stream its own model instance.
+When passing consecutive OpenCV frames to `model.track()`, use `persist=True` to carry IDs between frames. Use a separate model instance for each source you read this way.
 
 - [Persist tracks between individual OpenCV frames](https://docs.ultralytics.com/modes/track#persisting-tracks-loop)
 - [Draw a trail for each object](https://docs.ultralytics.com/modes/track#plotting-tracks-over-time)

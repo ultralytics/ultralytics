@@ -1,5 +1,7 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
+from __future__ import annotations
+
 import numpy as np
 
 from ultralytics.utils.metrics import batch_probiou, bbox_ioa
@@ -143,3 +145,28 @@ def fuse_score(cost_matrix: np.ndarray, detections: list) -> np.ndarray:
     det_scores = np.array([det.score for det in detections])
     fuse_sim = iou_sim * det_scores
     return 1 - fuse_sim  # fuse_cost
+
+
+def smooth_feature(
+    feat: np.ndarray, smooth: np.ndarray | None, alpha: float
+) -> tuple[np.ndarray | None, np.ndarray | None]:
+    """L2-normalize `feat` and blend it into `smooth` via exponential moving average.
+
+    Args:
+        feat (np.ndarray): New (un-normalized) appearance feature.
+        smooth (np.ndarray | None): Current smoothed feature, or None on the first update.
+        alpha (float): EMA weight on the existing `smooth` (``1.0`` keeps it unchanged).
+
+    Returns:
+        curr (np.ndarray | None): The normalized float32 feature, or None when `feat` has zero norm.
+        smooth (np.ndarray | None): The updated, normalized float32 feature.
+    """
+    feat = np.asarray(feat, dtype=np.float32)  # the stored state is float32 whatever dtype the detector returned
+    norm = np.linalg.norm(feat)
+    if norm < 1e-12:  # zero-norm feature has no appearance info; signal the caller to keep its current features
+        return None, smooth
+    feat = feat / norm
+    if smooth is None:
+        return feat, feat.copy()
+    smooth = alpha * smooth + (1 - alpha) * feat
+    return feat, smooth / np.linalg.norm(smooth)

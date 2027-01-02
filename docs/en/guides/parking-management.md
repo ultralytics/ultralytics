@@ -9,7 +9,7 @@ keywords: parking management, YOLO26, Ultralytics, vehicle detection, real-time 
 
 ## What Is a Parking Management System?
 
-A parking management system built with [Ultralytics YOLO26](https://github.com/ultralytics/ultralytics/) detects vehicles in real time to track which parking spaces are occupied or available, then reports live lot occupancy. It pairs YOLO26 [object detection](https://www.ultralytics.com/glossary/object-detection) with a JSON-defined parking layout so you can monitor a whole lot from a single video stream or camera feed.
+A parking management system built with [Ultralytics YOLO26](https://github.com/ultralytics/ultralytics) detects vehicles in real time to track which parking spaces are occupied or available, then reports live lot occupancy. It pairs YOLO26 [object detection](https://www.ultralytics.com/glossary/object-detection) with a JSON-defined parking layout so you can monitor a whole lot from a single video stream or camera feed.
 
 <p align="center">
   <br>

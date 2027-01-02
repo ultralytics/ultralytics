@@ -2,7 +2,7 @@
 title: Ultralytics Settings and Configuration
 comments: true
 description: View, change, and reset persistent Ultralytics settings such as the datasets, weights, and runs directories, the Platform API key, and experiment-logger toggles, or keep them separate per project.
-keywords: Ultralytics settings, settings.json location, YOLO_CONFIG_DIR, SettingsManager, yolo settings, runs_dir, datasets_dir, weights_dir, experiment tracking, YOLO configuration
+keywords: Ultralytics settings, settings.json location, YOLO_CONFIG_DIR, YOLO_AUTOINSTALL, SettingsManager, yolo settings, runs_dir, datasets_dir, weights_dir, experiment tracking, YOLO configuration
 ---
 
 # Ultralytics Settings
@@ -29,6 +29,11 @@ Ultralytics stores persistent, per-machine settings in a JSON file in the user c
         yolo settings runs_dir='/path/to/runs' tensorboard=False # update one or more settings
         yolo settings reset                                      # restore defaults
         ```
+
+!!! note "Analytics and automatic installation are on by default"
+
+    - **`sync`** sends anonymized analytics and crash reports to Ultralytics. Run `yolo settings sync=False` to turn it off. See [Privacy](../help/privacy.md) for what is collected.
+    - **`YOLO_AUTOINSTALL`** is an environment variable, not a setting. When a feature needs a package that is missing, Ultralytics installs it into your environment. Set `YOLO_AUTOINSTALL=False` before you start Python or run `yolo` to turn this off, then install the packages yourself.
 
 If `settings.json` can't be read, for example because a Windows path contains single backslashes, Ultralytics 8.4.267 and later leave the file unchanged and use the default settings in memory with `sync` off. Changes are not saved in this state. The error names the file and, for invalid JSON, the line and column: fix the file and start a new Python session, or run `yolo settings reset` to replace the file with the defaults.
 
@@ -86,4 +91,4 @@ To give a project its own file, set the `YOLO_CONFIG_DIR` environment variable f
         python -c "from ultralytics.utils import SETTINGS_FILE; print(SETTINGS_FILE)"
         ```
 
-Relative folders such as `runs` are created in the directory you run from. A new file starts with the default settings, so set `datasets_dir` and `api_key` again if you use them, and keep `.yolo` out of version control because the file can hold your API key.
+Relative folders such as `runs` are created in the directory you run from. A new file starts with the default settings, so repeat any changes such as `datasets_dir`, `api_key`, or `sync=False`, and keep `.yolo` out of version control because the file can hold your API key.

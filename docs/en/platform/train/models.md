@@ -167,7 +167,7 @@ Run interactive inference directly in the browser:
 
 ### Export Tab
 
-Export your model to 26 deployment formats. See [Export Model](#export-model) below and the core [Export mode guide](../../modes/export.md) for full details. OCR models export to OpenVINO and TensorRT only; the tab marks the other formats **Unsupported**.
+Export your model to 26 deployment formats. See [Export Model](#export-model) below and the core [Export mode guide](../../modes/export.md) for full details. OCR models export to OpenVINO and TensorRT only; the other formats are grayed out with the reason.
 
 ### Deploy Tab
 
@@ -220,7 +220,7 @@ Detection models trained with a [saved dataset version](cloud-training.md#save-d
 ```mermaid
 flowchart TD
     A([Select a format]) --> B[Configure arguments]
-    B --> C[Click Export]
+    B --> C[Click Start Export]
     C --> D{GPU required?}
     D -->|yes| E[Cloud GPU export]
     D -->|no| F[CPU export]
@@ -230,12 +230,12 @@ flowchart TD
 
 [Export your model](https://www.ultralytics.com/blog/how-to-export-ultralytics-yolo-models-using-ultralytics-platform) to 26 deployment formats:
 
-1. Navigate to the **Export** tab
-2. Select target format
+1. Navigate to the **Export** tab. Existing exports are listed under **Exports**, with one card per format
+2. Under **New export**, select a format. The list is grouped by hardware, and **Search by device** finds formats for a device such as `iPhone` or `Jetson`. Formats your model can't use are grayed out with the reason
 3. Configure export arguments: image size and precision for every format, plus batch, dynamic, and NMS (**Post-processing**) where the format supports them, and format-specific options such as **Simplify** and **Opset** for ONNX (opset 9–23; leave it on auto unless your runtime needs a specific version) and **Workspace (GB)** and **Optimize** for TensorRT
 4. For GPU-required formats (TensorRT), select a GPU type
 5. Click **Start Export**
-6. Download when complete
+6. Download the file from its card when complete. If an export fails, click **Try again** on its card to reopen the settings and start it again
 
 **TF Edge TPU**, **NXP**, **Qualcomm**, and **ST Edge AI** downloads keep the file suffix Ultralytics uses to choose a
 runtime (`yolo26n_edgetpu.tflite`, `_nxp.tflite`, `_qnn.onnx`, `_stedgeai.onnx`), so `YOLO()` loads them as downloaded.
@@ -369,7 +369,6 @@ Some export formats have architecture or task restrictions:
     - TF SavedModel, TF GraphDef, and PaddlePaddle export at FP32 only. For an INT8 `.tflite` model, export LiteRT.
     - ExecuTorch exports at FP32 (default) or FP16. FP16 runs YOLO26 about 2x faster than FP32 on a [Raspberry Pi 5](../../guides/raspberry-pi.md#raspberry-pi-5-yolo26-benchmarks). For INT8, export with Python or the CLI.
     - CoreML exports with batch sizes greater than `1` use `dynamic=true`.
-    - Unsupported format/model combinations are disabled in the export dialog before you launch.
     - Only one export per format can run at a time for a given model.
     - INT8 and W8A16 exports that use calibration data (every format except CoreML, MNN, and Core AI W8A16, which quantize weights only) calibrate on Ultralytics' default dataset for the model's task (for example `coco8.yaml` or `coco128.yaml` for detection), not on your dataset. To calibrate on your own images, export with Python or the CLI and pass `data`.
 

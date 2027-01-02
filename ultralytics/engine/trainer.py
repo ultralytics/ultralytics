@@ -28,7 +28,7 @@ from ultralytics import __version__
 from ultralytics.cfg import _YOLO_CLI_COMMAND, get_cfg, get_save_dir
 from ultralytics.data.utils import check_cls_dataset, check_det_dataset, convert_ndjson_to_yolo_if_needed
 from ultralytics.nn.distill_model import DistillationModel
-from ultralytics.nn.tasks import load_checkpoint
+from ultralytics.nn.tasks import RTDETRDetectionModel, load_checkpoint
 from ultralytics.optim import MuSGD
 from ultralytics.utils import (
     DEFAULT_CFG,
@@ -164,7 +164,7 @@ class BaseTrainer:
         init_seeds(self.args.seed + 1 + RANK, deterministic=self.args.deterministic)
 
         # Dirs
-        self.save_dir = get_save_dir(self.args)
+        self.save_dir = get_save_dir(self.args, mkdir=RANK in {-1, 0})
         self.args.name = self.save_dir.name  # update name for loggers
         self.wdir = self.save_dir / "weights"  # weights dir
         if RANK in {-1, 0}:
@@ -352,13 +352,6 @@ class BaseTrainer:
         if self.resume and ckpt:
             init_seeds(self.args.seed + 2 + RANK + ckpt.get("epoch", -1), deterministic=self.args.deterministic)
         self.model = self.model.to(self.device)
-        # channels_last (NHWC) is CUDA-only: lossless and Tensor-Core friendly there, but numerically wrong
-        # on MPS and no benefit on CPU.
-        channels_last = CUDA_NHWC if self.args.channels_last is None else self.args.channels_last
-        if channels_last and self.device.type == "cuda":
-            self.model = self.model.to(memory_format=torch.channels_last)
-        elif self.args.channels_last:
-            LOGGER.warning(f"'channels_last=True' is only supported on CUDA, ignoring on '{self.device.type}'.")
         self.set_model_attributes()
 
         # Check imgsz
@@ -377,9 +370,10 @@ class BaseTrainer:
                 dist.broadcast(buffer, src=0)
 
         # Compile model (knowledge distillation runs the wrapped model eagerly and relies on
-        # find_unused_parameters under DDP for the frozen teacher, so disable compilation when distilling)
-        if self.args.distill_model is not None and self.args.compile:
-            LOGGER.warning("'compile' is not supported with knowledge distillation and will be disabled.")
+        # find_unused_parameters under DDP for the frozen teacher, and a compiled RT-DETR forward never receives the
+        # labels of its denoising queries, so disable compilation for both)
+        if self.args.compile and (self.args.distill_model or isinstance(self.model, RTDETRDetectionModel)):
+            LOGGER.warning("'compile' is not supported with knowledge distillation or RT-DETR and will be disabled.")
             self.args.compile = False
         self.model = attempt_compile(self.model, device=self.device, mode=self.args.compile)
 
@@ -393,8 +387,6 @@ class BaseTrainer:
         )
         always_freeze_names = [".dfl"]  # always freeze these layers
         freeze_layer_names = [f"model.{x}." for x in freeze_list] + always_freeze_names
-        if isinstance(unwrap_model(self.model), DistillationModel):
-            freeze_layer_names.append("teacher_model.")
         self.freeze_layer_names = freeze_layer_names
         for k, v in self.model.named_parameters():
             # v.register_hook(lambda x: torch.nan_to_num(x))  # NaN to 0 (commented for erratic training results)
@@ -435,11 +427,19 @@ class BaseTrainer:
                 if TORCH_2_4
                 else torch.cuda.amp.GradScaler(enabled=self.amp and self.args.amp != "bf16")
             )
-        # resume training would directly load DistillationModel so check here
-        if self.args.distill_model is not None and not isinstance(unwrap_model(self.model), DistillationModel):
+        if self.args.distill_model is not None:
             self.model = DistillationModel(
                 student_model=self.model, teacher_model=load_checkpoint(self.args.distill_model)[0]
             )
+            if self.resume and ckpt:  # setup_model() restored the student, also restore the trained projector
+                self.model.projector.load_state_dict((ckpt.get("ema") or ckpt["model"]).projector.state_dict())
+        # channels_last (NHWC) is CUDA-only: lossless and Tensor-Core friendly there, but numerically wrong
+        # on MPS and no benefit on CPU.
+        channels_last = CUDA_NHWC if self.args.channels_last is None else self.args.channels_last
+        if channels_last and self.device.type == "cuda":
+            self.model = self.model.to(memory_format=torch.channels_last)
+        elif self.args.channels_last:
+            LOGGER.warning(f"'channels_last=True' is only supported on CUDA, ignoring on '{self.device.type}'.")
         if self.world_size > 1:
             # static_graph=True permits params used >1 time per forward (e.g. flow_model in
             # o2m+o2o pose loss branches) under torch.compile.
@@ -654,9 +654,6 @@ class BaseTrainer:
             if self._oom_retries and not self.stop:
                 continue  # OOM recovery broke the for loop, restart with reduced batch size
 
-            if hasattr(unwrap_model(self.model).criterion, "update"):
-                unwrap_model(self.model).criterion.update()
-
             self.lr = {f"lr/pg{ir}": x["lr"] for ir, x in enumerate(self.optimizer.param_groups)}  # for loggers
 
             self.run_callbacks("on_train_epoch_end")
@@ -680,6 +677,9 @@ class BaseTrainer:
                 continue
 
             self.nan_recovery_attempts = 0
+            if hasattr(unwrap_model(self.model).criterion, "update"):
+                unwrap_model(self.model).criterion.update()  # once per completed epoch, not per recovered attempt
+
             if RANK in {-1, 0}:
                 self.save_metrics(metrics={**self.label_loss_items(self.tloss), **self.metrics, **self.lr})
                 self.stop |= self.stopper(epoch + 1, self.fitness) or final_epoch
@@ -896,32 +896,12 @@ class BaseTrainer:
         if str(self.model).lower().endswith(".pt"):
             weights, ckpt = load_checkpoint(self.model)
             cfg = weights.yaml
-        if self.resume:  # load_checkpoint() returns the student, rebuild a distillation run from its wrapper
-            weights = ckpt.get("ema") or ckpt.get("model")
-        elif isinstance(self.args.pretrained, (str, Path)):
-            weights, _ = load_checkpoint(self.args.pretrained)
-        elif self.args.pretrained is False:
-            weights = None
-
-        # rebuild DistillationModel from resuming checkpoint
-        if isinstance(weights, DistillationModel):
-            if RANK in {-1, 0}:
-                LOGGER.info("Resuming training DistillationModel from checkpoint weights")
-            student_model = self.get_model(cfg=cfg, weights=weights.student_model, verbose=RANK in {-1, 0})
-            student_model.args = self.args
-            # teacher is stripped from the checkpoint to save memory/disk; rebuild it from the distill_model path
-            teacher_model = (
-                weights.teacher_model
-                if weights.teacher_model is not None
-                else load_checkpoint(self.args.distill_model)[0]
-            )
-            model = DistillationModel(student_model=student_model, teacher_model=teacher_model)
-            if getattr(weights, "projector", None) is not None:
-                model.projector.load_state_dict(weights.projector.state_dict())  # restore the trained projector
-            model.criterion = None
-            self.model = model
-        else:
-            self.model = self.get_model(cfg=cfg, weights=weights, verbose=RANK in {-1, 0})  # calls Model(cfg, weights)
+        if not self.resume:
+            if isinstance(self.args.pretrained, (str, Path)):
+                weights, _ = load_checkpoint(self.args.pretrained)
+            elif self.args.pretrained is False:
+                weights = None
+        self.model = self.get_model(cfg=cfg, weights=weights, verbose=RANK in {-1, 0})
         return ckpt
 
     def optimizer_step(self):
@@ -1041,13 +1021,20 @@ class BaseTrainer:
 
     def save_metrics(self, metrics):
         """Save training metrics to a CSV file."""
-        keys, vals = list(metrics.keys()), list(metrics.values())
-        n = len(metrics) + 2  # number of cols
-        t = time.time() - self.train_time_start
+        values = (self.epoch + 1, time.time() - self.train_time_start, *metrics.values())
         self.csv.parent.mkdir(parents=True, exist_ok=True)  # ensure parent directory exists
-        s = "" if self.csv.exists() else ("%s," * n % ("epoch", "time", *keys)).rstrip(",") + "\n"
-        with open(self.csv, "a", encoding="utf-8") as f:
-            f.write(s + ("%.6g," * n % (self.epoch + 1, t, *vals)).rstrip(",") + "\n")
+        header = "" if self.csv.exists() else ",".join(("epoch", "time", *map(str, metrics))) + os.linesep
+        line = (header + ("%.6g," * len(values) % values).rstrip(",") + os.linesep).encode()
+        resume = self.epoch == self.start_epoch > 0 and not header
+        with self.csv.open("r+b" if resume else "ab") as f:
+            if resume:  # Older resumes appended duplicate epochs. Keep the last row for each completed epoch.
+                start = len(f.readline())  # preserve the header
+                history = {float(row.partition(b",")[0]): row for row in f if not row.isspace()}
+                f.seek(start)
+                f.writelines(history[i] for i in sorted(history) if i <= self.epoch)
+            f.write(line)
+            if resume:
+                f.truncate()
 
     def plot_metrics(self):
         """Plot metrics from a CSV file."""
@@ -1353,6 +1340,7 @@ class MultiTrainer:
 
     def train(self):
         """Fine-tune the base model on each dataset in series and return a {dataset: metrics} mapping."""
+        from tempfile import TemporaryDirectory
         from types import SimpleNamespace
 
         from ultralytics.utils.patches import torch_load, torch_save
@@ -1365,14 +1353,14 @@ class MultiTrainer:
             mode="train",
             exist_ok=self.args.get("exist_ok", False),
         )
-        self.save_dir = get_save_dir(sweep, name="multitrain")
-        self.save_dir.mkdir(parents=True, exist_ok=True)
-        model_name = Path(str(self.args.get("model") or "multitrain_base")).stem
-        base_model = self.save_dir / f"{model_name}.pt" if self.trainer is None else None
-        if base_model:
-            model = deepcopy(self.model).half()
-            torch_save({"model": model, "train_args": getattr(self.model, "args", {})}, base_model)
-        try:
+        self.save_dir = get_save_dir(sweep, name="multitrain", mkdir=True)
+        sweep.project = str(self.save_dir)  # nest per-dataset runs inside the sweep directory
+        with TemporaryDirectory(dir=self.save_dir) if self.trainer is None else nullcontext() as tmp:
+            if tmp:
+                model_name = Path(str(self.args.get("model") or "multitrain_base")).stem
+                base_model = Path(tmp) / f"{model_name}.pt"
+                model = deepcopy(self.model).half()
+                torch_save({"model": model, "train_args": getattr(self.model, "args", {})}, base_model)
             for i, data in enumerate(datasets):
                 LOGGER.info(
                     f"\n{colorstr('blue', 'bold', f'MultiTrainer {i + 1}/{len(datasets)}:')} fine-tuning on {data}"
@@ -1382,25 +1370,16 @@ class MultiTrainer:
                 name = Path(os.path.abspath(path.parent)).name if path.stem == "data" and parent else path.stem
                 run_name = name
                 try:
+                    save_dir = get_save_dir(sweep, name=name, mkdir=True)
+                    run_name = save_dir.name
                     overrides = {
                         **self.args,
                         "data": data,
-                        "project": str(self.save_dir),  # nest per-dataset runs inside the sweep directory
+                        "project": sweep.project,
                         "name": name,
                         "resume": False,
+                        "save_dir": str(save_dir),
                     }
-                    run = SimpleNamespace(
-                        project=overrides["project"],
-                        name=overrides["name"],
-                        task=overrides.get("task"),
-                        mode="train",
-                        exist_ok=overrides.get("exist_ok", False),
-                        save_dir=None,
-                    )
-                    save_dir = get_save_dir(run)
-                    save_dir.mkdir(parents=True, exist_ok=True)
-                    run_name = save_dir.name
-                    overrides["save_dir"] = str(save_dir)
                     if self.trainer is None:
                         overrides["model"] = str(base_model)
                         overrides.pop("cfg", None)  # already merged here; the CLI would re-apply the file
@@ -1432,9 +1411,6 @@ class MultiTrainer:
                 except Exception as e:  # one bad dataset should not abort the whole sweep
                     LOGGER.error(f"MultiTrainer: fine-tuning on {data} failed, skipping: {e}")
                     self.metrics[run_name] = None
-        finally:
-            if base_model:
-                base_model.unlink(missing_ok=True)
         if RANK in {-1, 0} and self.trainers:
             self.save_dir.mkdir(parents=True, exist_ok=True)
             self.save_results()  # JSON of per-dataset + mean metrics for programmatic post-processing

@@ -197,6 +197,7 @@ os.environ["TORCH_CPP_LOG_LEVEL"] = "ERROR"  # suppress "NNPACK.cpp could not in
 # Centralized warning suppression
 warnings.filterwarnings("ignore", message="torch.distributed.reduce_op is deprecated")  # PyTorch deprecation
 warnings.filterwarnings("ignore", message="TRITON_DEFAULT_FP_FUSION is unset")  # torch 2.15 eager bmm, Triton 3.9
+warnings.filterwarnings("ignore", message="Dynamo detected a call to a `functools.lru_cache`")  # traced, still correct
 warnings.filterwarnings("ignore", category=torch.jit.TracerWarning)  # ONNX/TorchScript export tracer warnings
 warnings.filterwarnings("ignore", category=FutureWarning, message="`torch.jit")  # TorchScript export/inference
 warnings.filterwarnings("ignore", category=UserWarning, message=".*prim::Constant.*")  # ONNX shape warning
@@ -1563,9 +1564,9 @@ class JSONDict(dict):
     Attributes:
         file_path (Path): The path to the JSON file used for persistence.
         lock (threading.Lock): A lock object to ensure thread-safe operations.
+        load_error (str | None): The error message if the file could not be loaded.
 
     Methods:
-        _load: Load the data from the JSON file into the dictionary.
         _save: Save the current state of the dictionary to the JSON file.
         __setitem__: Store a key-value pair and persist it to disk.
         __delitem__: Remove an item and update the persistent storage.
@@ -1587,18 +1588,16 @@ class JSONDict(dict):
         super().__init__()
         self.file_path = Path(file_path)
         self.lock = Lock()
-        self._load()
-
-    def _load(self):
-        """Load the data from the JSON file into the dictionary."""
+        self.load_error = None
         try:
-            super().update(json.loads(self.file_path.read_text(encoding="utf-8")))
+            text = self.file_path.read_text(encoding="utf-8")
+            super().update(json.loads(text) if text.strip() else {})
         except FileNotFoundError:
             pass
-        except json.JSONDecodeError:
-            LOGGER.warning(f"Error decoding JSON from {self.file_path}. Starting with an empty dictionary.")
         except Exception as e:
-            LOGGER.error(f"Error reading from {self.file_path}: {e}")
+            super().clear()
+            self.load_error = f"Error reading from {self.file_path}: {e}"
+            LOGGER.error(self.load_error)
 
     def _save(self):
         """Atomically save the current state of the dictionary to the JSON file."""
@@ -1736,7 +1735,11 @@ class SettingsManager(JSONDict):
         with torch_distributed_zero_first(LOCAL_RANK):
             super().__init__(self.file)
 
-            if self:
+            if self.load_error:
+                self.load_error = f"Fix {self.file} or run 'yolo settings reset' to save settings."
+                LOGGER.warning(f"Using defaults in memory with sync disabled. {self.load_error}")
+                dict.update(self, self.defaults, sync=False)
+            elif self:
                 self._validate_settings()
             else:
                 LOGGER.info(f"Creating new Ultralytics Settings v{version} file ✅ {self.help_msg}")
@@ -1793,8 +1796,16 @@ class SettingsManager(JSONDict):
                 )
         super().update(kwargs)
 
+    def _save(self):
+        """Keep updates in memory when the saved settings could not be loaded."""
+        if self.load_error:
+            LOGGER.error(self.load_error)
+        else:
+            super()._save()
+
     def reset(self):
         """Reset the settings to default and save them."""
+        self.load_error = None
         self._replace(self.defaults)
 
 

@@ -293,7 +293,7 @@ class BaseSolution:
             cv2.imshow("Ultralytics Solutions", plot_im)
             if cv2.waitKey(1) & 0xFF == ord("q"):
                 cv2.destroyAllWindows()  # Closes current frame window
-                return
+                self.CFG["show"] = False  # keep it closed, the CLI also stops on this
 
     def process(self, *args: Any, **kwargs: Any):
         """Process method should be implemented by each Solution subclass."""

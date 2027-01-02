@@ -86,8 +86,10 @@ def test_virtualenv_settings_are_isolated(tmp_path):
     )
     cli = "import sys; sys.argv = ['yolo', 'settings']; from ultralytics.cfg import entrypoint; entrypoint()"
 
-    base_python = Path(getattr(sys, "_base_executable", sys.executable))
-    subprocess.run([str(base_python), "-c", cli], cwd=tmp_path, env=env, capture_output=True, check=True, text=True)
+    global_cli = f"import sys; sys.prefix = sys.base_prefix; {cli}"
+    subprocess.run(
+        [sys.executable, "-c", global_cli], cwd=tmp_path, env=env, capture_output=True, check=True, text=True
+    )
     legacy_settings = next(home.rglob("settings.json"))
     saved_settings = json.loads(legacy_settings.read_text())
     saved_settings.update({"sync": False, "runs_dir": str(tmp_path / "existing-runs")})

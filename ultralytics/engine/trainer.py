@@ -75,9 +75,9 @@ from ultralytics.utils.torch_utils import (
 )
 
 
-def _is_finite(state_dict):
-    """Return True if no tensor in a state dict contains NaN/Inf."""
-    return all(torch.isfinite(v).all() for v in state_dict.values() if isinstance(v, torch.Tensor))
+def _is_finite(sd):
+    """Return True if all floating-point tensors in a state dict are finite."""
+    return all(v.isfinite().all() for v in sd.values() if isinstance(v, torch.Tensor) and v.is_floating_point())
 
 
 class BaseTrainer:
@@ -1142,11 +1142,11 @@ class BaseTrainer:
 
     def _handle_nan_recovery(self, epoch):
         """Detect and recover from NaN/Inf loss, fitness or model state by loading last checkpoint."""
+        model = unwrap_model(self.model)
         loss_nan = self.loss is not None and not self.loss.isfinite()
         fitness_nan = self.fitness is not None and not np.isfinite(self.fitness)
-        # One bad batch leaves BatchNorm statistics NaN for good while later losses stay finite
-        model_nan = not _is_finite(unwrap_model(self.model).state_dict())
-        corrupted = RANK in {-1, 0} and (loss_nan or fitness_nan or model_nan)
+        # One bad batch can leave BatchNorm statistics NaN while later losses stay finite
+        corrupted = RANK in {-1, 0} and (loss_nan or fitness_nan or not _is_finite(model.state_dict()))
         reason = "Loss NaN/Inf" if loss_nan else "Fitness NaN/Inf" if fitness_nan else "Model NaN/Inf"
         if RANK != -1:  # DDP: broadcast to all ranks
             broadcast_list = [corrupted if RANK == 0 else None]
@@ -1169,7 +1169,6 @@ class BaseTrainer:
         ema_state = ema.state_dict()
         if not _is_finite(ema_state):
             raise RuntimeError(f"Checkpoint {self.last} is corrupted with NaN/Inf weights")
-        model = unwrap_model(self.model)
         if hasattr(model, "student_model"):
             # Distillation: the EMA is stripped of the teacher (rebuilt from the distill_model path), so only the
             # student and projector are restored; loading them separately keeps a strict key match.

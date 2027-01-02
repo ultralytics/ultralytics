@@ -36,6 +36,8 @@ The settings file is `settings.json` in `~/.config/Ultralytics` on Linux (or `$X
 export YOLO_CONFIG_DIR="$VIRTUAL_ENV"
 ```
 
+The new location starts with the default settings, so repeat any changes you made before, such as `sync=False`. `export` lasts only for the current shell, and a new terminal uses the shared file again unless you set the variable there too.
+
 !!! note "Analytics and automatic installation are on by default"
 
     - **`sync`** sends anonymized analytics and crash reports to Ultralytics. Run `yolo settings sync=False` to turn it off. See [Privacy](../help/privacy.md) for what is collected.

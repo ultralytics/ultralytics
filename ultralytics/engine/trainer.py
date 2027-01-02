@@ -756,9 +756,8 @@ class BaseTrainer:
         wh = np.concatenate([x["bboxes"][:, 2:] * x["shape"][::-1] / max(x["shape"]) for x in labels])
         if len(size := wh.prod(1)[wh.all(1)] ** 0.5):
             size = 640 * (94 / (640 * np.median(size))) ** 0.5  # from the median object in pixels at 640
-            imgsz = max(
-                imgsz, round(min(size, 1024, np.median([max(x["shape"]) for x in labels])) / self.stride) * self.stride
-            )
+            size = min(size, 1024, np.median([max(x["shape"]) for x in labels]))
+            imgsz = max(imgsz, round(size / self.stride) * self.stride)
         LOGGER.info(f"{colorstr('AutoImgsz: ')}using imgsz={imgsz} for {len(wh)} objects in {len(labels)} images")
         return imgsz
 

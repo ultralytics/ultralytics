@@ -279,8 +279,9 @@ class DetectionValidator(BaseValidator):
         counts = [len(pred["cls"]) for pred in preds]
         # Match on CPU after one copy per batch, except for dense images whose IoU is faster on GPU
         device = "cpu" if len(batch["cls"]) * max(counts) < 5e4 * len(counts) else self.device
-        batch = {**batch, **{k: batch[k].to(device) for k in ("batch_idx", "bboxes", "cls")}}
-        fields = {k: torch.cat([p[k] for p in preds]).to(device).split(counts) for k in ("bboxes", "conf", "cls")}
+        keys = ("bboxes", "conf", "cls", "keypoints")
+        batch = {**batch, **{k: batch[k].to(device) for k in ("batch_idx", *keys) if k in batch}}
+        fields = {k: torch.cat([p[k] for p in preds]).to(device).split(counts) for k in keys if k in preds[0]}
         for si, (pred, pbatch) in enumerate(zip(preds, self._prepare_batch(batch))):
             self.seen += 1
             cls = pbatch["cls"].cpu().numpy()

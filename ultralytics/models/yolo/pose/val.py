@@ -116,7 +116,7 @@ class PoseValidator(DetectionValidator):
         """
         h, w = batch["img"].shape[2:]
         kpts = batch["keypoints"].clone()
-        kpts[..., :2].mul_(torch.tensor((w, h), device=self.device))
+        kpts[..., :2].mul_(kpts.new_tensor((w, h)))
         return super()._prepare_batch(batch, keypoints=kpts)
 
     def _process_batch(self, preds: dict[str, torch.Tensor], batch: dict[str, Any]) -> dict[str, np.ndarray]:
@@ -137,17 +137,15 @@ class PoseValidator(DetectionValidator):
             `0.53` scale factor used in area computation is referenced from
             https://github.com/jin-s13/xtcocoapi/blob/master/xtcocotools/cocoeval.py#L384.
         """
-        gt_cls = batch["cls"]
         hidden = ~batch["keypoints"][..., 2].cpu().numpy().any(1)  # without labeled keypoints, count toward box AP only
-        boxes = ops.xyxy2ltwh(batch["bboxes"]).to(self.device)
+        boxes = ops.xyxy2ltwh(batch["bboxes"])
         area = boxes[:, 2:].prod(1) * 0.53
-        iou = kpt_iou(batch["keypoints"], preds["keypoints"], area, self.sigma, bboxes=boxes).cpu()
-        iou = (iou * (gt_cls[:, None] == preds["cls"]).cpu()).numpy()[::-1]  # the last target wins ties as in COCO
-        return {
-            **super()._process_batch(preds, batch),
-            "tp_p": _match_iou(iou, self.iouv.cpu().numpy(), hidden[::-1], np.zeros_like(hidden)),
-            "target_cls_p": gt_cls.cpu().numpy()[~hidden],
-        }
+        iou = kpt_iou(batch["keypoints"], preds["keypoints"], area, self.sigma, bboxes=boxes if hidden.any() else None)
+        iou = (iou * (batch["cls"][:, None] == preds["cls"])).cpu().numpy()[::-1]  # last target wins ties
+        tp = super()._process_batch(preds, batch)
+        tp["tp_p"] = _match_iou(iou, self.iouv.cpu().numpy(), hidden[::-1], np.zeros_like(hidden))
+        tp["target_cls_p"] = batch["cls"].cpu().numpy()[~hidden]
+        return tp
 
     def _coco_predictions(self, predn, pbatch):
         """Attach original-image keypoints to the box records used for JSON export."""

@@ -1201,7 +1201,7 @@ class DetMetrics(SimpleClass, DataExportMixin):
             stat (dict[str, Any]): Dictionary containing new statistical values to append. Keys should match existing
                 keys in self.stats, plus 'im_name' for per-image metrics.
         """
-        for key in ("image_id", "target_cls_p"):  # extra fields supplied by official COCO annotations
+        for key in ("image_id", "target_cls_p"):  # extra fields supplied by COCO or pose validation
             if key in stat:
                 self.stats.setdefault(key, [])
         for k in self.stats:

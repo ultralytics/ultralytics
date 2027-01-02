@@ -10,7 +10,7 @@ import torch
 
 from ultralytics.models.yolo.detect import DetectionValidator
 from ultralytics.utils import ops
-from ultralytics.utils.metrics import OKS_SIGMA, PoseMetrics, kpt_iou
+from ultralytics.utils.metrics import OKS_SIGMA, PoseMetrics, _match_iou, kpt_iou
 
 
 class PoseValidator(DetectionValidator):
@@ -116,7 +116,7 @@ class PoseValidator(DetectionValidator):
         """
         h, w = batch["img"].shape[2:]
         kpts = batch["keypoints"].clone()
-        kpts[..., :2].mul_(torch.tensor((w, h), device=self.device))
+        kpts[..., :2].mul_(kpts.new_tensor((w, h)))
         return super()._prepare_batch(batch, keypoints=kpts)
 
     def _process_batch(self, preds: dict[str, torch.Tensor], batch: dict[str, Any]) -> dict[str, np.ndarray]:
@@ -130,22 +130,21 @@ class PoseValidator(DetectionValidator):
 
         Returns:
             (dict[str, np.ndarray]): Dictionary containing the box true positives 'tp' and the pose true positives
-                'tp_p', each with shape (N, 10) for 10 IoU/OKS thresholds.
+                'tp_p', each with shape (N, 10) for 10 IoU/OKS thresholds, with -1 in 'tp_p' for detections to ignore,
+                and the classes 'target_cls_p' of the targets with labeled keypoints.
 
         Notes:
             `0.53` scale factor used in area computation is referenced from
             https://github.com/jin-s13/xtcocoapi/blob/master/xtcocotools/cocoeval.py#L384.
         """
+        hidden = ~batch["keypoints"][..., 2].cpu().numpy().any(1)  # without labeled keypoints, count toward box AP only
+        boxes = ops.xyxy2ltwh(batch["bboxes"])
+        area = boxes[:, 2:].prod(1) * 0.53
+        iou = kpt_iou(batch["keypoints"], preds["keypoints"], area, self.sigma, bboxes=boxes if hidden.any() else None)
+        iou = (iou * (batch["cls"][:, None] == preds["cls"])).cpu().numpy()[::-1]  # last target wins ties
         tp = super()._process_batch(preds, batch)
-        gt_cls = batch["cls"]
-        if gt_cls.shape[0] == 0 or preds["cls"].shape[0] == 0:
-            tp_p = np.zeros((preds["cls"].shape[0], self.niou), dtype=bool)
-        else:
-            # `0.53` is from https://github.com/jin-s13/xtcocoapi/blob/master/xtcocotools/cocoeval.py#L384
-            area = ops.xyxy2xywh(batch["bboxes"])[:, 2:].prod(1) * 0.53
-            iou = kpt_iou(batch["keypoints"], preds["keypoints"], sigma=self.sigma, area=area.to(self.device))
-            tp_p = self.match_predictions(preds["cls"], gt_cls, iou).cpu().numpy()
-        tp.update({"tp_p": tp_p})  # update tp with kpts IoU
+        tp["tp_p"] = _match_iou(iou, self.iouv.cpu().numpy(), hidden[::-1], np.zeros_like(hidden))
+        tp["target_cls_p"] = batch["cls"].cpu().numpy()[~hidden]
         return tp
 
     def _coco_predictions(self, predn, pbatch):

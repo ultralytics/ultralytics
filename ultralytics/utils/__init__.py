@@ -1248,6 +1248,8 @@ def get_user_config_dir(sub_dir="Ultralytics"):
     with contextlib.suppress(OSError, RuntimeError, KeyError):
         if env_dir := os.getenv("YOLO_CONFIG_DIR"):
             p = Path(env_dir).expanduser() / sub_dir
+        elif virtual_env := os.getenv("VIRTUAL_ENV") or (sys.prefix if sys.prefix != sys.base_prefix else None):
+            p = Path(virtual_env).expanduser() / ".config" / sub_dir
         elif LINUX:
             p = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config") / sub_dir
         elif WINDOWS:

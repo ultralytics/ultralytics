@@ -5,7 +5,10 @@ import csv
 import os
 import platform
 import shutil
+import subprocess
+import sys
 import tarfile
+import venv
 import zipfile
 from copy import copy
 from pathlib import Path
@@ -59,6 +62,48 @@ def test_predict_prefetch():
     assert [next(batches), next(batches)] == [1, 2]
     with pytest.raises(RuntimeError, match="loader failed"):
         next(batches)
+
+
+def test_virtualenv_settings_are_isolated(tmp_path):
+    """Importing Ultralytics inside a venv stores persistent settings in that environment."""
+    virtual_env = tmp_path / "venv"
+    venv.EnvBuilder(system_site_packages=True).create(virtual_env)
+    python = virtual_env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    home = tmp_path / "home"
+    home.mkdir()
+
+    env = os.environ.copy()
+    env.pop("XDG_CONFIG_HOME", None)
+    env.pop("YOLO_CONFIG_DIR", None)
+    env.pop("VIRTUAL_ENV", None)
+    if os.name == "nt":
+        env["USERPROFILE"] = str(home)
+    else:
+        env["HOME"] = str(home)
+    env["PYTHONPATH"] = os.pathsep.join(
+        [str(Path(__file__).resolve().parents[1]), *(str(Path(p or ".").resolve()) for p in sys.path)]
+    )
+
+    result = subprocess.run(
+        [str(python), "-c", "from ultralytics.utils import SETTINGS_FILE; print(SETTINGS_FILE)"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        check=True,
+        text=True,
+    )
+
+    settings_file = Path(result.stdout.strip().splitlines()[-1])
+    assert settings_file == virtual_env / ".config" / "Ultralytics" / "settings.json"
+    assert settings_file.is_file()
+    user_config = (
+        home / "AppData" / "Roaming" / "Ultralytics"
+        if WINDOWS
+        else home / "Library" / "Application Support" / "Ultralytics"
+        if MACOS
+        else home / ".config" / "Ultralytics"
+    )
+    assert not (user_config / "settings.json").exists()
 
 
 def test_dataloader_caps_workers_to_batches():

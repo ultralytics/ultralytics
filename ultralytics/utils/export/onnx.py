@@ -156,13 +156,14 @@ def simplify_onnx(model):
 
 @contextmanager
 def non_ascii_shape_inference(file):
-    """Let ONNX Runtime quantization infer shapes in non-ASCII folders, which ONNX C++ code cannot open on Windows.
+    """Let ONNX Runtime quantization infer shapes in non-ASCII folders, which ONNX C++ code cannot write to on Windows.
 
     Args:
         file (str | Path): Path to the ONNX model to quantize.
     """
     import onnx
 
+    # Remove once the minimum ONNX version includes a fix for https://github.com/onnx/onnx/issues/9057
     infer_shapes_path = onnx.shape_inference.infer_shapes_path
     if WINDOWS and not f"{file}{tempfile.gettempdir()}".isascii():
         onnx.shape_inference.infer_shapes_path = lambda src, dst: onnx.save(

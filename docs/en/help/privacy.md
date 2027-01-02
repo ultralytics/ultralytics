@@ -101,10 +101,11 @@ We take several measures to ensure the privacy and security of the data you entr
 
 ### What We Collect
 
-Crash reports are sent only when the `sentry-sdk` package is already installed, `sync=True` in your settings, Ultralytics is installed from pip (not a git clone), and the crash occurs in a `yolo` CLI command. A crash report may include:
+Crash reports are sent only when the `sentry-sdk` package is already installed, `sync=True` in your settings, Ultralytics is installed from pip (not a git clone), and the crash occurs in a `yolo` CLI command. They are not sent when you are offline, or when running under pytest or GitHub Actions. With `sentry-sdk` 2, an error that Ultralytics logs also sends a report, even if the command does not crash. A report may include:
 
-- **Error Messages and Stack Traces**: The exception message and the stack trace at the time of the crash.
-- **Runtime Context**: The Ultralytics version, operating system/environment, install method, an anonymized installation ID, the `yolo` executable path, the machine hostname, and installed Python package versions.
+- **Error Messages and Stack Traces**: The exception or logged error message, and for exceptions the stack trace with file paths, function names, line numbers, and the lines of source code around each call.
+- **Recent Activity**: Commands run by Ultralytics and web requests, including their URLs, made before the error. With `sentry-sdk` 2, this also includes recent log messages, which can contain your run settings, dataset names, and file paths.
+- **Runtime Context**: The time of the error, the Ultralytics, Python, and `sentry-sdk` versions, operating system/environment, whether the run is on RunPod, install method, an anonymized installation ID, the `yolo` executable path, the machine hostname, and installed Python package versions.
 
 To learn more about how Sentry handles data, please visit [Sentry's Privacy Policy](https://sentry.io/privacy/).
 
@@ -115,8 +116,8 @@ To learn more about how Sentry handles data, please visit [Sentry's Privacy Poli
 
 ### Privacy Considerations
 
-- **Excluded Data**: Local variables and command-line options are not included, and keyboard interrupts, missing-file errors, and out-of-memory errors are never reported. Error messages and stack traces can still contain file paths from your system.
-- **Controlled Collection**: Crash reporting is limited to the crash context above, and it is disabled whenever `sync=False`.
+- **Excluded Data**: Local variables and the command-line options list are not included, but options can still appear in recent log messages. Exceptions from keyboard interrupts, missing files, and running out of memory are not reported. Error messages, stack traces, and recent activity can contain file paths from your system.
+- **Controlled Collection**: Crash reporting is disabled whenever `sync=False`.
 
 ## Disabling Data Collection
 
@@ -198,7 +199,7 @@ If you have any questions or concerns about our data collection practices, pleas
 
 ### How does Ultralytics ensure the privacy of the data it collects?
 
-Ultralytics prioritizes user privacy through [several key measures](#privacy-considerations). First, data collected via Google Analytics is anonymized so that no personally identifiable information (PII) is gathered, and Sentry crash reports exclude local variables and command-line options. Secondly, data is analyzed in aggregate form, allowing us to observe patterns without identifying individual user activities. Finally, we do not collect any training or inference images, further protecting user data. These measures align with our commitment to transparency and privacy.
+Ultralytics prioritizes user privacy through [several key measures](#privacy-considerations). First, data collected via Google Analytics is anonymized so that no personally identifiable information (PII) is gathered, and Sentry crash reports exclude local variables. Secondly, data is analyzed in aggregate form, allowing us to observe patterns without identifying individual user activities. Finally, we do not collect any training or inference images, further protecting user data. These measures align with our commitment to transparency and privacy.
 
 ### What types of data does Ultralytics collect with Google Analytics?
 
@@ -242,7 +243,7 @@ For more details on modifying your settings, refer to the [Modifying Settings](#
 
 ### How does crash reporting with Sentry work in Ultralytics YOLO?
 
-If the `sentry-sdk` package is pre-installed, Sentry collects [detailed crash logs and error messages](#sentry-crash-reporting) whenever a crash event occurs. This data helps us diagnose and resolve issues promptly, improving the robustness and reliability of the YOLO Python package. Crash reports exclude local variables and command-line options, but error messages and stack traces can contain file paths, and the runtime context includes the machine hostname; set `sync=False` if that is a concern.
+If the `sentry-sdk` package is pre-installed, Sentry collects [detailed crash logs and error messages](#sentry-crash-reporting) when a `yolo` command crashes. This data helps us diagnose and resolve issues promptly, improving the robustness and reliability of the YOLO Python package. Crash reports exclude local variables, but they can contain file paths, source code lines, and recent log messages, and the runtime context includes the machine hostname; set `sync=False` if that is a concern.
 
 ### Can I inspect my current data collection settings in Ultralytics YOLO?
 

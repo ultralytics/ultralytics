@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import tempfile
-from contextlib import contextmanager
-
 import numpy as np
 
 from ultralytics.utils import LOGGER, WINDOWS
@@ -154,27 +151,6 @@ def simplify_onnx(model):
     return onnx.shape_inference.infer_shapes(model)
 
 
-@contextmanager
-def non_ascii_shape_inference(file):
-    """Let ONNX Runtime quantization infer shapes in non-ASCII folders, which ONNX C++ code cannot write to on Windows.
-
-    Args:
-        file (str | Path): Path to the ONNX model to quantize.
-    """
-    import onnx
-
-    # Remove once the minimum ONNX version includes a fix for https://github.com/onnx/onnx/issues/9057
-    infer_shapes_path = onnx.shape_inference.infer_shapes_path
-    if WINDOWS and not f"{file}{tempfile.gettempdir()}".isascii():
-        onnx.shape_inference.infer_shapes_path = lambda model_path, output_path="", *args, **kwargs: onnx.save(
-            onnx.shape_inference.infer_shapes(onnx.load(model_path), *args, **kwargs), output_path or model_path
-        )
-    try:
-        yield
-    finally:
-        onnx.shape_inference.infer_shapes_path = infer_shapes_path
-
-
 def onnx_calibration_reader(dataset, nhwc: bool = False):
     """Create an ONNX Runtime calibration data reader from an Ultralytics calibration dataloader.
 
@@ -186,6 +162,18 @@ def onnx_calibration_reader(dataset, nhwc: bool = False):
         (onnxruntime.quantization.CalibrationDataReader): Calibration data reader over `dataset`.
     """
     from onnxruntime.quantization import CalibrationDataReader
+
+    if WINDOWS:  # work around onnx/onnx#9057 where C++ infer_shapes_path cannot write non-ASCII Windows paths
+        import onnx
+
+        if (fn := onnx.shape_inference.infer_shapes_path).__module__ != __name__:
+
+            def _infer(model_path, output_path="", *args, **kwargs):
+                if str(dst := output_path or model_path).isascii():
+                    return fn(model_path, output_path, *args, **kwargs)
+                onnx.save(onnx.shape_inference.infer_shapes(onnx.load(model_path), *args, **kwargs), dst)
+
+            onnx.shape_inference.infer_shapes_path = _infer
 
     class _CalibrationReader(CalibrationDataReader):
         def __init__(self):
@@ -250,15 +238,14 @@ def onnx_int8_quantize(
     del model
 
     LOGGER.info(f"{prefix} quantizing INT8 with ONNX Runtime...")
-    with non_ascii_shape_inference(onnx_file):
-        quantize_static(
-            onnx_file,
-            output_file,
-            onnx_calibration_reader(dataset),
-            nodes_to_exclude=[] if whole_graph else exclude,
-            per_channel=per_channel,
-            extra_options={"OpTypesToExcludeOutputQuantization": ["MatMul"]} if linear else {},
-        )
+    quantize_static(
+        onnx_file,
+        output_file,
+        onnx_calibration_reader(dataset),
+        nodes_to_exclude=[] if whole_graph else exclude,
+        per_channel=per_channel,
+        extra_options={"OpTypesToExcludeOutputQuantization": ["MatMul"]} if linear else {},
+    )
     return str(output_file)
 
 

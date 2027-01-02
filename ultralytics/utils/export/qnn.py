@@ -124,20 +124,20 @@ def onnx2qnn(
             from onnxruntime.quantization.execution_providers.qnn import get_qnn_qdq_config
             from onnxruntime.quantization.shape_inference import quant_pre_process
 
-            from ultralytics.utils.export.onnx import non_ascii_shape_inference, onnx_calibration_reader
+            from ultralytics.utils.export.onnx import onnx_calibration_reader
 
-            with non_ascii_shape_inference(pre_file):
-                quant_pre_process(str(onnx_file), str(pre_file))
-                # 16-bit activations + 8-bit weights is the ORT-recommended accuracy/perf balance for the HTP backend,
-                # and per-channel weight scales keep small output channels from rounding away under one shared scale
-                qdq_config = get_qnn_qdq_config(
-                    str(pre_file),
-                    onnx_calibration_reader(dataset, nhwc=True),
-                    activation_type=QuantType.QUInt16,
-                    weight_type=QuantType.QUInt8,
-                    per_channel=True,
-                )
-                quantize(str(pre_file), str(qdq_file), qdq_config)
+            reader = onnx_calibration_reader(dataset, nhwc=True)  # also patches non-ASCII Windows shape inference
+            quant_pre_process(str(onnx_file), str(pre_file))
+            # 16-bit activations + 8-bit weights is the ORT-recommended accuracy/perf balance for the HTP backend, and
+            # per-channel weight scales keep small-magnitude output channels from rounding away under one shared scale
+            qdq_config = get_qnn_qdq_config(
+                str(pre_file),
+                reader,
+                activation_type=QuantType.QUInt16,
+                weight_type=QuantType.QUInt8,
+                per_channel=True,
+            )
+            quantize(str(pre_file), str(qdq_file), qdq_config)
             source_file = qdq_file
             # Keep I/O quantization inside the context so Android's built-in QNN provider can read it.
             ep_options["offload_graph_io_quantization"] = "0"

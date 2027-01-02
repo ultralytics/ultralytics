@@ -7,6 +7,8 @@ import shutil
 import socket
 import sys
 import tempfile
+import traceback
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path, PureWindowsPath
 from time import time
@@ -358,6 +360,7 @@ def on_pretrain_routine_start(trainer):
     if isinstance(source, str) and source.startswith("ul://"):
         train_args = {**train_args, "data": source}
     data = {
+        "startId": uuid.uuid4().hex,  # identifies this start, SDK retries repeat it
         "trainArgs": train_args,
         "epochs": trainer.epochs,
         "device": str(trainer.device),
@@ -594,11 +597,20 @@ def on_train_end(trainer):
         LOGGER.info(f"{PREFIX}View results at {ctx['model_url']}")
 
 
+def teardown(trainer):
+    """Stop console capture and report a new run whose dataset failed to load, so training never started."""
+    if ctx := getattr(trainer, "platform", None):
+        ctx["console_logger"].stop_capture()
+        if ctx["model_id"] and not trainer.args.resume and not hasattr(trainer, "data"):
+            error = re.sub(r"\?\S+=\S+", "", traceback.format_exc(chain=False))  # drop URL queries, which can hold keys
+            _executor.submit(_send, "training_failed", {"error": error}, None, None, ctx["model_id"])
+
+
 callbacks = {
     "on_pretrain_routine_start": on_pretrain_routine_start,
     "on_pretrain_routine_end": on_pretrain_routine_end,
     "on_fit_epoch_end": on_fit_epoch_end,
     "on_model_save": on_model_save,
     "on_train_end": on_train_end,
-    "teardown": lambda trainer: (ctx := getattr(trainer, "platform", None)) and ctx["console_logger"].stop_capture(),
+    "teardown": teardown,
 }

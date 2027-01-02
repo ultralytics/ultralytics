@@ -210,8 +210,14 @@ class BaseTrainer:
 
         # Model and Dataset
         self.model = check_model_file_from_stem(self.args.model)  # add suffix, i.e. yolo26n -> yolo26n.pt
-        with torch_distributed_zero_first(LOCAL_RANK):  # avoid auto-downloading dataset multiple times
-            self.data = self.get_dataset()
+        try:
+            with torch_distributed_zero_first(LOCAL_RANK):  # avoid auto-downloading dataset multiple times
+                self.data = self.get_dataset()
+        except BaseException:
+            from ultralytics.utils.callbacks.platform import teardown
+
+            teardown(self)  # training never starts, so close the Platform run opened above
+            raise
 
         self.ema = None
 

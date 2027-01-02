@@ -738,8 +738,28 @@ class BaseTrainer:
                 loader.close()  # shut down persistent dataloader workers so none survive to interpreter exit
 
     def auto_imgsz(self) -> int:
-        """Return the training size for `imgsz=-1`, for tasks with boxes."""
-        raise ValueError(f"'imgsz=-1' is not supported for task '{self.args.task}', pass a size such as imgsz=640.")
+        """Return a training size that enlarges small objects, for `imgsz=-1`.
+
+        The size grows with the square root of 94 pixels over the median object size at 640 pixels, which spends the
+        extra compute on datasets with small objects only.
+
+        Returns:
+            (int): Training size, at least that of the pretrained model, above that at most 1024 and the median image
+                size.
+        """
+        imgsz = check_imgsz(getattr(self.model, "ckpt_imgsz", None) or DEFAULT_CFG.imgsz, stride=self.stride, max_dim=1)
+        if self.args.tile or imgsz >= 1024:  # tiles keep the image resolution
+            return imgsz
+        with torch_distributed_zero_first(LOCAL_RANK), override_configs(self.args, {"cache": False, "imgsz": imgsz}):
+            dataset = self.build_dataset(self.data["train"], mode="train", batch=16)
+        labels = [x for d in getattr(dataset, "datasets", [dataset]) for x in d.labels]
+        sides = np.array([max(x["shape"]) for x in labels])
+        wh = np.concatenate([x["bboxes"][:, 2:] * x["shape"][::-1] / max(x["shape"]) for x in labels])
+        if len(size := wh.prod(1)[wh.all(1)] ** 0.5):
+            size = 640 * (94 / (640 * np.median(size))) ** 0.5  # from the median object in pixels at 640
+            imgsz = max(imgsz, round(min(size, 1024, np.median(sides)) / self.stride) * self.stride)
+        LOGGER.info(f"{colorstr('AutoImgsz: ')}using imgsz={imgsz} for {len(wh)} objects in {len(labels)} images")
+        return imgsz
 
     def auto_batch(self):
         """Calculate optimal batch size based on model, dataset and device memory constraints."""

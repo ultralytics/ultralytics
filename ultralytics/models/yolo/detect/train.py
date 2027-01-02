@@ -13,10 +13,8 @@ from torch import nn
 from ultralytics.data import build_dataloader, build_yolo_dataset
 from ultralytics.engine.trainer import BaseTrainer
 from ultralytics.nn.tasks import DetectionModel
-from ultralytics.utils import DEFAULT_CFG, LOCAL_RANK, LOGGER, RANK, colorstr
-from ultralytics.utils.checks import check_imgsz
+from ultralytics.utils import LOGGER, RANK
 from ultralytics.utils.ops import mirror_classes
-from ultralytics.utils.patches import override_configs
 from ultralytics.utils.plotting import plot_images, plot_labels
 from ultralytics.utils.torch_utils import BLOCKING_TRANSFER_DEVICES, torch_distributed_zero_first, unwrap_model
 
@@ -68,32 +66,6 @@ class DetectionTrainer(BaseTrainer):
         """
         gs = max(int(unwrap_model(self.model).stride.max()), 32)
         return build_yolo_dataset(self.args, img_path, batch, self.data, mode=mode, rect=mode == "val", stride=gs)
-
-    def auto_imgsz(self) -> int:
-        """Return a training size that enlarges small objects, for `imgsz=-1`.
-
-        The size grows with the square root of 94 pixels over the median object size at 640 pixels, which spends the
-        extra compute on datasets with small objects only.
-
-        Returns:
-            (int): Training size, at least that of the pretrained model, above that at most 1024 and the median image
-                size.
-        """
-        if self.args.task not in {"detect", "segment", "pose", "obb"}:  # semantic and depth trainers inherit this
-            return super().auto_imgsz()
-        imgsz = check_imgsz(getattr(self.model, "ckpt_imgsz", None) or DEFAULT_CFG.imgsz, stride=self.stride, max_dim=1)
-        if self.args.tile or imgsz >= 1024:  # tiles keep the image resolution
-            return imgsz
-        with torch_distributed_zero_first(LOCAL_RANK), override_configs(self.args, {"cache": False, "imgsz": imgsz}):
-            dataset = self.build_dataset(self.data["train"], batch=16)
-        labels = [x for d in getattr(dataset, "datasets", [dataset]) for x in d.labels]
-        sides = np.array([max(x["shape"]) for x in labels])
-        wh = np.concatenate([x["bboxes"][:, 2:] * x["shape"][::-1] / max(x["shape"]) for x in labels])
-        if len(size := wh.prod(1)[wh.all(1)] ** 0.5):
-            size = 640 * (94 / (640 * np.median(size))) ** 0.5  # from the median object in pixels at 640
-            imgsz = max(imgsz, round(min(size, 1024, np.median(sides)) / self.stride) * self.stride)
-        LOGGER.info(f"{colorstr('AutoImgsz: ')}using imgsz={imgsz} for {len(wh)} objects in {len(labels)} images")
-        return imgsz
 
     def get_dataloader(self, dataset_path: str, batch_size: int = 16, rank: int = 0, mode: str = "train"):
         """Construct and return dataloader for the specified mode.

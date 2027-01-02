@@ -156,7 +156,7 @@ Compare model performance using the charts dashboard:
 
 1. Select models in the sidebar using checkboxes
 2. View overlaid metric curves grouped by type (metrics, loss, learning rate)
-3. Drag charts to rearrange, resize by dragging edges
+3. Drag a chart by the grip at its top left to rearrange, or drag its bottom-right corner to resize
 4. Hover to see exact values, click legend items to hide/show models, drag to zoom, and click to reset the zoom
 
 Available chart groups:
@@ -174,8 +174,9 @@ Comparing models trained for different tasks works, but each model only draws on
     - Hover to see exact values
     - Click legend items to hide/show models
     - Drag to zoom into specific regions, and click to reset the zoom
-    - Collapse a group, or use its menu to hide individual charts and the train or validation loss series
-    - Rearrange and resize charts; layout persists across sessions
+    - Collapse a group, or click the **X** at a chart's top left to hide that chart
+    - Open a group's **Chart settings** menu to show or hide charts under **Chart Visibility**, and the train or validation loss series under **Series**
+    - Rearrange, resize, and hide charts; your layout and hidden charts persist across sessions in that browser
 
 ### Comparison Table
 

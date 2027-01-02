@@ -59,6 +59,22 @@ def _litert_obb_decode_bboxes(bboxes: torch.Tensor, anchors: torch.Tensor, angle
     return torch.cat([torch.cat([xf * cos - yf * sin, xf * sin + yf * cos], dim=1) + anchors, lt + rb], dim=1)
 
 
+def _drop_int8_limits(file: Path, utils) -> None:
+    """Drop each MAXIMUM with the lowest INT8 value, as a SiLU input limit becomes once quantized: it changes nothing."""
+    model = utils.read_model(str(file))
+    for b in model.buffers:
+        b.data = None if b.data is None else np.array(b.data, np.uint8)  # other types are written byte by byte
+    for g in model.subgraphs:
+        source = {}  # output of each dropped op to its input
+        for op in g.operators:
+            op.inputs = [source.get(i, i) for i in op.inputs]
+            maximum = model.operatorCodes[op.opcodeIndex].builtinCode == utils.schema_fb.BuiltinOperator.MAXIMUM
+            if maximum and np.array_equal(model.buffers[g.tensors[op.inputs[1]].buffer].data, [128]):  # -128 as INT8
+                source[op.outputs[0]] = op.inputs[0]
+        g.operators = [op for op in g.operators if op.outputs[0] not in source]
+    utils.write_model(model, str(file))
+
+
 def torch2litert(
     model: torch.nn.Module,
     im: torch.Tensor,
@@ -136,6 +152,7 @@ def torch2litert(
     edge_model = litert_torch.convert(model.eval(), (im,))  # export wrappers default to training mode
     tflite_file = file.with_name(f"{file.stem}{quant_tag}.tflite")
     if static_int8 or static_int16 or dynamic_int8:
+        from ai_edge_litert.tools import flatbuffer_utils
         from litert_quantizer import calibrator, qtyping, quantizer, recipe
         from litert_quantizer.algorithms.uniform_quantize import uniform_quantize_tensor as uqt
 
@@ -144,9 +161,7 @@ def torch2litert(
         if static_int8 or static_int16:  # static schemes calibrate over representative images
             act = "int8" if static_int8 else "int16"
             LOGGER.info(f"{prefix} applying static quantization (int8 weights + {act} activations)...")
-            calib_samples = []
-            for batch in calibration_dataset:
-                calib_samples.append({"args_0": (batch["img"].cpu().float() / 255.0).numpy()})
+            calib_samples = [{"args_0": batch["img"].numpy()} for batch in calibration_dataset]
             qt.load_quantization_recipe(recipe.static_wi8_ai8() if static_int8 else recipe.static_wi8_ai16())
             # Keep FP32 graph input/output (weights/activations stay int8/int16 internally): matches the historical
             # onnx2tf "fp32 in/out" contract that downstream consumers (LiteRT GPU delegate, on-device runtimes) expect,
@@ -189,6 +204,8 @@ def torch2litert(
                     qt.quantize(calibration_result=result).export_model(str(tflite_file), overwrite=True)
                 finally:
                     uqt.tensor_zp_scale_from_min_max = orig_scale
+            if static_int8:
+                _drop_int8_limits(tflite_file, flatbuffer_utils)
         else:  # dynamic / weight-only INT8: int8 weights, FP32 activations, no calibration needed
             LOGGER.info(f"{prefix} applying dynamic INT8 quantization (int8 weights + FP32 activations)...")
             qt.load_quantization_recipe(recipe.dynamic_wi8_afp32())

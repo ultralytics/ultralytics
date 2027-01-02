@@ -141,7 +141,7 @@ def torch2onnx(
 
 def head_output_pattern(graph) -> re.Pattern:
     """Return a pattern for the head's output layers in an ONNX graph: its bare convolutions and DFL."""
-    # search, not match: nms=True exports prefix every name with "/model"; torch<1.13 and YOLO-NAS graphs have none
+    # search, not match: nms=True exports prefix every name with "/model"; torch<1.13 graphs have none
     head = max((int(m[1]) for n in graph.node if (m := re.search(r"/model\.(\d+)/", n.name))), default=-1)
     return re.compile(rf".*/model\.{head}/((?!.*/conv/).*/Conv(Transpose)?$|dfl/)")
 
@@ -383,7 +383,7 @@ def onnx2engine(
                 """Get the next batch to use for calibration, as a list of device memory pointers."""
                 try:
                     # Keep the active calibration batch on self so CUDA memory stays alive while TensorRT reads it
-                    self.im = next(self.data_iter)["img"].to("cuda").float() / 255.0
+                    self.im = next(self.data_iter)["img"].to("cuda")
                     return [int(self.im.data_ptr())]
                 except StopIteration:
                     self.im = None

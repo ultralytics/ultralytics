@@ -10,7 +10,6 @@ from .byte_tracker import STrack
 from .oc_sort import OCSORT, OCSortTrack
 from .utils import matching
 from .utils.gmc import GMC
-from .utils.reid import build_encoder, smooth_feature
 
 
 class DeepOCSortTrack(OCSortTrack):
@@ -74,7 +73,7 @@ class DeepOCSortTrack(OCSortTrack):
             alpha = self.alpha_fixed_emb + (1 - self.alpha_fixed_emb) * (1 - trust)
         else:
             alpha = 1.0  # keep the existing smooth_feat for low-trust detections
-        curr, smooth = smooth_feature(feat, self.smooth_feat, alpha)
+        curr, smooth = matching.smooth_feature(feat, self.smooth_feat, alpha)
         if curr is not None:
             self.curr_feat, self.smooth_feat = curr, smooth
 
@@ -177,7 +176,7 @@ class DeepOCSORT(OCSORT):
 
         Args:
             args (Namespace | IterableSimpleNamespace): Parsed tracker config providing the OC-SORT keys plus
-                `gmc_method`, `proximity_thresh`, `appearance_thresh`, `alpha_fixed_emb`, `with_reid`, and `model`.
+                `gmc_method`, `proximity_thresh`, `appearance_thresh`, `alpha_fixed_emb`, and `with_reid`.
         """
         super().__init__(args)
 
@@ -189,9 +188,7 @@ class DeepOCSORT(OCSORT):
         self.appearance_thresh = getattr(args, "appearance_thresh", 0.75)
         self.alpha_fixed_emb = getattr(args, "alpha_fixed_emb", 0.95)
 
-        self.encoder = build_encoder(
-            getattr(args, "with_reid", False), getattr(args, "model", "auto"), getattr(args, "device", None)
-        )
+        self.with_reid = getattr(args, "with_reid", False)
 
     def _track_kwargs(self) -> dict[str, Any]:
         """Return extra keyword arguments forwarded to `DeepOCSortTrack` in `init_track`."""
@@ -209,7 +206,7 @@ class DeepOCSORT(OCSORT):
         iou_dists: np.ndarray | None = None,
     ) -> np.ndarray:
         """Min-fuse appearance distance into the motion cost (BoT-SORT-style)."""
-        if self.encoder is None or not tracks or not detections:
+        if not self.with_reid or not tracks or not detections:
             return dists
         emb_dists = matching.embedding_distance(tracks, detections) / 2.0
         emb_dists[emb_dists > (1 - self.appearance_thresh)] = 1.0

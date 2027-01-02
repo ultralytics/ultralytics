@@ -10,7 +10,6 @@ from .byte_tracker import BYTETracker, STrack
 from .utils import matching
 from .utils.gmc import GMC
 from .utils.kalman_filter import KalmanFilterXYWH
-from .utils.reid import build_encoder, smooth_feature
 
 
 class BOTrack(STrack):
@@ -69,7 +68,7 @@ class BOTrack(STrack):
 
     def update_features(self, feat: np.ndarray) -> None:
         """Update the current feature and its exponential-moving-average smoothed feature."""
-        curr, smooth = smooth_feature(feat, self.smooth_feat, self.alpha)
+        curr, smooth = matching.smooth_feature(feat, self.smooth_feat, self.alpha)
         if curr is not None:
             self.curr_feat, self.smooth_feat = curr, smooth
 
@@ -112,13 +111,12 @@ class BOTSORT(BYTETracker):
     Attributes:
         proximity_thresh (float): Threshold for spatial proximity (IoU) between tracks and detections.
         appearance_thresh (float): Threshold for appearance similarity (ReID embeddings) between tracks and detections.
-        encoder (Any): Object to handle ReID embeddings, set to None if ReID is not enabled.
         gmc (GMC): An instance of the GMC algorithm for camera motion compensation.
         args (Any): Parsed tracker configuration containing tracking parameters.
 
     Methods:
         get_kalmanfilter: Return an instance of KalmanFilterXYWH for object tracking.
-        init_track: Initialize track with detection results and optional image for ReID.
+        init_track: Initialize track with detection results and optional appearance features for ReID.
         get_dists: Get distances between tracks and detections using IoU and (optionally) ReID.
         multi_predict: Predict the mean and covariance of multiple object tracks using a shared Kalman filter.
         reset: Reset the BOTSORT tracker to its initial state.
@@ -135,26 +133,25 @@ class BOTSORT(BYTETracker):
 
     Notes:
         The class is designed to work with a YOLO object detection model and supports ReID only if enabled via
-        `with_reid`. With `model="auto"`, ReID features are taken from the detector's own features instead of an
-        external encoder.
+        `with_reid`, which takes the appearance features from the detector itself.
     """
 
     track_class = BOTrack
 
     def __init__(self, args: Any):
-        """Initialize BOTSORT object with ReID module and GMC algorithm.
+        """Initialize BOTSORT object with ReID thresholds and GMC algorithm.
 
         Args:
             args (Any): Parsed tracker configuration providing the BYTETracker keys plus `gmc_method`,
-                `proximity_thresh`, `appearance_thresh`, `with_reid`, and `model`.
+                `proximity_thresh`, `appearance_thresh`, and `with_reid`.
         """
         super().__init__(args)
         self.gmc = GMC(method=args.gmc_method)
 
-        # ReID module
+        # ReID thresholds
         self.proximity_thresh = args.proximity_thresh
         self.appearance_thresh = args.appearance_thresh
-        self.encoder = build_encoder(args.with_reid, getattr(args, "model", "auto"), getattr(args, "device", None))
+        self.with_reid = args.with_reid
 
     def get_dists(self, tracks: list[BOTrack], detections: list[BOTrack]) -> np.ndarray:
         """Calculate distances between tracks and detections using IoU and optionally ReID embeddings."""
@@ -164,7 +161,7 @@ class BOTSORT(BYTETracker):
         if self.args.fuse_score:
             dists = matching.fuse_score(dists, detections)
 
-        if self.args.with_reid and self.encoder is not None:
+        if self.with_reid:
             emb_dists = matching.embedding_distance(tracks, detections) / 2.0
             emb_dists[emb_dists > (1 - self.appearance_thresh)] = 1.0
             emb_dists[dists_mask] = 1.0

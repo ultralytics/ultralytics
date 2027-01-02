@@ -18,7 +18,7 @@ keywords: Ultralytics, data collection, YOLO, Python package, Google Analytics, 
 
 An event is recorded when a training run ends, a standalone validation starts, a prediction or tracking run ends, or an export starts. Events are sent to Google Analytics over HTTPS, at most once every 30 seconds. Nothing is sent when `sync=False`, when you are offline, or when running under pytest or GitHub Actions.
 
-Values that are unavailable or do not apply to a run are left out. Model and dataset names are sent as written, so a descriptive name such as `customer-x.pt` is included in the event.
+Values that are unavailable or do not apply to a run are left out. Model and dataset names are sent as written, so a descriptive name such as `customer-x.pt` is included in the event. The `arch` field contains the lowercase name of the YAML file the model was built from, without its path or extension. This name is stored in the model, so renaming the `.pt` file does not change it.
 
 **Every event** includes:
 

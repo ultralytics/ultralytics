@@ -346,6 +346,8 @@ Run CoreML, Core AI, and LiteRT exports on your phone in the free Ultralytics YO
 
 QR codes expire after 24 hours; click **Refresh code** to create a new one. Anyone with the code can download the export until it expires. Without the app, scanning the code with the phone's camera opens a page with App Store and Google Play links.
 
+The app is also available for Macs with Apple silicon and macOS 13 or later from the same App Store page; the steps above are for phones.
+
 ### Format Restrictions
 
 Some export formats have architecture or task restrictions:

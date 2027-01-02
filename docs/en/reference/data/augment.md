@@ -92,6 +92,10 @@ keywords: Ultralytics, image augmentation, MixUp, Mosaic, Random Perspective, de
 
 <br><br><hr><br>
 
+## ::: ultralytics.data.augment._flip_classes
+
+<br><br><hr><br>
+
 ## ::: ultralytics.data.augment.v8_transforms
 
 <br><br><hr><br>

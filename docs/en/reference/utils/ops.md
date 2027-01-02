@@ -80,6 +80,10 @@ keywords: Ultralytics, utility operations, non-max suppression, bounding box tra
 
 <br><br><hr><br>
 
+## ::: ultralytics.utils.ops.mirror_classes
+
+<br><br><hr><br>
+
 ## ::: ultralytics.utils.ops.segments2boxes
 
 <br><br><hr><br>

@@ -261,6 +261,8 @@ def onnx_to_fp16(model, nms: bool = False, op_block_list: list | None = None):
         model = onnx.shape_inference.infer_shapes(model)
         for v in [v for v in model.graph.value_info if any(v.name in n.output for n in nodes)]:
             model.graph.value_info.remove(v)
+    # Keep ConstantOfShape FP32: torch.export writes it without a value, which the converter mistypes
+    op_block_list = [*(float16.DEFAULT_OP_BLOCK_LIST if op_block_list is None else op_block_list), "ConstantOfShape"]
     model = float16.convert_float_to_float16(
         model,
         keep_io_types=True,

@@ -363,8 +363,10 @@ class BaseTrainer:
 
         # Check imgsz
         gs = max(int(self.model.stride.max() if hasattr(self.model, "stride") else 32), 32)  # grid size (max stride)
-        self.args.imgsz = check_imgsz(self.args.imgsz, stride=gs, floor=gs, max_dim=1)
         self.stride = gs  # for multiscale training
+        if self.args.imgsz == -1:
+            self.args.imgsz = self.auto_imgsz()
+        self.args.imgsz = check_imgsz(self.args.imgsz, stride=gs, floor=gs, max_dim=1)
 
         # Prepare the final module structure before compile, DDP, and EMA wrap it.
         if self.args.quantize == 8:
@@ -734,6 +736,10 @@ class BaseTrainer:
         for loader in (self.train_loader, self.test_loader):
             if hasattr(loader, "close"):
                 loader.close()  # shut down persistent dataloader workers so none survive to interpreter exit
+
+    def auto_imgsz(self) -> int:
+        """Return the training size for `imgsz=-1`, for tasks with boxes."""
+        raise ValueError(f"'imgsz=-1' is not supported for task '{self.args.task}', pass a size such as imgsz=640.")
 
     def auto_batch(self):
         """Calculate optimal batch size based on model, dataset and device memory constraints."""

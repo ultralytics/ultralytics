@@ -32,6 +32,7 @@ Huawei Ascend           | `ascend`                  | yolo26n_ascend_model/
 AMD Xilinx              | `xilinx`                  | yolo26n_xilinx_model/
 ST Edge AI              | `stedgeai`                | yolo26n_stedgeai.onnx
 AXERA                   | `axera`                   | yolo26n_axera_model/
+TI Edge AI              | `ti`                      | yolo26n_ti_model/
 
 Requirements:
     $ pip install "ultralytics[export]"
@@ -74,6 +75,7 @@ Inference:
                          yolo26n_xilinx_model       # AMD Xilinx
                          yolo26n_stedgeai.onnx      # ST Edge AI
                          yolo26n_axera_model        # AXERA
+                         yolo26n_ti_model           # TI Edge AI
 """
 
 from __future__ import annotations
@@ -128,6 +130,7 @@ from ultralytics.utils import (
     RKNN_CHIPS,
     RKNN_INT8_CHIPS,
     SETTINGS,
+    TI_DEVICES,
     TORCH_VERSION,
     WINDOWS,
     XILINX_TARGETS,
@@ -356,6 +359,15 @@ def export_formats():
             ["name", "quantize", "opset", "simplify", "data", "fraction"],
             "base",
         ],
+        [
+            "TI Edge AI",
+            "ti",
+            "_ti_model",
+            False,
+            False,
+            ["batch", "name", "quantize", "opset", "simplify", "data", "fraction"],
+            "isolated-ti",
+        ],
     ]
     return dict(zip(["Format", "Argument", "Suffix", "CPU", "GPU", "Arguments", "Env"], zip(*x)))
 
@@ -482,6 +494,16 @@ EXPORT_ENVS = {
         "env": {},
         "smoke": ["yolo export format=xilinx model=yolo26n.pt imgsz=64 data=coco8.yaml"],
     },
+    "isolated-ti": {
+        # edgeai-tidl-runtime bundles a cp310/linux_x86_64-only onnxruntime_tidl build.
+        "python": "3.10",
+        "extras": ["export-base"],
+        "torch": None,
+        "requirements": ["edgeai-tidl-runtime"],
+        "indexes": [],  # TODO: point at the edgeai-tidl-runtime wheel host once published
+        "env": {},
+        "smoke": ["yolo export format=ti model=yolo26n.pt imgsz=32 name=j784s4 data=coco8.yaml"],
+    },
     "litert": {
         "python": "3.14",
         "extras": ["export-base", "export-litert"],
@@ -551,13 +573,14 @@ INT8_FORMATS = frozenset(
         "executorch",
         "stedgeai",
         "axera",
+        "ti",
     }
 )
 # INT8 weights + 16-bit activations (FP16; INT16 on LiteRT)
 W8A16_FORMATS = frozenset({"coreml", "coreai", "litert", "qnn"})
 W8A32_FORMATS = frozenset({"litert"})  # INT8 weights + FP32 activations (dynamic/weight-only INT8, no calibration)
 FP32_UNSUPPORTED_FORMATS = frozenset(
-    {"edgetpu", "imx", "rknn", "rdk", "axelera", "deepx", "qnn", "hailo", "ascend", "xilinx", "nxp", "axera"}
+    {"edgetpu", "imx", "rknn", "rdk", "axelera", "deepx", "qnn", "hailo", "ascend", "xilinx", "nxp", "axera", "ti"}
 )
 # (label, supporting formats) per quantize precision, used to list valid options in errors. 32/None (FP32) is universal except FP32_UNSUPPORTED_FORMATS.
 QUANTIZE_PRECISIONS = (
@@ -681,6 +704,7 @@ class Exporter:
         export_xilinx: Export model to AMD Xilinx Vitis AI format.
         export_stedgeai: Export model to ST Edge AI ONNX format.
         export_axera: Export model to AXERA format.
+        export_ti: Export model to TI Edge AI (TIDL) format.
 
     Examples:
         Export a YOLO26 model to TorchScript format
@@ -789,6 +813,7 @@ class Exporter:
             "nxp",
             "rdk",
             "axera",
+            "ti",
         }:
             self.args.quantize = "w8a16" if fmt == "qnn" else 8
             LOGGER.info(f"{fmt} export defaults to quantize={self.args.quantize!r}.")
@@ -918,10 +943,13 @@ class Exporter:
             )
             if self.args.quantize == 16 and QNN_HTP_TARGETS[self.args.name][1] is None:
                 raise ValueError(f"Qualcomm QNN target '{self.args.name}' supports only W8A16. Use quantize='w8a16'.")
+        if fmt == "ti":
+            assert LINUX and not ARM64, "TI Edge AI (TIDL) export is only supported on non-aarch64 Linux."
         targets = {  # the first is the default
             "axelera": tuple(AXELERA_TARGETS),
             "hailo": ("hailo8l", "hailo8", "hailo10h", "hailo15h", "hailo15l"),
             "xilinx": XILINX_TARGETS,
+            "ti": TI_DEVICES,
         }.get(fmt)
         if targets:
             self.args.name = str(self.args.name or targets[0]).lower()
@@ -1927,6 +1955,25 @@ class Exporter:
             calibration = self.get_int8_calibration_dataloader(prefix)
             onnx_int8_quantize(f, f, calibration, prefix=prefix, whole_graph=True)
         return f
+
+    @try_export
+    def export_ti(self, prefix=colorstr("TI Edge AI:")):  # noqa: B008
+        """Export YOLO model to TI Deep Learning (TIDL) format for TI Edge AI C7x DSP/MMA NPU hardware."""
+        from ultralytics.utils.export.ti import onnx2tidl
+
+        f_onnx = self.export_onnx()
+        return onnx2tidl(
+            onnx_file=f_onnx,
+            output_dir=self.file.parent / f"{self.file.stem}_ti_model",
+            target_device=self.args.name,
+            dataset=self.get_int8_calibration_dataloader(prefix),
+            transform_fn=self._transform_fn,
+            imgsz=self.imgsz,
+            batch=self.args.batch,
+            tensor_bits=self.args.quantize,
+            metadata=self.metadata,
+            prefix=prefix,
+        )
 
     @try_export
     def export_hailo(self, prefix=colorstr("Hailo:")):  # noqa: B008

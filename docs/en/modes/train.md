@@ -273,7 +273,7 @@ Since Ultralytics 8.4.251, MuSGD replays its orthogonalized update as a CUDA gra
 
 ## Augmentation Settings and Hyperparameters
 
-Inspect `train_batch*.jpg` to check whether [data augmentation](https://www.ultralytics.com/glossary/data-augmentation) preserves the labels' meaning. For example, set `fliplr=0.0` if mirroring a left-turn sign would make it a right-turn sign. Compare the [augmentation examples](../guides/yolo-data-augmentation.md) or inspect the [transform implementations](../reference/data/augment.md).
+Inspect `train_batch*.jpg` to check whether [data augmentation](https://www.ultralytics.com/glossary/data-augmentation) preserves the labels' meaning. For example, set `fliplr=0.0` if mirrored text or logos would get the wrong class. `fliplr` already swaps classes whose names differ only in `left` and `right`, such as `left_hand` and `right_hand`, except in image classification. Compare the [augmentation examples](../guides/yolo-data-augmentation.md) or inspect the [transform implementations](../reference/data/augment.md).
 
 {% include "macros/augmentation-args.md" %}
 

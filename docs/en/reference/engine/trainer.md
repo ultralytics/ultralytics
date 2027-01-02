@@ -18,4 +18,8 @@ keywords: Ultralytics, YOLO, BaseTrainer, model training, configuration, dataset
 
 ## ::: ultralytics.engine.trainer.MultiTrainer
 
+<br><br><hr><br>
+
+## ::: ultralytics.engine.trainer._is_finite
+
 <br><br>

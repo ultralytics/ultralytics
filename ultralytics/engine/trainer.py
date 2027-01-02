@@ -28,7 +28,7 @@ from ultralytics import __version__
 from ultralytics.cfg import _YOLO_CLI_COMMAND, get_cfg, get_save_dir
 from ultralytics.data.utils import check_cls_dataset, check_det_dataset, convert_ndjson_to_yolo_if_needed
 from ultralytics.nn.distill_model import DistillationModel
-from ultralytics.nn.tasks import load_checkpoint
+from ultralytics.nn.tasks import RTDETRDetectionModel, load_checkpoint
 from ultralytics.optim import MuSGD
 from ultralytics.utils import (
     DEFAULT_CFG,
@@ -370,9 +370,10 @@ class BaseTrainer:
                 dist.broadcast(buffer, src=0)
 
         # Compile model (knowledge distillation runs the wrapped model eagerly and relies on
-        # find_unused_parameters under DDP for the frozen teacher, so disable compilation when distilling)
-        if self.args.distill_model is not None and self.args.compile:
-            LOGGER.warning("'compile' is not supported with knowledge distillation and will be disabled.")
+        # find_unused_parameters under DDP for the frozen teacher, and a compiled RT-DETR forward never receives the
+        # labels of its denoising queries, so disable compilation for both)
+        if self.args.compile and (self.args.distill_model or isinstance(self.model, RTDETRDetectionModel)):
+            LOGGER.warning("'compile' is not supported with knowledge distillation or RT-DETR and will be disabled.")
             self.args.compile = False
         self.model = attempt_compile(self.model, device=self.device, mode=self.args.compile)
 

@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import ctypes
+import hashlib
+import io
 import json
 import math
 import os
 import re
 import unicodedata
 import uuid
+import zlib
 from collections import Counter
-from contextlib import closing
+from contextlib import ExitStack, closing
 from copy import deepcopy
 from functools import lru_cache, partial
 from pathlib import Path
@@ -31,6 +34,7 @@ from ultralytics.nn.backends.base import BaseBackend
 from ultralytics.nn.tasks import OBBModel
 from ultralytics.utils import DEFAULT_CFG, DEFAULT_CFG_DICT, LOGGER, WINDOWS, YAML, nms, ops
 from ultralytics.utils.checks import check_requirements
+from ultralytics.utils.metrics import bbox_ioa
 from ultralytics.utils.torch_utils import TORCH_2_0, select_device, smart_inference_mode
 
 
@@ -268,6 +272,8 @@ class OCRModel(nn.Module):
     @smart_inference_mode(False)
     def parse(self, img: np.ndarray, texts: list[dict[str, Any]], imgsz: int) -> list[dict[str, Any]]:
         """Parse a BGR page and its OCR words into reading-order document blocks."""
+        if not texts and (img == img[0, 0]).all():
+            return []
         if self.parser is None:
             from ultralytics.models.yolo.document import DocumentParser
 
@@ -517,6 +523,7 @@ class OCRPredictor(BasePredictor):
     """Predictor for unified crop-free YOLO26-OCR models returning `Results` with `obb` and `texts`."""
 
     _LTR_RUN = re.compile(r"[0-9\u0660-\u0669\u06F0-\u06F9A-Za-z.,:/+%-]+")
+    _CROP_PAD = 128  # white margin around hybrid PDF raster crops to prevent edge fragmentation
     default_conf = 0.18
     default_iou = 0.45
     default_max_det = 2048
@@ -526,6 +533,7 @@ class OCRPredictor(BasePredictor):
         super().__init__(cfg, overrides, _callbacks)
         self.args.task = "ocr"
         self._pdf_meta: dict[str, tuple] = {}
+        self._crop_cache: dict[tuple[int, int, bytes], list[dict[str, Any]]] = {}
 
     def setup_model(self, model, verbose: bool = True):
         """Initialize PyTorch, OpenVINO, or TensorRT OCR runtime."""
@@ -538,105 +546,265 @@ class OCRPredictor(BasePredictor):
         """Attach PDF text-layer extraction hook on LoadImagesAndVideos sources for hybrid PDF OCR."""
         super().setup_source(source, stride)
         self._pdf_meta.clear()
+        self._crop_cache.clear()
         if hasattr(self.dataset, "pdf_hook"):
             self.dataset.pdf_hook = self._on_pdf_page
 
-    def _on_pdf_page(self, page_path: str, page, width: int, height: int) -> None:
-        """Extract word-level digital text and embedded raster image regions from an open PDFium page."""
-        import pypdfium2.raw as pdfium_c
+    @staticmethod
+    def _repair_pdf_cmaps(doc, page_idx: int):
+        """Return a one-page PDFium copy with cross-byte `beginbfrange` CMap entries split at byte boundaries."""
+        import pypdfium2 as pdfium
 
-        cx1, cy1, cx2, cy2 = ctypes.c_int(), ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
+        buf = io.BytesIO()
+        with closing(pdfium.PdfDocument.new()) as tmp:
+            tmp.import_pages(doc, [page_idx])
+            tmp.save(buf)
+        raw = buf.getvalue()
 
-        def to_px(left: float, bottom: float, right: float, top: float) -> tuple[float, float, float, float]:
-            pdfium_c.FPDF_PageToDevice(page.raw, 0, 0, width, height, 0, left, top, cx1, cy1)
-            pdfium_c.FPDF_PageToDevice(page.raw, 0, 0, width, height, 0, right, bottom, cx2, cy2)
-            return (
-                float(max(0, min(cx1.value, cx2.value))),
-                float(max(0, min(cy1.value, cy2.value))),
-                float(min(width, max(cx1.value, cx2.value))),
-                float(min(height, max(cy1.value, cy2.value))),
+        def split_block(m: re.Match) -> bytes:
+            out, changed = [], False
+            for lo, hi, dst in re.findall(
+                rb"<([0-9a-fA-F]+)><([0-9a-fA-F]+)>(<[^>]*>|\[[^\]]*\])", re.sub(rb"\s+", b"", m.group(1))
+            ):
+                a, b, w = int(lo, 16), int(hi, 16), max(len(lo), len(hi))
+                w += w % 2
+                if b < a or b - a > 0xFFFF:
+                    continue
+                changed |= (a >> 8) != (b >> 8)
+                vals = re.findall(rb"<[^>]*>", dst) if dst[:1] == b"[" else None
+                for s in [a, *range((a | 255) + 1, b + 1, 256)]:
+                    e = min(b, s | 255)
+                    if vals is not None:
+                        if not (chunk := vals[s - a : e - a + 1]):
+                            break
+                        e, d = s + len(chunk) - 1, b"[" + b" ".join(chunk) + b"]"
+                    elif not (h := dst[1:-1]) or not re.fullmatch(rb"[0-9a-fA-F]+", h):
+                        d = dst
+                    elif (val := int(h, 16) + s - a) < (1 << (4 * len(h))):
+                        d = f"<{val:0{len(h)}X}>".encode()
+                    else:
+                        continue
+                    out.append(f"<{s:0{w}X}> <{e:0{w}X}> ".encode() + d)
+            if not changed or not out:
+                return m.group(0)
+            return b"\n".join(
+                b"%d beginbfrange\n%s\nendbfrange" % (len(out[i : i + 100]), b"\n".join(out[i : i + 100]))
+                for i in range(0, len(out), 100)
             )
 
-        words: list[tuple[str, list[list[float]], int]] = []
-        rot_rad = math.radians(page.get_rotation())
-        angles: Counter[int] = Counter()
-        with closing(page.get_textpage()) as tp:
-            cur_chars: list[str] = []
-            cur_box: list[float] | None = None
-            prev_box: tuple[float, float, float, float] | None = None
-            run = -1  # PDFium text line, so columns stay apart; raster words count lines from 0
-            box, ox, oy = pdfium_c.FS_RECTF(), ctypes.c_double(), ctypes.c_double()
-
-            def flush():
-                nonlocal cur_box, prev_box
-                if cur_chars and cur_box is not None:
-                    x1, y1, x2, y2 = cur_box
-                    if x2 > x1 and y2 > y1:
-                        words.append(("".join(cur_chars), [[x1, y1], [x2, y1], [x2, y2], [x1, y2]], run))
-                cur_chars.clear()
-                cur_box = prev_box = None
-
-            for idx in range(tp.count_chars()):
-                code = pdfium_c.FPDFText_GetUnicode(tp.raw, idx)
-                if not code or 0xD800 <= code <= 0xDFFF or code == 2 or chr(code).isspace():
-                    flush()
-                    run -= code in {10, 13}
-                    continue
-                if not pdfium_c.FPDFText_GetLooseCharBox(tp.raw, idx, box):  # font height, so a dash stays on its line
-                    continue
-                left, bottom, right, top = box.left, box.bottom, box.right, box.top
-                c_ang = pdfium_c.FPDFText_GetCharAngle(tp.raw, idx)
-                ux, uy = (0.0, 1.0) if not c_ang else (math.sin(c_ang), math.cos(c_ang))
-                if min(abs(ux), abs(uy)) < 0.01 and pdfium_c.FPDFText_GetCharOrigin(tp.raw, idx, ox, oy):
-                    horiz = abs(uy) >= abs(ux)
-                    lo, hi, o, pos = (bottom, top, oy.value, uy > 0) if horiz else (left, right, ox.value, ux > 0)
-                    if hi > lo and (o - lo if pos else hi - o) > 0.45 * (hi - lo):
-                        t0, t1 = tp.get_charbox(idx)[horiz::2]
-                        if t1 > t0:  # trim fake math-font descent; keep tight box for top-origin glyphs (√, ∑, ∫)
-                            cut = (4 * o - (hi if pos else lo)) / 3
-                            a, b = (t0, t1) if (t0 < cut if pos else t1 > cut) else (cut, hi) if pos else (lo, cut)
-                            left, bottom, right, top = (left, a, right, b) if horiz else (a, bottom, b, top)
-                x1, y1, x2, y2 = to_px(left, bottom, right, top)
-                if x2 <= x1 and y2 <= y1:
-                    continue
-                ang = rot_rad + c_ang
-                angles[round(math.degrees(ang)) % 360] += 1
-                if prev_box is not None:
-                    px1, py1, px2, py2 = prev_box
-                    ch_s = max(px2 - px1, py2 - py1, x2 - x1, y2 - y1, 1.0)
-                    vert = bool(ang) and abs(math.sin(ang)) > abs(math.cos(ang))
-                    dx, dy = max(0.0, x1 - px2, px1 - x2), max(0.0, y1 - py2, py1 - y2)
-                    if (dx > 0.35 * ch_s or dy > 0.6 * ch_s) if vert else (dy > 0.35 * ch_s or dx > 0.6 * ch_s):
-                        flush()
-                cur_chars.append(chr(code))
-                prev_box = (x1, y1, x2, y2)
-                cur_box = (
-                    [x1, y1, x2, y2]
-                    if cur_box is None
-                    else [min(cur_box[0], x1), min(cur_box[1], y1), max(cur_box[2], x2), max(cur_box[3], y2)]
-                )
-            flush()
-
-        pdf_angle = math.radians(angles.most_common(1)[0][0]) if angles else 0.0
-        img_boxes, top_form = [], None
-        for obj in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_FORM]):
-            if obj.level == 0:
-                top_form = obj if obj.type == pdfium_c.FPDF_PAGEOBJ_FORM else None
-                target = obj if obj.type == pdfium_c.FPDF_PAGEOBJ_IMAGE else None
-            elif obj.type == pdfium_c.FPDF_PAGEOBJ_IMAGE and top_form is not None:
-                target, top_form = top_form, None
-            else:
+        out, updated = bytearray(raw if raw.endswith(b"\n") else raw + b"\n"), []
+        for oid in set(re.findall(rb"/ToUnicode\s+(\d+)\s+0\s+R", raw)):
+            if not (m := re.search(rb"[\r\n]%s 0 obj\s*<<((?:(?!endobj).)*?)>>\s*stream\r?\n" % oid, raw, re.DOTALL)):
                 continue
-            if target is not None:
-                x1, y1, x2, y2 = to_px(*target.get_bounds())
-                if x2 - x1 >= 20 and y2 - y1 >= 20:
-                    img_boxes.append((x1, y1, x2, y2))
-        self._pdf_meta[page_path] = (words, img_boxes, pdf_angle)
+            hdr, s0 = m.group(1), m.end()
+            lm = re.search(rb"/Length\s+(\d+)\b(?!\s+\d+\s+R)", hdr)
+            if (s1 := min(len(raw), s0 + int(lm.group(1))) if lm else raw.find(b"endstream", s0)) < 0:
+                continue
+            data = raw[s0:s1]
+            if fm := re.search(rb"/Filter\s*(?:\[([^\]]+)\]|/([^\s/<>\[\]()]+))", hdr):
+                flts = re.findall(rb"/([^\s/<>\[\]()]+)", fm.group(1)) if fm.group(1) else [fm.group(2)]
+                if flts != [b"FlateDecode"] or b"/Predictor" in hdr:
+                    continue
+                try:
+                    data = zlib.decompressobj().decompress(data)
+                except zlib.error:
+                    continue
+            cleaned = re.sub(rb"%[^\r\n]*", b"", data)
+            if (
+                new := re.sub(rb"\d+\s+beginbfrange\b(.*?)\bendbfrange\b", split_block, cleaned, flags=re.DOTALL)
+            ) != cleaned:
+                updated.append((int(oid), len(out)))
+                out += b"%s 0 obj\n<</Length %d>>\nstream\n%s\nendstream\nendobj\n" % (oid, len(new), new)
+        if not updated or not (pm := re.search(rb"startxref\s+(\d+)", raw)):
+            return None
+        if not (tm := re.search(rb"trailer\s*<<(.*?)>>", raw[int(pm.group(1)) :], re.DOTALL)):
+            return None
+        xref_off, trailer = len(out), re.sub(rb"/Prev\s+\d+", b"", tm.group(1))
+        out += b"xref\n" + b"".join(f"{oid} 1\n{off:010d} 00000 n \n".encode() for oid, off in sorted(updated))
+        out += b"trailer\n<<" + trailer + f"/Prev {pm.group(1).decode()}>>\nstartxref\n{xref_off}\n%%EOF\n".encode()
+        return pdfium.PdfDocument(bytes(out))
+
+    def _on_pdf_page(self, page_path: str, page, width: int, height: int) -> None:
+        """Extract word-level digital text and embedded raster image regions from an open PDFium page."""
+        import pypdfium2 as pdfium
+        import pypdfium2.raw as pdfium_c
+
+        with ExitStack() as stack:
+            text_page = page
+            for i in range(pdfium_c.FPDFPage_GetAnnotCount(page)):
+                annot = pdfium_c.FPDFPage_GetAnnot(page, i)
+                subtype = pdfium_c.FPDFAnnot_GetSubtype(annot)
+                pdfium_c.FPDFPage_CloseAnnot(annot)
+                if subtype != pdfium_c.FPDF_ANNOT_LINK:
+                    with closing(page.get_textpage()) as raw_tp:
+                        has_text = bool(raw_tp.get_text_bounded().strip())
+                    if has_text:
+                        tmp = stack.enter_context(closing(pdfium.PdfDocument.new()))
+                        # Copy page so inherited /MediaBox and /Resources are explicit before flattening
+                        tmp.import_pages(page.parent, [self.dataset.pdf_page])
+                        with closing(tmp[0]) as flat:
+                            for j in range(pdfium_c.FPDFPage_GetAnnotCount(flat)):
+                                a = pdfium_c.FPDFPage_GetAnnot(flat, j)
+                                flags = pdfium_c.FPDFAnnot_GetFlags(a)
+                                new = (
+                                    (flags | pdfium_c.FPDF_ANNOT_FLAG_HIDDEN)
+                                    if flags & pdfium_c.FPDF_ANNOT_FLAG_NOVIEW
+                                    else flags
+                                ) & ~pdfium_c.FPDF_ANNOT_FLAG_INVISIBLE
+                                if new != flags:
+                                    pdfium_c.FPDFAnnot_SetFlags(a, new)
+                                pdfium_c.FPDFPage_CloseAnnot(a)
+                            ok = (
+                                pdfium_c.FPDFPage_Flatten(flat, pdfium_c.FLAT_NORMALDISPLAY) == pdfium_c.FLATTEN_SUCCESS
+                            )
+                        if ok:
+                            text_page = stack.enter_context(closing(tmp[0]))
+                    break
+
+            cx1, cy1, cx2, cy2 = ctypes.c_int(), ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
+
+            def to_px(left: float, bottom: float, right: float, top: float) -> tuple[float, float, float, float]:
+                pdfium_c.FPDF_PageToDevice(page.raw, 0, 0, width, height, 0, left, top, cx1, cy1)
+                pdfium_c.FPDF_PageToDevice(page.raw, 0, 0, width, height, 0, right, bottom, cx2, cy2)
+                return (
+                    float(max(0, min(cx1.value, cx2.value))),
+                    float(max(0, min(cy1.value, cy2.value))),
+                    float(min(width, max(cx1.value, cx2.value))),
+                    float(min(height, max(cy1.value, cy2.value))),
+                )
+
+            with closing(text_page.get_textpage()) as tp:
+                needs_repair = any(
+                    pdfium_c.FPDFText_HasUnicodeMapError(tp.raw, i) == 1
+                    or 0x0590 <= (u := pdfium_c.FPDFText_GetUnicode(tp.raw, i)) <= 0x08FF
+                    or 0xFB1D <= u <= 0xFEFF
+                    for i in range(tp.count_chars())
+                )
+            if needs_repair:
+                try:
+                    if repaired := self._repair_pdf_cmaps(
+                        text_page.parent, 0 if text_page is not page else self.dataset.pdf_page
+                    ):
+                        repaired = stack.enter_context(closing(repaired))
+                        text_page = stack.enter_context(closing(repaired[0]))
+                except pdfium.PdfiumError:
+                    pass
+
+            words: list[tuple[str, list[list[float]], int]] = []
+            rot_rad = math.radians(text_page.get_rotation())
+            angles: Counter[int] = Counter()
+            bad = ctrl = 0
+            with closing(text_page.get_textpage()) as tp:
+                cur_chars: list[str] = []
+                cur_box: list[float] | None = None
+                prev_box: tuple[float, float, float, float] | None = None
+                run = -1  # PDFium text line, so columns stay apart; raster words count lines from 0
+                box, ox, oy = pdfium_c.FS_RECTF(), ctypes.c_double(), ctypes.c_double()
+
+                def flush():
+                    nonlocal cur_box, prev_box
+                    if cur_chars and cur_box is not None:
+                        x1, y1, x2, y2 = cur_box
+                        if x2 > x1 and y2 > y1:
+                            words.append(("".join(cur_chars), [[x1, y1], [x2, y1], [x2, y2], [x1, y2]], run))
+                    cur_chars.clear()
+                    cur_box = prev_box = None
+
+                for idx in range(n_chars := tp.count_chars()):
+                    code = pdfium_c.FPDFText_GetUnicode(tp.raw, idx)
+                    err = code == 0 or pdfium_c.FPDFText_HasUnicodeMapError(tp.raw, idx) == 1
+                    ctrl_code = (code < 32 and code not in {2, 9, 10, 11, 12, 13}) or 0x7F <= code <= 0x9F
+                    is_ctrl = not err and (code == 0xFFFD or ctrl_code)
+                    ctrl += is_ctrl
+                    bad += err or is_ctrl
+                    if code == 2:
+                        code = 45 if pdfium_c.FPDFText_IsHyphen(tp.raw, idx) == 1 else 0
+                    if not code or ctrl_code or 0xD800 <= code <= 0xDFFF or chr(code).isspace():
+                        flush()
+                        run -= code in {10, 13}
+                        continue
+                    # Use font height so dashes and short punctuation stay on their text line
+                    if not pdfium_c.FPDFText_GetLooseCharBox(tp.raw, idx, box):
+                        continue
+                    left, bottom, right, top = box.left, box.bottom, box.right, box.top
+                    c_ang = pdfium_c.FPDFText_GetCharAngle(tp.raw, idx)
+                    ux, uy = (0.0, 1.0) if not c_ang else (math.sin(c_ang), math.cos(c_ang))
+                    if min(abs(ux), abs(uy)) < 0.01 and pdfium_c.FPDFText_GetCharOrigin(tp.raw, idx, ox, oy):
+                        horiz = abs(uy) >= abs(ux)
+                        lo, hi, o, pos = (bottom, top, oy.value, uy > 0) if horiz else (left, right, ox.value, ux > 0)
+                        if hi > lo and (o - lo if pos else hi - o) > 0.45 * (hi - lo):
+                            t0, t1 = tp.get_charbox(idx)[horiz::2]
+                            if t1 > t0:  # trim fake math-font descent; keep tight box for top-origin glyphs (√, ∑, ∫)
+                                cut = (4 * o - (hi if pos else lo)) / 3
+                                a, b = (t0, t1) if (t0 < cut if pos else t1 > cut) else (cut, hi) if pos else (lo, cut)
+                                left, bottom, right, top = (left, a, right, b) if horiz else (a, bottom, b, top)
+                    x1, y1, x2, y2 = to_px(left, bottom, right, top)
+                    if x2 <= x1 and y2 <= y1:
+                        continue
+                    ang = rot_rad + c_ang
+                    angles[round(math.degrees(ang)) % 360] += 1
+                    if prev_box is not None:
+                        px1, py1, px2, py2 = prev_box
+                        ch_s = max(px2 - px1, py2 - py1, x2 - x1, y2 - y1, 1.0)
+                        vert = bool(ang) and abs(math.sin(ang)) > abs(math.cos(ang))
+                        dx, dy = max(0.0, x1 - px2, px1 - x2), max(0.0, y1 - py2, py1 - y2)
+                        if (dx > 0.35 * ch_s or dy > 0.6 * ch_s) if vert else (dy > 0.35 * ch_s or dx > 0.6 * ch_s):
+                            flush()
+                    cur_chars.append(chr(code))
+                    prev_box = (x1, y1, x2, y2)
+                    cur_box = (
+                        [x1, y1, x2, y2]
+                        if cur_box is None
+                        else [min(cur_box[0], x1), min(cur_box[1], y1), max(cur_box[2], x2), max(cur_box[3], y2)]
+                    )
+                flush()
+
+            if bad > 0.2 * n_chars or ctrl > max(3, 0.01 * n_chars):
+                words.clear()  # corrupted ToUnicode CMap; fall back to neural OCR
+            pdf_angle = math.radians(angles.most_common(1)[0][0]) if angles else 0.0
+            objs = list(text_page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_FORM]))
+            wrap = (
+                max(
+                    (i for i, o in enumerate(objs) if o.level == 0 and o.type == pdfium_c.FPDF_PAGEOBJ_FORM), default=-1
+                )
+                if pdfium_c.FPDFPage_CountObjects(text_page) > pdfium_c.FPDFPage_CountObjects(page)
+                else -1
+            )
+            img_boxes, top_form = [], None
+            for i, obj in enumerate(objs):
+                if i == wrap:
+                    top_form = None
+                    continue
+                level = obj.level - (wrap >= 0 and i > wrap)
+                if level == 0:
+                    top_form = obj if obj.type == pdfium_c.FPDF_PAGEOBJ_FORM else None
+                    target = obj if obj.type == pdfium_c.FPDF_PAGEOBJ_IMAGE else None
+                elif obj.type == pdfium_c.FPDF_PAGEOBJ_IMAGE and top_form is not None:
+                    target, top_form = top_form, None
+                else:
+                    continue
+                if target is not None:
+                    x1, y1, x2, y2 = to_px(*target.get_bounds())
+                    if x2 - x1 >= 20 and y2 - y1 >= 20:
+                        while hit := [
+                            i
+                            for i, b in enumerate(img_boxes)
+                            if b[0] <= x2 + 1 and x1 <= b[2] + 1 and b[1] <= y2 + 1 and y1 <= b[3] + 1
+                        ]:
+                            for b in [img_boxes.pop(i) for i in reversed(hit)]:
+                                x1, y1, x2, y2 = min(x1, b[0]), min(y1, b[1]), max(x2, b[2]), max(y2, b[3])
+                        img_boxes.append((x1, y1, x2, y2))
+        pad2 = 2 * self._CROP_PAD
+        crop_only = sum((b[2] - b[0] + pad2) * (b[3] - b[1] + pad2) for b in img_boxes) < 0.5 * width * height
+        self._pdf_meta[page_path] = (words, img_boxes, pdf_angle, crop_only)
 
     def inference(self, im: torch.Tensor, *args, **kwargs):
-        """Skip neural inference for pure digital PDF pages that have embedded text and no raster images."""
+        """Skip full-page neural inference for digital, crop-only hybrid, and blank PDF pages."""
         self._pdf_batch = [self._pdf_meta.pop(p, None) for p in self.batch[0]]
-        if all(m is not None and m[0] and not m[1] for m in self._pdf_batch):
+        if all(
+            m is not None and ((m[0] and m[3]) or (not m[0] and (im0 == im0[0, 0]).all()))
+            for m, im0 in zip(self._pdf_batch, self.batch[1])
+        ):
             return None
         return super().inference(im, *args, **kwargs)
 
@@ -828,6 +996,59 @@ class OCRPredictor(BasePredictor):
             for i in line
         ]
 
+    def _nms(self, raw_pred: torch.Tensor) -> list[torch.Tensor]:
+        """Apply rotated NMS to raw OCR detector output."""
+        a = self.args
+        return nms.non_max_suppression(
+            raw_pred.float(), a.conf, a.iou, a.classes, a.agnostic_nms, max_det=a.max_det, nc=1, rotated=True
+        )
+
+    def _decode(
+        self, pred: torch.Tensor, p0: torch.Tensor, p2: torch.Tensor, im_hw: tuple[int, int], orig_img: np.ndarray
+    ) -> tuple[torch.Tensor, list[dict[str, Any]]]:
+        """Scale rotated detections to `orig_img` coordinates and read their text from `(p0, p2)`."""
+        if not len(pred):
+            return torch.empty((0, 7), device=self.device), []
+        rboxes = torch.cat([pred[:, :4], pred[:, -1:]], dim=-1)
+        boxes_lb = ops.xyxyxyxy2xywhr(ops.xywhr2xyxyxyxy(rboxes.cpu().numpy()))
+        rboxes_orig = rboxes.clone()
+        r = min(im_hw[0] / orig_img.shape[0], im_hw[1] / orig_img.shape[1], 1.0)
+        nh, nw = max(round(orig_img.shape[0] * r), 1), max(round(orig_img.shape[1] * r), 1)
+        ratio_pad = (
+            (nh / orig_img.shape[0], nw / orig_img.shape[1]),
+            (round((im_hw[1] - nw) / 2 - 0.1), round((im_hw[0] - nh) / 2 - 0.1)),
+        )
+        rboxes_orig[:, :4] = ops.scale_boxes(im_hw, rboxes_orig[:, :4], orig_img.shape, ratio_pad=ratio_pad, xywh=True)
+        obb = torch.cat([rboxes_orig, pred[:, 4:6]], dim=-1)
+        polygons = ops.xywhr2xyxyxyxy(rboxes_orig.cpu().numpy()).astype(np.float32)
+        return obb, self._read_features(boxes_lb, polygons, pred[:, 4].cpu().tolist(), p0, p2)
+
+    def _ocr_crops(self, orig_img: np.ndarray, boxes: list[tuple[float, float, float, float]]) -> list[dict[str, Any]]:
+        """Run cached OCR on merged raster image crops of a hybrid PDF page."""
+        pad, texts, line_off = self._CROP_PAD, [], 0
+        for box in boxes:
+            ix1, iy1, ix2, iy2 = map(int, box)
+            crop = orig_img[iy1:iy2, ix1:ix2]
+            if (crop == crop[0, 0]).all():
+                continue
+            key = (crop.shape[0], crop.shape[1], hashlib.blake2b(crop.tobytes(), digest_size=16).digest())
+            if (words := self._crop_cache.get(key)) is None:
+                padded = cv2.copyMakeBorder(crop, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=(255, 255, 255))
+                im = self.preprocess([padded])
+                raw_pred, cp0, cp2 = self.model(im)
+                words = self._decode(self._nms(raw_pred)[0], cp0, cp2, im.shape[2:], padded)[1]
+                if len(self._crop_cache) >= 256:
+                    self._crop_cache.pop(next(iter(self._crop_cache)))
+                self._crop_cache[key] = words
+            if words:
+                ox, oy = ix1 - pad, iy1 - pad
+                texts.extend(
+                    {**d, "line": d["line"] + line_off, "polygon": [[px + ox, py + oy] for px, py in d["polygon"]]}
+                    for d in words
+                )
+                line_off += max(d["line"] for d in words) + 1
+        return texts
+
     def postprocess(self, preds, img, orig_imgs):
         """Apply rotated NMS, read oriented words (or PDF text + raster OCR), and return Results with `.texts`."""
         orig_imgs = self._orig_images(orig_imgs)
@@ -835,54 +1056,38 @@ class OCRPredictor(BasePredictor):
         self._pdf_batch = None
         if not pdf_batch or len(pdf_batch) != len(orig_imgs):
             pdf_batch = [None] * len(orig_imgs)
+        empty = torch.empty((0, 7), device=self.device)
         if preds is not None:
             raw_pred, p0, p2 = preds
-            dets = nms.non_max_suppression(
-                raw_pred.float(),
-                self.args.conf,
-                self.args.iou,
-                self.args.classes,
-                self.args.agnostic_nms,
-                max_det=self.args.max_det,
-                nc=1,
-                rotated=True,
-            )
+            dets = self._nms(raw_pred)
         else:
-            dets, p0, p2 = [img.new_empty((0, 7)) for _ in orig_imgs], None, None
+            dets, p0, p2 = [empty for _ in orig_imgs], None, None
 
         parse = (
             self.model.model.parse if self.model.format == "pt" and self.model.model.document and TORCH_2_0 else None
         )
         results = []
         for i, (pred, orig_img, img_path, pdf_info) in enumerate(zip(dets, orig_imgs, self.batch[0], pdf_batch)):
-            pdf_words, img_boxes, pdf_angle = pdf_info if pdf_info is not None else ([], [], 0.0)
-            rboxes = torch.cat([pred[:, :4], pred[:, -1:]], dim=-1)
-            if len(pred) and p0 is not None and not (pdf_words and not img_boxes):
-                boxes_lb = ops.xyxyxyxy2xywhr(ops.xywhr2xyxyxyxy(rboxes.cpu().numpy()))
-                rboxes_orig = rboxes.clone()
-                r = min(img.shape[2] / orig_img.shape[0], img.shape[3] / orig_img.shape[1], 1.0)
-                nh, nw = max(round(orig_img.shape[0] * r), 1), max(round(orig_img.shape[1] * r), 1)
-                ratio_pad = (
-                    (nh / orig_img.shape[0], nw / orig_img.shape[1]),
-                    (round((img.shape[3] - nw) / 2 - 0.1), round((img.shape[2] - nh) / 2 - 0.1)),
-                )
-                rboxes_orig[:, :4] = ops.scale_boxes(
-                    img.shape[2:], rboxes_orig[:, :4], orig_img.shape, ratio_pad=ratio_pad, xywh=True
-                )
-                obb = torch.cat([rboxes_orig, pred[:, 4:6]], dim=-1)
-                polygons = ops.xywhr2xyxyxyxy(rboxes_orig.cpu().numpy()).astype(np.float32)
-                texts = self._read_features(boxes_lb, polygons, pred[:, 4].cpu().tolist(), p0[i : i + 1], p2[i : i + 1])
+            pdf_words, img_boxes, pdf_angle, crop_only = pdf_info if pdf_info is not None else ([], [], 0.0, False)
+            if pdf_words and crop_only:
+                obb, texts = empty, self._ocr_crops(orig_img, img_boxes)
+            elif p0 is not None:
+                obb, texts = self._decode(pred, p0[i : i + 1], p2[i : i + 1], img.shape[2:], orig_img)
             else:
-                obb, texts = torch.cat([rboxes, pred[:, 4:6]], dim=-1), []
+                obb, texts = empty, []
 
             if pdf_words:  # pure digital PDF or hybrid PDF (digital text layer + neural OCR inside raster boxes)
-                pdf_rects = [(p[0][0], p[0][1], p[2][0], p[2][1]) for _, p, _ in pdf_words]
                 kept = []
-                if img_boxes:
-                    for w in texts:
-                        cx, cy = np.asarray(w["polygon"], dtype=np.float32).mean(0).tolist()
-                        if any(x1 <= cx <= x2 and y1 <= cy <= y2 for x1, y1, x2, y2 in img_boxes) and not any(
-                            x1 <= cx <= x2 and y1 <= cy <= y2 for x1, y1, x2, y2 in pdf_rects
+                if texts:
+                    pdf_boxes = np.array([(p[0][0], p[0][1], p[2][0], p[2][1]) for _, p, _ in pdf_words], np.float32)
+                    ocr_polys = np.array([w["polygon"] for w in texts], np.float32)
+                    ocr_boxes = np.concatenate([ocr_polys.min(1), ocr_polys.max(1)], 1)
+                    side = [np.minimum(b[:, 2] - b[:, 0], b[:, 3] - b[:, 1]) for b in (pdf_boxes, ocr_boxes)]
+                    covered = (bbox_ioa(pdf_boxes, ocr_boxes) * (side[0][:, None] <= 3 * side[1])).sum(0) >= 0.5
+                    for w, poly, cov in zip(texts, ocr_polys, covered):
+                        cx, cy = poly.mean(0).tolist()
+                        if not cov and (
+                            crop_only or any(x1 <= cx <= x2 and y1 <= cy <= y2 for x1, y1, x2, y2 in img_boxes)
                         ):
                             kept.append(w)
                 merged = [

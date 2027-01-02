@@ -140,6 +140,7 @@ Their `Predict` tab differs in a few ways:
 - **Image Size** starts at 1920, which is also its maximum.
 - There is no **Code** view, and the model page has no `Deploy` tab. To read text in your own application or keep
   private documents on your machine, [run YOLO26-OCR locally](../../guides/ocr.md#run-scene-and-document-ocr-with-yolo26).
+  For tables, formulas, or Markdown, use [document parsing](../../guides/ocr.md#document-blocks-and-markdown) in Python.
 
 ## Inference Parameters
 

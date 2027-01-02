@@ -588,6 +588,7 @@ class LoadImagesAndVideos:
         import pypdfium2 as pdfium
 
         self.pdf = pdfium.PdfDocument(path)
+        self.pdf.init_forms()
         self.pdf_page = 0
         self.pdf_pages = len(self.pdf)
 

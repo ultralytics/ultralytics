@@ -1041,11 +1041,20 @@ class Results(SimpleClass, DataExportMixin):
         """Return the picklable state, with document blocks parsed."""
         return {**self.__dict__, "_blocks": self.blocks}
 
-    def to_markdown(self) -> str:
-        """Return document blocks as Markdown, or plain OCR lines for models without document heads."""
+    def to_markdown(self, headers_footers: bool = True) -> str:
+        """Return document blocks as Markdown, or plain OCR lines for models without document heads.
+
+        Args:
+            headers_footers (bool): Include `page_header` and `page_footer` blocks in the rendered Markdown.
+
+        Returns:
+            (str): Rendered Markdown string.
+        """
         from ultralytics.models.yolo.document import blocks_to_markdown, lines_to_text
 
-        return lines_to_text(self.texts or []) if self.blocks is None else blocks_to_markdown(self.blocks)
+        return (
+            lines_to_text(self.texts or []) if self.blocks is None else blocks_to_markdown(self.blocks, headers_footers)
+        )
 
 
 class Boxes(BaseTensor):

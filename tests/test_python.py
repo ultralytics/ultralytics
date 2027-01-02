@@ -34,6 +34,7 @@ from ultralytics.utils import (
     IS_JETSON,
     IS_RASPBERRYPI,
     LINUX,
+    MACOS,
     ONLINE,
     ROOT,
     WEIGHTS_DIR,
@@ -241,14 +242,14 @@ def test_autobackend_memory_format(tmp_path):
 
     cpu_supported = (
         TORCH_1_13
-        and platform.machine() in {"AMD64", "x86_64", "aarch64"}
+        and platform.machine() in {"AMD64", "x86_64", "aarch64", "arm64"}
         and torch.backends.mkldnn.is_available()
         and torch.backends.mkldnn.enabled
     )
     for channels_last in (None, False, True):
         model = torch.nn.Sequential(torch.nn.Conv2d(3, 4, 3))
         backend = AutoBackend(model=model, device=torch.device("cpu"), channels_last=channels_last)
-        expected = cpu_supported and (channels_last is True or (channels_last is None and (LINUX or WINDOWS)))
+        expected = cpu_supported and (channels_last is True or (channels_last is None and (ARM64 or not MACOS)))
         assert model[0].weight.is_contiguous(memory_format=torch.channels_last) is expected
         assert backend(torch.zeros(1, 3, 32, 32)).shape == (1, 4, 30, 30)
     if hasattr(torch, "inference_mode"):
@@ -2574,7 +2575,13 @@ def test_ocr(tmp_path):
         assert reloaded(SOURCE, imgsz=320, verbose=False)[0].to_markdown() == result.to_markdown()
 
     calls = []
-    blocks = [{"type": "title", "level": 1, "text": "Report"}, {"type": "formula", "text": "E = mc^2"}]
+    blocks = [
+        {"type": "title", "level": 1, "text": "Report"},
+        {"type": "formula", "text": "E = mc^2"},
+        {"type": "page_footer", "text": "1"},
+    ]
     lazy = Results(result.orig_img, path="", names={}, texts=[], blocks=lambda: calls.append(1) or blocks)
     assert "Report" not in repr(lazy) and not calls  # printing results must not parse the page
-    assert pickle.loads(pickle.dumps(lazy.cpu())).to_markdown() == "# Report\n\n$$\nE = mc^2\n$$"
+    unpickled = pickle.loads(pickle.dumps(lazy.cpu()))
+    assert unpickled.to_markdown() == "# Report\n\n$$\nE = mc^2\n$$\n\n1"
+    assert unpickled.to_markdown(headers_footers=False) == "# Report\n\n$$\nE = mc^2\n$$"

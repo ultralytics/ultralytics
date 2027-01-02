@@ -123,7 +123,8 @@ downloads `yolo26m-ocr.pt` (114 MB). Reuse one `YOLO` instance across files to l
 
         Pass any `.pdf` path or URL directly to `YOLO`. Digital text layers are extracted directly (skipping neural
         inference when no raster images are present), while scanned pages and embedded raster images automatically run
-        through YOLO26-OCR (`pypdfium2` installs lazily on first PDF use):
+        through YOLO26-OCR. From Ultralytics 8.4.270, filled form fields are read too, as are FreeText annotations (text
+        boxes typed onto the page) when the PDF stores their appearance. `pypdfium2` installs lazily on first PDF use:
 
         ```python
         from ultralytics import YOLO
@@ -181,8 +182,9 @@ with open("words.json", "w", encoding="utf-8") as f:
 ### Document Blocks and Markdown
 
 PyTorch `yolo26*-ocr.pt` models also parse full documents into structured reading-order blocks. `result.to_markdown()`
-renders the page as Markdown (with headings, lists, Markdown or HTML tables, and `$$...$$` display LaTeX formulas,
-omitting running page headers and footers), and `result.blocks` returns the same blocks as a list of dictionaries.
+renders the page as Markdown (with headings, lists, Markdown or HTML tables, and `$$...$$` display LaTeX formulas; pass
+`headers_footers=False` on `ultralytics>=8.4.270` to omit running page headers and footers), and `result.blocks` returns
+the same blocks as a list of dictionaries.
 The document heads are built and run lazily on the first access to `result.blocks` or `result.to_markdown()`, so plain
 OCR (`result.texts`) pays zero extra load time, GPU memory, or latency:
 
@@ -283,9 +285,21 @@ Check `len(result.obb)` after reading a page. It includes detections with empty 
 
 - **At the limit**, increase `max_det`, for example `model(image, max_det=4096)` (default is `2048`).
 - **Below the limit**, small print can disappear when a large page is downscaled, or when a scanned PDF is rendered at
-  the default 150 dpi. Render a PDF page at 300 dpi with
-  `image = pypdfium2.PdfDocument("document.pdf")[0].render(scale=300 / 72).to_pil()` after `import pypdfium2`, and pass
-  `model(image, imgsz=2048, max_det=4096)` (presaved TensorRT engines support up to `2048x2048`).
+  the default 150 dpi. Render the PDF page at 300 dpi and raise `imgsz` (presaved TensorRT engines support up to
+  `2048x2048`):
+
+```python
+import pypdfium2  # pip install pypdfium2
+
+from ultralytics import YOLO
+
+model = YOLO("yolo26m-ocr.pt")
+
+pdf = pypdfium2.PdfDocument("document.pdf")
+pdf.init_forms()  # include filled form fields
+image = pdf[0].render(scale=300 / 72).to_pil()  # first page
+result = model(image, imgsz=2048, max_det=4096)[0]
+```
 
 ## How Unified Crop-Free YOLO26-OCR Works
 
@@ -366,7 +380,7 @@ plotting):
 | PyTorch (HW BF16)                 | `yolo26m-ocr.pt`                 | CPU (AMD EPYC 9655)               | Dense XFUND form (4 threads)     |           4,142.3 | Pure PyTorch, zero extra runtime packages.                     |
 | **OpenVINO (FP16 IR / HW BF16)**  | **`yolo26m-ocr_openvino_model`** | **CPU (AMD EPYC 9655)**           | **Dense XFUND form (4 threads)** |       **2,142.3** | **1.93x faster** on CPU via `model.export(format="openvino")`. |
 
-### Document Parsing Benchmarks (`result.to_markdown()`)
+### Document Parsing Benchmarks (`result.to_markdown(headers_footers=False)`)
 
 All five `yolo26*-ocr.pt` checkpoints include shared-backbone layout, table, and display-formula heads evaluated on
 external **DocParsingBench** (1,400 pages, full-page edit distance—lower is better), **olmOCR-bench** (8,413 unit tests

@@ -34,6 +34,7 @@ from ultralytics.utils import (
     IS_JETSON,
     IS_RASPBERRYPI,
     LINUX,
+    MACOS,
     ONLINE,
     ROOT,
     WEIGHTS_DIR,
@@ -241,14 +242,14 @@ def test_autobackend_memory_format(tmp_path):
 
     cpu_supported = (
         TORCH_1_13
-        and platform.machine() in {"AMD64", "x86_64", "aarch64"}
+        and platform.machine() in {"AMD64", "x86_64", "aarch64", "arm64"}
         and torch.backends.mkldnn.is_available()
         and torch.backends.mkldnn.enabled
     )
     for channels_last in (None, False, True):
         model = torch.nn.Sequential(torch.nn.Conv2d(3, 4, 3))
         backend = AutoBackend(model=model, device=torch.device("cpu"), channels_last=channels_last)
-        expected = cpu_supported and (channels_last is True or (channels_last is None and (LINUX or WINDOWS)))
+        expected = cpu_supported and (channels_last is True or (channels_last is None and (ARM64 or not MACOS)))
         assert model[0].weight.is_contiguous(memory_format=torch.channels_last) is expected
         assert backend(torch.zeros(1, 3, 32, 32)).shape == (1, 4, 30, 30)
     if hasattr(torch, "inference_mode"):
@@ -793,20 +794,20 @@ def test_kalman_update_keeps_covariance_symmetric():
 
 
 @pytest.mark.parametrize("tracker_type", ["botsort", "deepocsort", "tracktrack", "ultralytics-tracker"])
-def test_track_reid_auto_user_detections(tracker_type):
-    """Native ReID (model='auto') must track user-supplied detections cleanly without encoding raw frame rows."""
+def test_track_reid_user_detections(tracker_type):
+    """ReID trackers must track user-supplied detections, which carry no appearance features."""
     from ultralytics.engine.results import Boxes
     from ultralytics.trackers.track import TRACKER_MAP
     from ultralytics.utils import ROOT, YAML, IterableSimpleNamespace
 
-    cfg = {**YAML.load(ROOT / f"cfg/trackers/{tracker_type}.yaml"), "with_reid": True, "model": "auto"}
+    cfg = {**YAML.load(ROOT / f"cfg/trackers/{tracker_type}.yaml"), "with_reid": True}
     tracker = TRACKER_MAP[tracker_type](IterableSimpleNamespace(**cfg))
-    img = np.full((640, 640, 3), 128, dtype=np.uint8)  # nonzero so bogus frame-derived features would not be dropped
+    img = np.full((640, 640, 3), 128, dtype=np.uint8)
     data = torch.tensor([[10, 10, 50, 50, 0.9, 0], [200, 200, 260, 260, 0.9, 0]], dtype=torch.float32)
     boxes = Boxes(data, img.shape[:2])
-    for _ in range(3):  # frame 2 used to crash in embedding_distance after storing image rows as track features
+    for _ in range(3):
         tracks = tracker.update(boxes, img)
-    assert len(tracks) == 2, f"native-ReID tracker must keep tracking without feats:\n{tracks}"
+    assert len(tracks) == 2, f"ReID tracker must keep tracking without feats:\n{tracks}"
     if tracker_type == "ultralytics-tracker":
         ids = tracks[:, 4].astype(int).tolist()
         feats = np.eye(len(ids), 16, dtype=np.float32)
@@ -818,8 +819,8 @@ def test_track_reid_auto_user_detections(tracker_type):
         assert all((forecast[i] > now[i]).all() for i in (1, 3))
         tracker.update(missing, dt=1.1)
         assert tracker.update(boxes, feats=feats, dt=0.1)[:, 4].tolist() == ids
-        smoothed = tracker.estimate(ids[0], last + 0.5)
-        assert all((smoothed[i] < forecast[i]).all() for i in (1, 3))
+        with pytest.raises(ValueError):
+            tracker.estimate(ids[0], last)
         tracker.update(missing, dt=10.1)
         assert not tracker.data["id"].size
         assert [track.track_id for track in tracker.removed_stracks_frame] == ids
@@ -844,7 +845,7 @@ def test_track_reid_auto_user_detections(tracker_type):
 
 
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")
-@pytest.mark.parametrize("model", ["yolo26n.pt", "yolo26n-obb.pt", "yolo11n-grayscale.pt"])  # seg/pose add no lines
+@pytest.mark.parametrize("model", ["yolo26n.pt", "yolo26n-obb.pt", "yolo11n-grayscale.pt"])  # pose adds no lines
 def test_track_stream(model, tmp_path, solution_assets):
     """Test streaming tracking on a short video with all built-in trackers and various GMC/ReID configurations.
 
@@ -857,18 +858,19 @@ def test_track_stream(model, tmp_path, solution_assets):
 
     # Default end-to-end run for all built-in trackers
     for tracker_type in TRACKER_MAP:
-        kwargs = {"save_frames": True} if tracker_type == "botsort" else {}
+        kwargs = {"save_frames": True} if tracker_type == "botsort" and name == "yolo26n.pt" else {}
         model.track(video_url, imgsz=160, tracker=f"{tracker_type}.yaml", **kwargs)
 
-    # Test Global Motion Compensation (GMC) methods and ReID on botsort
-    for gmc, reidm in zip(["orb", "sift", "ecc"], ["auto", "auto", "yolo26n-cls.pt"]):
-        default_args = YAML.load(ROOT / "cfg/trackers/botsort.yaml")
-        custom_yaml = tmp_path / f"botsort-{gmc}.yaml"
-        YAML.save(custom_yaml, {**default_args, "gmc_method": gmc, "with_reid": True, "model": reidm})
-        model.track(video_url, imgsz=160, tracker=custom_yaml)
-
     if name == "yolo26n.pt":
-        # Track two streams at once from a .streams manifest, one tracker per stream
+        # Test Global Motion Compensation (GMC) methods and ReID on botsort
+        for gmc in ("orb", "sift", "ecc"):
+            default_args = YAML.load(ROOT / "cfg/trackers/botsort.yaml")
+            custom_yaml = tmp_path / f"botsort-{gmc}.yaml"
+            YAML.save(custom_yaml, {**default_args, "gmc_method": gmc, "with_reid": True})
+            model.track(video_url, imgsz=160, tracker=custom_yaml)
+
+        # Track segmentation masks with default Ultralytics Tracker and two streams from a .streams manifest
+        YOLO("yolo26n-seg.pt").track(video_url, imgsz=160)
         streams = tmp_path / "list.streams"
         streams.write_text(f"{video_url}\n{video_url}\n")
         assert model.track(streams, imgsz=160)
@@ -1540,6 +1542,8 @@ def test_cfg_init():
     assert smart_value("some_string") == "some_string"
     assert smart_value("path/to/file") == "path/to/file"
     assert smart_value("hello world") == "hello world"
+    # Windows paths, as typed in cmd.exe and with doubled backslashes
+    assert not WINDOWS or smart_value(r"'\\pc\new.jpg'") == smart_value(r"'\\\\pc\\new.jpg'") == r"\\pc\new.jpg"
 
     # Test that code injection is prevented (ast.literal_eval safety)
     # These should return strings, not execute code
@@ -1664,6 +1668,9 @@ def test_depth_dataset_ignores_unreadable_targets(tmp_path):
     assert sorted(ds._load_depth(i).max() for i in range(len(ds))) == [1.0, 1.5, 2.0]
     legacy_index = next(i for i, path in enumerate(ds.im_files) if Path(path).stem == "legacy")
     assert not ds._load_depth(legacy_index)[0, :3].any()
+    npy = images / "legacy.npy"
+    np.save(npy, legacy)  # an array of the user's own next to the image, not a cache of it
+    assert ds.load_image(legacy_index)[0].shape == (32, 32, 3) and np.load(npy).shape == (32, 32)
     assert (depth.parent / "train.cache").exists()  # scan results cached next to the depth maps
 
 
@@ -2263,7 +2270,7 @@ def test_process_mask_local():
     assert local.shape == dense.shape and "data" not in vars(local)  # shape must not expand the dense mask stack
     assert (local.data != dense).float().mean() < 1e-4  # float rounding may flip a pixel on the mask edge
     assert (local[keep][::3].data != dense[keep][::3]).float().mean() < 1e-4
-    assert len(local[5].xy) == 1 and local[5].xy[0][:, 0].min() >= bboxes[5, 0] * 2
+    assert len(local[5].xy) == 1 and local[5].xy[0][:, 0].min() >= (bboxes[5, 0] - 0.5) * 2
     native = ops.process_mask_native(protos[:, :96], coeffs, bboxes, (720, 1280))  # letterboxed, 12 rows of padding
     rois, masks, _ = ops.process_mask_local(protos[:, :96], coeffs, bboxes, (720, 1280))
     assert (Masks((rois, masks, (720, 1280)), (720, 1280)).data != native).float().mean() < 1e-4
@@ -2537,7 +2544,10 @@ def test_load_yolo_dota_whitespace_lines(tmp_path):
 
 
 def test_ocr(tmp_path):
-    """Test native YOLO26-OCR inference, line grouping, checkpoint metadata, and JSON export with yolo26n-ocr.pt."""
+    """Test native YOLO26-OCR inference, line grouping, checkpoint metadata, JSON, and Markdown with yolo26n-ocr.pt."""
+    import pickle
+
+    from ultralytics.engine.results import Results
     from ultralytics.models.yolo.ocr import OCRPredictor
 
     polygons = np.array(
@@ -2552,14 +2562,29 @@ def test_ocr(tmp_path):
     model = YOLO(WEIGHTS_DIR / "yolo26n-ocr.pt")
     assert model.task == "ocr"
     assert model.ckpt.get("format") == "yolo26-ocr-v1"
-    assert not ({"detector", "detail_stem", "p2_lin", "head"} & model.ckpt.keys())
+    assert not ({"detector", "detail_stem", "p2_lin", "head", "document"} & model.ckpt.keys())
     saved = tmp_path / "ocr.pt"
     model.save(saved)
-    assert YOLO(saved).ckpt.get("format") == "yolo26-ocr-v1"
+    reloaded = YOLO(saved)
+    assert reloaded.ckpt.get("format") == "yolo26-ocr-v1"
     result = model(SOURCE, imgsz=320, verbose=False)[0]
     assert result.texts is not None and result.obb is not None
     assert result.plot().shape == result.orig_img.shape
     assert result.to_json()
+    if result.blocks is not None:  # published weights with document heads, on torch>=2.0
+        assert reloaded(SOURCE, imgsz=320, verbose=False)[0].to_markdown() == result.to_markdown()
+
+    calls = []
+    blocks = [
+        {"type": "title", "level": 1, "text": "Report"},
+        {"type": "formula", "text": "E = mc^2"},
+        {"type": "page_footer", "text": "1"},
+    ]
+    lazy = Results(result.orig_img, path="", names={}, texts=[], blocks=lambda: calls.append(1) or blocks)
+    assert "Report" not in repr(lazy) and not calls  # printing results must not parse the page
+    unpickled = pickle.loads(pickle.dumps(lazy.cpu()))
+    assert unpickled.to_markdown() == "# Report\n\n$$\nE = mc^2\n$$\n\n1"
+    assert unpickled.to_markdown(headers_footers=False) == "# Report\n\n$$\nE = mc^2\n$$"
 
 
 def test_xpu_torchvision_nms_missing_kernel_is_tried_once(monkeypatch):

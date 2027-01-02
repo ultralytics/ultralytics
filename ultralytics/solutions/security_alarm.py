@@ -46,6 +46,7 @@ class SecurityAlarm(BaseSolution):
         self.server = None
         self.to_email = ""
         self.from_email = ""
+        self._password = ""
 
     def authenticate(self, from_email: str, password: str, to_email: str) -> None:
         """Authenticate the email server for sending alert notifications.
@@ -63,11 +64,12 @@ class SecurityAlarm(BaseSolution):
         """
         import smtplib
 
-        self.server = smtplib.SMTP("smtp.gmail.com", 587)
+        self.server = smtplib.SMTP("smtp.gmail.com", 587, timeout=30)
         self.server.starttls()
         self.server.login(from_email, password)
         self.to_email = to_email
         self.from_email = from_email
+        self._password = password
 
     def send_email(self, im0, records: int = 5) -> None:
         """Send an email notification with an image attachment indicating the number of objects detected.
@@ -108,6 +110,8 @@ class SecurityAlarm(BaseSolution):
 
         # Send the email
         try:
+            if self._password:  # log in again, as mail servers close a connection that sat idle since `authenticate`
+                self.authenticate(self.from_email, self._password, self.to_email)
             self.server.send_message(message)
             self.email_sent = True
             LOGGER.info("Email sent successfully!")

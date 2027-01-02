@@ -109,7 +109,7 @@ Pass a [detection dataset](../datasets/detect/index.md) YAML as `data` instead o
         yolo classify train data=construction-ppe.yaml model=yolo26n-cls.pt epochs=100 imgsz=224
         ```
 
-- `result.probs.data` holds one score from 0 to 1 for each class. The scores are independent and don't add up to 1, so choose the threshold on your own validation images.
+- `result.probs.data` holds one score from 0 to 1 for each class. The scores are independent and don't add up to 1, so [choose a threshold for each label](https://www.ultralytics.com/blog/multi-label-image-classification) on your own validation images.
 - `result.probs.top5`, printed results, `summary()`, `save_txt()`, and `plot()` cover only the five highest scores.
 - Validation reports [mAP](https://www.ultralytics.com/glossary/mean-average-precision-map) instead of top-1 and top-5 accuracy, and draws no confusion matrix, because a matrix counts one class per image.
 - The trained weights remember that they are multi-label, so prediction and [export](#export) need no extra argument, and exported models return the same independent scores.

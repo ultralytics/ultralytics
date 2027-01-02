@@ -7,7 +7,7 @@ keywords: Ultralytics settings, SettingsManager, yolo settings, runs_dir, datase
 
 # Ultralytics Settings
 
-Ultralytics stores persistent, per-machine settings in a JSON file in the user configuration directory and exposes them through the `settings` object in Python and the `yolo settings` command. They control where datasets, weights, and runs are stored, the [Ultralytics Platform](https://platform.ultralytics.com) API key, and which [experiment trackers](https://www.ultralytics.com/glossary/experiment-tracking) are enabled. Per-run arguments such as `imgsz` and `epochs` are documented on the [Configuration](cfg.md) page instead.
+Ultralytics stores persistent settings in a JSON file and exposes them through the `settings` object in Python and the `yolo settings` command. Global Python installs use the operating system's user configuration directory. Virtual environments use `<venv>/.config/Ultralytics` by default and copy existing user settings there on first use. Set `YOLO_CONFIG_DIR` to choose another location; on Linux, `XDG_CONFIG_HOME` is also respected. These settings control where datasets, weights, and runs are stored, the [Ultralytics Platform](https://platform.ultralytics.com) API key, and which [experiment trackers](https://www.ultralytics.com/glossary/experiment-tracking) are enabled. Per-run arguments such as `imgsz` and `epochs` are documented on the [Configuration](cfg.md) page instead.
 
 !!! example "View, update, and reset settings"
 

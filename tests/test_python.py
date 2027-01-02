@@ -2,6 +2,7 @@
 
 import contextlib
 import csv
+import json
 import os
 import platform
 import shutil
@@ -65,7 +66,7 @@ def test_predict_prefetch():
 
 
 def test_virtualenv_settings_are_isolated(tmp_path):
-    """Importing Ultralytics inside a venv stores persistent settings in that environment."""
+    """The settings CLI migrates existing settings into a venv and uses that interpreter's config path."""
     virtual_env = tmp_path / "venv"
     venv.EnvBuilder(system_site_packages=True).create(virtual_env)
     python = virtual_env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
@@ -83,9 +84,18 @@ def test_virtualenv_settings_are_isolated(tmp_path):
     env["PYTHONPATH"] = os.pathsep.join(
         [str(Path(__file__).resolve().parents[1]), *(str(Path(p or ".").resolve()) for p in sys.path)]
     )
+    cli = "import sys; sys.argv = ['yolo', 'settings']; from ultralytics.cfg import entrypoint; entrypoint()"
 
-    result = subprocess.run(
-        [str(python), "-c", "from ultralytics.utils import SETTINGS_FILE; print(SETTINGS_FILE)"],
+    base_python = Path(getattr(sys, "_base_executable", sys.executable))
+    subprocess.run([str(base_python), "-c", cli], cwd=tmp_path, env=env, capture_output=True, check=True, text=True)
+    legacy_settings = next(home.rglob("settings.json"))
+    saved_settings = json.loads(legacy_settings.read_text())
+    saved_settings.update({"sync": False, "runs_dir": str(tmp_path / "existing-runs")})
+    legacy_settings.write_text(json.dumps(saved_settings))
+
+    env["VIRTUAL_ENV"] = str(tmp_path / "different-venv")
+    subprocess.run(
+        [str(python), "-c", cli],
         cwd=tmp_path,
         env=env,
         capture_output=True,
@@ -93,17 +103,16 @@ def test_virtualenv_settings_are_isolated(tmp_path):
         text=True,
     )
 
-    settings_file = Path(result.stdout.strip().splitlines()[-1])
-    assert settings_file == virtual_env / ".config" / "Ultralytics" / "settings.json"
+    settings_file = virtual_env / ".config" / "Ultralytics" / "settings.json"
     assert settings_file.is_file()
-    user_config = (
-        home / "AppData" / "Roaming" / "Ultralytics"
-        if WINDOWS
-        else home / "Library" / "Application Support" / "Ultralytics"
-        if MACOS
-        else home / ".config" / "Ultralytics"
-    )
-    assert not (user_config / "settings.json").exists()
+    assert json.loads(settings_file.read_text()) == saved_settings
+    assert json.loads(legacy_settings.read_text()) == saved_settings
+
+    if LINUX:
+        xdg = tmp_path / "xdg"
+        env["XDG_CONFIG_HOME"] = str(xdg)
+        subprocess.run([str(python), "-c", cli], cwd=tmp_path, env=env, capture_output=True, check=True, text=True)
+        assert (xdg / "Ultralytics" / "settings.json").is_file()
 
 
 def test_dataloader_caps_workers_to_batches():

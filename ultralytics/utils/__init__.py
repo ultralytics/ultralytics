@@ -1244,21 +1244,34 @@ def get_user_config_dir(sub_dir="Ultralytics"):
         ValueError: If the operating system is not supported and YOLO_CONFIG_DIR is not set.
     """
     p = "~"
+    migrate_from = None
     # Create if possible; Path.home() raises KeyError (3.8-3.9) or RuntimeError (3.10+) when HOME and passwd are absent
     with contextlib.suppress(OSError, RuntimeError, KeyError):
         if env_dir := os.getenv("YOLO_CONFIG_DIR"):
             p = Path(env_dir).expanduser() / sub_dir
-        elif virtual_env := os.getenv("VIRTUAL_ENV") or (sys.prefix if sys.prefix != sys.base_prefix else None):
-            p = Path(virtual_env).expanduser() / ".config" / sub_dir
         elif LINUX:
             p = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config") / sub_dir
+            if sys.prefix != sys.base_prefix and not os.getenv("XDG_CONFIG_HOME"):
+                migrate_from, p = p, Path(sys.prefix) / ".config" / sub_dir
         elif WINDOWS:
             p = Path.home() / "AppData" / "Roaming" / sub_dir
+            if sys.prefix != sys.base_prefix:
+                migrate_from, p = p, Path(sys.prefix) / ".config" / sub_dir
         elif MACOS:
             p = Path.home() / "Library" / "Application Support" / sub_dir
+            if sys.prefix != sys.base_prefix:
+                migrate_from, p = p, Path(sys.prefix) / ".config" / sub_dir
+        elif sys.prefix != sys.base_prefix:
+            p = Path(sys.prefix) / ".config" / sub_dir
         else:
             raise ValueError(f"Unsupported operating system: {platform.system()}")
         p.mkdir(parents=True, exist_ok=True)
+        if migrate_from and sub_dir == "Ultralytics":
+            old_settings = migrate_from / "settings.json"
+            new_settings = p / "settings.json"
+            if old_settings.is_file() and not new_settings.exists():
+                with contextlib.suppress(OSError):
+                    new_settings.write_bytes(old_settings.read_bytes())
         return p
 
     # Fallback for Docker, GCP/AWS functions where only /tmp is writable, private to the current user

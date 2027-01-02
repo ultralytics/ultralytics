@@ -20,8 +20,7 @@ import time
 from importlib import metadata
 from pathlib import Path
 from types import SimpleNamespace
-from urllib.parse import urlparse
-from urllib.request import url2pathname
+from urllib import parse, request
 
 import cv2
 import numpy as np
@@ -61,20 +60,6 @@ from ultralytics.utils import (
 from ultralytics.utils.files import missing_path_hint
 
 REMOTE_FILE_PREFIXES = ("https://", "http://", "rtsp://", "rtmp://", "tcp://", "ul://", "gs://", "hf://")
-MARKER_ENV = {  # PEP 508 environment marker variables
-    "implementation_name": sys.implementation.name,
-    "implementation_version": "{}.{}.{}".format(*sys.implementation.version),
-    "os_name": os.name,
-    "platform_machine": platform.machine(),
-    "platform_python_implementation": platform.python_implementation(),
-    "platform_release": platform.release(),
-    "platform_system": platform.system(),
-    "platform_version": platform.version(),
-    "python_full_version": PYTHON_VERSION,
-    "python_implementation": platform.python_implementation(),
-    "python_version": "{}.{}".format(*sys.version_info),
-    "sys_platform": sys.platform,
-}
 
 
 def normalize_platform_uri(uri):
@@ -163,7 +148,7 @@ def resolve_platform_uri(uri, hard=True):
     return None
 
 
-def evaluate_marker(marker, extra=""):
+def evaluate_marker(marker: str, extra: str = "") -> bool:
     """Evaluate a PEP 508 environment marker against the current environment.
 
     Args:
@@ -173,35 +158,32 @@ def evaluate_marker(marker, extra=""):
     Returns:
         (bool): True if the marker applies to the current environment, False otherwise.
     """
+    u = platform.uname()
+    env = {"os_name": os.name, "sys_platform": sys.platform, "python_full_version": PYTHON_VERSION, "extra": extra}
+    env.update(python_version="{}.{}".format(*sys.version_info), implementation_name=sys.implementation.name)
+    env.update(implementation_version="{}.{}.{}".format(*sys.implementation.version), platform_system=u.system)
+    env.update(platform_release=u.release, platform_version=u.version, platform_machine=u.machine)
+    env["platform_python_implementation"] = env["python_implementation"] = platform.python_implementation()
 
-    def compare(match):
-        """Return ' 1 ' or ' 0 ' for a single comparison."""
-        left, op, right = match.groups()
-        a, b = (
-            x[1:-1] if x[0] in "'\"" else extra if x == "extra" else MARKER_ENV[x.replace(".", "_")]
-            for x in (left, right)
-        )
-        if "extra" in {left, right}:  # extra names are equal regardless of case and -_. separators
+    def _cmp(m):
+        left, op, right = m.groups()
+        a, b = (x[1:-1] if x[0] in "'\"" else env[x.replace(".", "_")] for x in (left, right))
+        if "extra" in {left, right}:
             a, b = (re.sub(r"[-_.]+", "-", x).lower() for x in (a, b))
         if op.endswith("in"):
-            result = (a in b) == (op == "in")
-        elif ("version" in left + right or "release" in left + right) and a[:1].isdigit() and b[:1].isdigit():
-            result = check_version(a, f"{op}{b}")
-        else:
-            result = a != b if op == "!=" else "=" in op and a == b
-        return f" {result:d} "
+            return f" {(a in b) == (op == 'in'):d} "
+        if op != "===" and re.search("version|release", left + right) and a[:1].isdigit() and b[:1].isdigit():
+            return f" {check_version(a, f'{op}{b}'):d} "
+        return f" {a != b if op == '!=' else '=' in op and a == b:d} "
 
-    def reduce(expression):
-        """Return '1' if any 'or' group has only true comparisons, otherwise '0'."""
-        return str(int(any(all(x.strip() == "1" for x in g.split("and")) for g in expression.split("or"))))
+    def _red(s):
+        return str(int(any(all(x.strip() == "1" for x in g.split("and")) for g in s.split("or"))))
 
-    operand = r"""('[^']*'|"[^"]*"|[\w.]+)"""
-    marker = re.sub(rf"{operand}\s*([<>=!~]+|not\s+in\b|in\b)\s*{operand}", compare, marker)
-    while "(" in marker:
-        marker, n = re.subn(r"\(([^()]*)\)", lambda m: reduce(m[1]), marker)
-        if not n:
-            return False  # unbalanced parentheses
-    return reduce(marker) == "1"
+    op = r"""('[^']*'|"[^"]*"|[\w.]+)"""
+    s = re.sub(rf"{op}\s*([<>=!~]+|not\s+in\b|in\b)\s*{op}", _cmp, marker)
+    while "(" in s and (t := re.sub(r"\(([^()]*)\)", lambda m: _red(m[1]), s)) != s:
+        s = t
+    return "(" not in s and ")" not in s and _red(s) == "1"
 
 
 def parse_requirements(file_path=ROOT.parent / "requirements.txt", package="", extra=""):
@@ -223,22 +205,19 @@ def parse_requirements(file_path=ROOT.parent / "requirements.txt", package="", e
     """
     if package:
         requires = [
-            x.partition(";")[0]
+            req
             for x in metadata.distribution(package).requires or ()  # None when no requirements are declared
-            if ("extra == " in x) == bool(extra) and (";" not in x or evaluate_marker(x.partition(";")[2], extra))
+            for req, _, m in (x.partition(";"),)
+            if ("extra == " in m) == bool(extra) and (not m or evaluate_marker(m, extra))
         ]
     else:
         requires = Path(file_path).read_text().splitlines()
 
-    requirements = []
-    for line in requires:
-        line = line.strip()
-        if line and not line.startswith("#"):
-            line = line.partition("#")[0].strip()  # ignore inline comments
-            if match := re.match(r"([a-zA-Z0-9][a-zA-Z0-9-_.]*)\s*([<>!=~]+.*)?", line):
-                requirements.append(SimpleNamespace(name=match[1], specifier=match[2].strip() if match[2] else ""))
-
-    return requirements
+    return [
+        SimpleNamespace(name=m[1], specifier=(m[2] or "").strip())
+        for line in requires
+        if (m := re.match(r"([a-zA-Z0-9][a-zA-Z0-9-_.]*)\s*([<>!=~]+.*)?", line.partition("#")[0].strip()))
+    ]
 
 
 def get_distribution_name(import_name: str) -> str:
@@ -1202,7 +1181,7 @@ def check_multiple_install():
             return
         direct_url = json.loads(dist.read_text("direct_url.json") or "{}")
         editable = direct_url.get("dir_info", {}).get("editable")
-        location = url2pathname(urlparse(direct_url["url"]).path) if editable else dist.locate_file("")
+        location = request.url2pathname(parse.urlparse(direct_url["url"]).path) if editable else dist.locate_file("")
         yolo_path = (Path(location) / "ultralytics").resolve()
         if not yolo_path.samefile(ROOT.resolve()):
             LOGGER.warning(

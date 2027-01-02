@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ultralytics.utils import LOGGER
+from ultralytics.utils import LOGGER, WINDOWS
 
 
 def add_onnx_metadata(model, metadata: dict | None):
@@ -162,6 +162,18 @@ def onnx_calibration_reader(dataset, nhwc: bool = False):
         (onnxruntime.quantization.CalibrationDataReader): Calibration data reader over `dataset`.
     """
     from onnxruntime.quantization import CalibrationDataReader
+
+    if WINDOWS:  # work around onnx/onnx#9057 where C++ infer_shapes_path cannot write non-ASCII Windows paths
+        import onnx
+
+        if (fn := onnx.shape_inference.infer_shapes_path).__module__ != __name__:
+
+            def _infer(model_path, output_path="", *args, **kwargs):
+                if str(dst := output_path or model_path).isascii():
+                    return fn(model_path, output_path, *args, **kwargs)
+                onnx.save(onnx.shape_inference.infer_shapes(onnx.load(model_path), *args, **kwargs), dst)
+
+            onnx.shape_inference.infer_shapes_path = _infer
 
     class _CalibrationReader(CalibrationDataReader):
         def __init__(self):

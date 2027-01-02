@@ -126,12 +126,13 @@ def onnx2qnn(
 
             from ultralytics.utils.export.onnx import onnx_calibration_reader
 
+            reader = onnx_calibration_reader(dataset, nhwc=True)  # also patches non-ASCII Windows shape inference
             quant_pre_process(str(onnx_file), str(pre_file))
             # 16-bit activations + 8-bit weights is the ORT-recommended accuracy/perf balance for the HTP backend, and
             # per-channel weight scales keep small-magnitude output channels from rounding away under one shared scale
             qdq_config = get_qnn_qdq_config(
                 str(pre_file),
-                onnx_calibration_reader(dataset, nhwc=True),
+                reader,
                 activation_type=QuantType.QUInt16,
                 weight_type=QuantType.QUInt8,
                 per_channel=True,

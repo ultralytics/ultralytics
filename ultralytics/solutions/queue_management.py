@@ -3,7 +3,6 @@
 from typing import Any
 
 from ultralytics.solutions.solutions import BaseSolution, SolutionAnnotator, SolutionResults
-from ultralytics.utils.plotting import colors
 
 
 class QueueManager(BaseSolution):
@@ -62,11 +61,9 @@ class QueueManager(BaseSolution):
         annotator = SolutionAnnotator(im0, line_width=self.line_width)  # Initialize annotator
         annotator.draw_region(reg_pts=self.region, color=self.rect_color, thickness=self.line_width * 2)  # Draw region
 
-        for box, track_id, cls, conf in zip(self.boxes, self.track_ids, self.clss, self.confs):
-            # Draw bounding box and label
-            annotator.box_label(box, label=self.adjust_box_label(cls, conf, track_id), color=colors(track_id, True))
-        if self.region_length >= 3 and len(self.track_ids):
-            self.counts = self._count_inside(self.tests, self._box_centers()[: len(self.track_ids)])[0]
+        self._draw_boxes(annotator)
+        if self.region_length >= 3 and len(self.boxes):
+            self.counts = self._count_inside(self.tests, self._box_centers())[0]
 
         # Display queue counts
         annotator.queue_counts_display(
@@ -79,4 +76,4 @@ class QueueManager(BaseSolution):
         self.display_output(plot_im)  # Display output with base class function
 
         # Return a SolutionResults object with processed data
-        return SolutionResults(plot_im=plot_im, queue_count=self.counts, total_tracks=len(self.track_ids))
+        return SolutionResults(plot_im=plot_im, queue_count=self.counts, total_tracks=len(self.boxes))

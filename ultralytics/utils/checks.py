@@ -819,8 +819,8 @@ def check_yolov5u_filename(file: str, verbose: bool = True) -> str:
         (str): Updated filename.
     """
     if "yolov3" in file or "yolov5" in file:
-        if "u.yaml" in file:
-            file = file.replace("u.yaml", ".yaml")  # i.e. yolov5nu.yaml -> yolov5n.yaml
+        if "u.yaml" in file:  # i.e. yolov5nu.yaml -> yolov5n.yaml, but not menu.yaml in a 'yolov5' folder
+            file = re.sub(r"(yolov5[nsmlx]?(-p6|6)?|yolov3(-tiny|-spp)?)u\.yaml$", r"\1.yaml", file)
         elif file.endswith(".pt") and "u" not in file:
             original_file = file
             file = re.sub(r"(.*yolov5([nsmlx]))\.pt", "\\1u.pt", file)  # i.e. yolov5n.pt -> yolov5nu.pt

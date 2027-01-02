@@ -37,6 +37,15 @@ We greatly appreciate contributions in the form of [pull requests (PRs)](https:/
 5. **[Commit your changes](https://docs.github.com/en/desktop/making-changes-in-a-branch/committing-and-reviewing-changes-to-your-project-in-github-desktop):** Commit your changes with concise and descriptive commit messages. If your changes address a specific issue, include the issue number (e.g., `Fix #123: Corrected calculation error.`).
 6. **[Create a pull request](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request):** Submit a pull request from your branch to the `main` branch of the original Ultralytics repository. Provide a clear title and a detailed description explaining the purpose and scope of your changes.
 
+### Scope and Size
+
+Keep each pull request small and focused on one change. There is no fixed line limit, but the more code a PR adds, not counting docs and comments, the stronger its reason must be. Search the repository for existing code first, and change or delete it before adding something new.
+
+- **First contributions:** Start with bug fixes, speed improvements, or documentation rather than features.
+- **Features:** Open a [feature request](https://github.com/ultralytics/ultralytics/issues) and wait for a maintainer to approve it before writing code. Features are judged on their long-term maintenance cost and how many users they help.
+
+Contributors with a record of high-quality contributions, here or in other notable open-source projects, generally receive higher review priority.
+
 ### Development Installation
 
 Clone your fork (or the main repository) and install it in editable mode (`-e`) so Python runs your local files and picks up every change without reinstalling:
@@ -205,7 +214,6 @@ All pull requests must pass the [GitHub Actions](https://github.com/features/act
 When contributing code to Ultralytics projects, keep these best practices in mind:
 
 - **Avoid code duplication:** Reuse existing code wherever possible and minimize unnecessary arguments.
-- **Make smaller, focused changes:** Focus on targeted modifications rather than large-scale changes.
 - **Simplify when possible:** Look for opportunities to simplify the code or remove unnecessary parts.
 - **Consider compatibility:** Before making changes, consider whether they might break existing code using Ultralytics.
 - **Use consistent formatting:** Tools like [Ruff Formatter](https://github.com/astral-sh/ruff) can help maintain stylistic consistency.
@@ -219,6 +227,10 @@ Reviewing pull requests is another valuable way to contribute. When reviewing PR
 - **Verify CI tests:** Confirm all [Continuous Integration tests](CI.md) are passing.
 - **Provide constructive feedback:** Offer specific, clear feedback about any issues or concerns.
 - **Recognize effort:** Acknowledge the author's work to maintain a positive collaborative atmosphere.
+
+### Automated Review
+
+`UltralyticsAssistant` reviews most pull requests when they open. Handle every finding: fix it, or reply in its thread with the reason it does not apply. Pushing a fix does not start a new review, so request one from the GitHub reviewers panel once all your fixes are pushed, at most 3 times per pull request.
 
 ## Reporting Bugs
 

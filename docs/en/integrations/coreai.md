@@ -288,7 +288,7 @@ let outputs = try await function.run(inputs: ["images": imageTensor])
 
 ### Ultralytics iOS SDK and Flutter Plugin
 
-The [Ultralytics iOS SDK](https://github.com/ultralytics/yolo-ios-app) (8.9.15 and later) and the [Ultralytics YOLO Flutter plugin](https://github.com/ultralytics/yolo-flutter-app) (0.6.15 and later) load `.aimodel` assets as an opt-in on devices with iOS 27 or later; [Core ML](coreml.md#ultralytics-ios-sdk-and-flutter-plugin) remains their default. The SDK also ran them on a Mac with macOS 27.3 through Mac Catalyst in our [benchmark](#apple-m5-pro-and-iphone-17-pro-core-ml-and-core-ai). Unlike the Core ML and Vision workflow, the Core AI path in the SDK does its own letterbox preprocessing and `NDArray` construction, reads the same Ultralytics metadata from the asset's `metadata.json`, and reuses the Core ML output decoders. It loads when an app passes an `.aimodel` path or an `.aimodel.zip` URL, and it is not available in the iOS Simulator. The SDK documentation gives the export for its assets:
+The [Ultralytics iOS SDK](https://github.com/ultralytics/yolo-ios-app) (8.9.15 and later) and the [Ultralytics YOLO Flutter plugin](https://github.com/ultralytics/yolo-flutter-app) (0.6.15 and later) load `.aimodel` assets as an opt-in on devices with iOS 27 or later; [Core ML](coreml.md#ultralytics-ios-sdk-and-flutter-plugin) remains their default. From 8.9.29, the SDK also loads them on devices with visionOS 27 or later. The SDK also ran them on a Mac with macOS 27.3 through Mac Catalyst in our [benchmark](#apple-m5-pro-and-iphone-17-pro-core-ml-and-core-ai). Unlike the Core ML and Vision workflow, the Core AI path in the SDK does its own letterbox preprocessing and `NDArray` construction, reads the same Ultralytics metadata from the asset's `metadata.json`, and reuses the Core ML output decoders. It loads when an app passes an `.aimodel` path or an `.aimodel.zip` URL, and it is not available in the iOS or visionOS Simulator. The SDK documentation gives the export for its assets:
 
 ```bash
 # INT8 with the raw head (nms=None), as the SDK assets
@@ -310,7 +310,7 @@ Through the iOS SDK 8.9.26 on an iPhone 17 Pro with iOS 27.3, the INT8 Core AI Y
 | Hardware                         | CPU, GPU, and Apple Neural Engine                                                    | CPU, GPU, and Apple Neural Engine                                                         |
 | Model preparation                | Specialization at installation or first use, with optional ahead-of-time compilation | Xcode or on-device model compilation                                                      |
 | Custom operations                | Custom Core AI lowerings and Metal kernels                                           | Core ML custom layers and supported MIL operations                                        |
-| Ultralytics iOS and Flutter SDKs | Opt-in on iOS 27 and later devices                                                   | Fully supported, and the default                                                          |
+| Ultralytics iOS and Flutter SDKs | Opt-in on iOS 27 and later devices, and on visionOS 27 and later with the iOS SDK    | Fully supported, and the default                                                          |
 
 Use Core ML when an application needs earlier Apple operating systems, the default path of the Ultralytics iOS or Flutter SDK, Vision framework image handling, or embedded NMS, and for model types such as decision trees and tabular pipelines, which Apple directs to Core ML. Evaluate Core AI when the application can require the 27 generation of Apple's operating systems and needs explicit specialization and cache control, dynamic or stateful execution, custom Metal kernels, or Core AI's graph debugging and profiling tools; the Ultralytics export itself writes fixed-shape assets with one inference function. The two frameworks are expected to coexist while applications move between them: a `.aimodel` cannot replace an `.mlpackage` in an existing app without a Core AI implementation of loading, preprocessing, inference, and output decoding. For measured latency and accuracy of both, see [which format to ship in an iOS app](https://www.ultralytics.com/blog/core-ai-vs-core-ml-yolo26).
 
@@ -343,7 +343,7 @@ Use Core ML when an application needs earlier Apple operating systems, the defau
 - **RT-DETR**: the export of `rtdetr-l.pt` fails with `ValueError: The exported program contains unsupported ATen ops: aten.grid_sampler_2d.default.` Export RT-DETR models to [Core ML](coreml.md) or [ONNX](onnx.md) instead.
 - **Checkpoints trained with `quantize=8`**: a checkpoint fine-tuned with [quantization-aware training](../modes/export.md#quantization-aware-training) fails with `format='coreai' cannot export a QAT model: its Q/DQ ranges are only read by the 'onnx' and 'engine' backends. Export a non-QAT checkpoint to this format instead.`
 - **Asset name**: every export of one checkpoint writes the same `yolo26n.aimodel`, whatever its `quantize`, `imgsz`, or `nms`, so the later export replaces the earlier one. Rename the directory to keep both, and keep the `.aimodel` ending, see [Deploy](#deploy).
-- **No iOS Simulator**: the iOS Simulator does not include Core AI, so test on a device with iOS 27.
+- **No Simulator**: the iOS and visionOS Simulators do not include Core AI, so test on a device with iOS 27 or visionOS 27.
 
 For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md).
 
@@ -439,7 +439,7 @@ Not yet. Ultralytics exports both formats, but every Core ML export now logs a w
 
 ### Can I export or test an Ultralytics Core AI model without a Mac?
 
-You can export without one: Ultralytics exports Core AI models on x86-64 Linux, and [Ultralytics Platform](../platform/train/models.md#export-model) exports in the cloud. Running the model needs Apple hardware: `YOLO("yolo26n.aimodel")` predicts and validates only on macOS on Apple silicon, and an app runs it with the Core AI framework of iOS 27, macOS 27, or the rest of that generation, not in the iOS Simulator. An asset exported on Linux gave the same detections on a Mac as one exported there.
+You can export without one: Ultralytics exports Core AI models on x86-64 Linux, and [Ultralytics Platform](../platform/train/models.md#export-model) exports in the cloud. Running the model needs Apple hardware: `YOLO("yolo26n.aimodel")` predicts and validates only on macOS on Apple silicon, and an app runs it with the Core AI framework of iOS 27, macOS 27, or the rest of that generation, not in the iOS or visionOS Simulator. An asset exported on Linux gave the same detections on a Mac as one exported there.
 
 ### Should I export Ultralytics YOLO26 to Core AI in FP16, INT8, or FP32?
 

@@ -127,7 +127,7 @@ results = model("https://ultralytics.com/images/bus.jpg", save=True)  # predict 
 
 ## Ultralytics Settings
 
-Persistent settings such as the datasets, weights, and runs directories, the [Ultralytics Platform](https://platform.ultralytics.com) API key, and experiment-logger toggles live in a JSON file managed with `yolo settings`. See the [Settings](usage/settings.md) page to view, change, or reset them.
+Persistent settings such as the datasets, weights, and runs directories, the [Ultralytics Platform](https://platform.ultralytics.com) API key, and experiment-logger toggles live in a JSON file managed with `yolo settings`. See the [Settings](usage/settings.md) page to view, change, or reset them, or to [keep them separate per project](usage/settings.md#keep-settings-separate-per-project).
 
 ## What's Next
 

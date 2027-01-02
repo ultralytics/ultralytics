@@ -58,7 +58,7 @@ Using the maximum batch size supported by your GPU, you can fully take advantage
   <strong>Watch:</strong> How to Speed Up Ultralytics YOLO26 Inference by 2× with Batch Processing | Python & GPU | MLOps 🚀
 </p>
 
-With respect to YOLO26, you can set the `batch` parameter in the [Train mode arguments](../modes/train.md) to match your GPU capacity. On a single accelerator, `batch=-1` profiles the model and picks a [batch size](https://www.ultralytics.com/glossary/batch-size) targeting roughly 60% memory utilization; a fraction such as `batch=0.70` targets a different share. Multi-GPU runs require an explicit global batch size of at least the device count. On CPU and Apple silicon, AutoBatch warns and falls back to `batch=16`.
+With respect to YOLO26, you can set the `batch` parameter in the [Train mode arguments](../modes/train.md) to match your GPU capacity. On a single accelerator, `batch=-1` profiles the model and picks a [batch size](https://www.ultralytics.com/glossary/batch-size) targeting roughly 60% memory utilization; a fraction such as `batch=0.70` targets a different share. On small datasets, `batch=-1` also limits batches above 64 to keep at least 16 steps per epoch; a fraction does not. Multi-GPU runs require an explicit global batch size of at least the device count. On CPU and Apple silicon, AutoBatch warns and falls back to `batch=16`.
 
 ### Subset Training
 
@@ -196,7 +196,7 @@ Training computer vision models involves following good practices, optimizing yo
 
 ### How can I improve GPU utilization when training a large dataset with Ultralytics YOLO?
 
-To improve GPU utilization, set the `batch` parameter to the maximum size supported by your GPU. On a single accelerator, `batch=-1` profiles the model and targets roughly 60% memory utilization. It falls back to `batch=16` on CPU and Apple silicon, while multi-GPU runs require an explicit global batch size of at least the device count. For further information, refer to the [Train mode arguments](../modes/train.md).
+To improve GPU utilization, set the `batch` parameter to the maximum size supported by your GPU. On a single accelerator, `batch=-1` profiles the model and targets roughly 60% memory utilization, or less on small datasets. It falls back to `batch=16` on CPU and Apple silicon, while multi-GPU runs require an explicit global batch size of at least the device count. For further information, refer to the [Train mode arguments](../modes/train.md).
 
 ### What is mixed precision training, and how do I enable it in YOLO26?
 

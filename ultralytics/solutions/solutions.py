@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections import Counter, defaultdict
 from functools import cached_property, lru_cache, partial
+from itertools import repeat
 from typing import Any
 
 import cv2
@@ -15,7 +16,7 @@ from ultralytics import YOLO
 from ultralytics.solutions.config import SolutionConfig
 from ultralytics.utils import ASSETS_URL, LOGGER, ops
 from ultralytics.utils.checks import check_imshow
-from ultralytics.utils.plotting import Annotator
+from ultralytics.utils.plotting import Annotator, colors
 
 
 class BaseSolution:
@@ -142,6 +143,12 @@ class BaseSolution:
         """
         name = ("" if track_id is None else f"{track_id} ") + (cls if isinstance(cls, str) else self.names[cls])
         return (f"{name} {conf:.2f}" if self.show_conf else name) if self.show_labels else None
+
+    def _draw_boxes(self, annotator: SolutionAnnotator, color_by_class: bool = False) -> None:
+        """Draw detected or tracked boxes with labels, using class colors when untracked or `color_by_class` is set."""
+        for box, cls, conf, track_id in zip(self.boxes, self.clss, self.confs, self.track_ids or repeat(None)):
+            color = colors(cls if color_by_class or track_id is None else track_id, True)
+            annotator.box_label(box, label=self.adjust_box_label(cls, conf, track_id), color=color)
 
     def extract_tracks(self, im0: np.ndarray, **kwargs: Any) -> None:
         """Apply object tracking, or prediction when `tracker` is None, and extract boxes from an image or frame.

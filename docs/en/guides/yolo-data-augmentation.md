@@ -317,6 +317,7 @@ One in four images is only shifted by whole pixels, without rotation, scaling, s
 - **Default**: `{{ fliplr }}`
 - **Usage**: Performs a horizontal flip by mirroring the image along the x-axis. This transformation swaps the left and right sides while maintaining spatial consistency, which helps the model generalize to objects appearing in mirrored orientations. The `fliplr` hyperparameter defines the probability of applying the transformation, with a value of `fliplr=1.0` ensuring that all images are flipped and a value of `fliplr=0.0` disabling the transformation entirely. For example, with `fliplr=0.5`, each image has a 50% chance of being flipped left to right.
 - **Purpose**: Horizontal flipping is widely used in object detection, pose estimation, and facial recognition to improve robustness against left-right variations. For example, in autonomous driving, vehicles and pedestrians can appear on either side of the road, and horizontal flipping helps the model recognize them equally well in both orientations.
+- **Left and right classes**: Classes whose names differ only in `left` and `right`, such as `left_hand` and `right_hand`, are swapped in flipped images, so their labels stay correct. Image classification and custom Albumentations transforms do not swap them: disable their horizontal flips for such classes.
 - **Ultralytics' implementation**: [RandomFlip](../reference/data/augment.md#ultralytics.data.augment.RandomFlip)
 
 |                                                 **`fliplr` off**                                                  |                                                  **`fliplr` on**                                                   |
@@ -455,7 +456,7 @@ One in four images is only shifted by whole pixels, without rotation, scaling, s
 
 - **Type**: `list` of Albumentations transforms
 - **Default**: `None`
-- **Usage**: Replaces the default Albumentations set with your own list of [Albumentations](https://albumentations.ai/) transforms, such as elastic deformations for medical imaging or noise and brightness shifts that simulate low-light conditions. Every other augmentation on this page stays active. The [Albumentations integration](../integrations/albumentations.md) covers the default set, the CLI and YAML forms, how labels follow spatial transforms, your own transform classes, versions and resume.
+- **Usage**: Replaces the default Albumentations set with your own list of [Albumentations](https://albumentations.ai/) transforms, such as elastic deformations for medical imaging or [noise](https://www.ultralytics.com/glossary/signal-to-noise-ratio-snr) and brightness shifts that simulate low-light conditions. Every other augmentation on this page stays active. The [Albumentations integration](../integrations/albumentations.md) covers the default set, the CLI and YAML forms, how labels follow spatial transforms, your own transform classes, versions and resume.
 - **Ultralytics' implementation**: [Albumentations](../reference/data/augment.md#ultralytics.data.augment.Albumentations)
 
 This example groups transforms with `A.OneOf` and needs Albumentations 1.4.22 or newer, and therefore Python 3.9 or newer:

@@ -98,7 +98,7 @@ Training settings for YOLO models include hyperparameters and [configurations](.
     The `batch` argument offers three configuration options:
 
     - **Fixed Batch Size**: Specify the number of images per batch with an integer (e.g., `batch=16`).
-    - **Auto Mode (60% GPU Memory)**: Use `batch=-1` for automatic adjustment to approximately 60% of the CUDA memory available to training. On small datasets, batches above 64 are limited to keep at least 16 steps per epoch. Without `time`, batches above 8 are also limited to keep at least 400 steps per run.
+    - **Auto Mode (60% GPU Memory)**: Use `batch=-1` for automatic adjustment to approximately 60% of the CUDA memory available to training. On small datasets, batches above 64 are limited to keep at least 16 steps per epoch. In releases after 8.4.272, batches above 8 are also limited to keep at least 400 steps per run, unless `time` is set.
     - **Auto Mode with Utilization Fraction**: Set a fraction (e.g., `batch=0.70`) to adjust based on a specified fraction of available GPU memory.
 
     If no candidate batch size produces a usable profile, AutoBatch raises a clear `RuntimeError` instead of silently falling back to an unrelated default.

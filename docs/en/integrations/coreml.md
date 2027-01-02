@@ -227,7 +227,7 @@ On an iPhone or iPad, add the `.mlpackage` to your Xcode project, or use the [Ul
 
 ### Ultralytics iOS SDK and Flutter Plugin
 
-The [Ultralytics iOS SDK](https://github.com/ultralytics/yolo-ios-app) is a Swift package that loads Core ML exports of all seven YOLO26 tasks and returns decoded results. Export with the settings of the official app models:
+The [Ultralytics iOS SDK](https://github.com/ultralytics/yolo-ios-app) is a Swift package for iOS, iPadOS, Mac (through Mac Catalyst), and, from 8.9.29, visionOS. It loads Core ML exports of all seven YOLO26 tasks and returns decoded results. Export with the settings of the official app models:
 
 ```bash
 # INT8 weights and the NMS-free head; use imgsz=224 for classification models
@@ -247,7 +247,7 @@ let yolo = YOLO("/path/to/yolo26n.mlpackage", task: .detect) { result in
 }
 ```
 
-The SDK runs Core ML models through Vision's `VNCoreMLRequest`, which scales each image to the model input. For camera apps, the SDK's `YOLOView` runs real-time inference with native overlays, and the [Ultralytics YOLO Flutter plugin](https://github.com/ultralytics/yolo-flutter-app) runs the same Core ML exports on iOS from a codebase shared with Android. The SDK asks Core ML for `.cpuAndNeuralEngine` on iOS 16 and later instead of `.all`, because in a camera app the GPU is already busy with the preview and the overlays.
+The SDK runs Core ML models through Vision's `VNCoreMLRequest`, which scales each image to the model input. For camera apps, the SDK's `YOLOView` (not available on visionOS) runs real-time inference with native overlays, and the [Ultralytics YOLO Flutter plugin](https://github.com/ultralytics/yolo-flutter-app) runs the same Core ML exports on iOS from a codebase shared with Android. The SDK asks Core ML for `.cpuAndNeuralEngine` on iOS 16 and later instead of `.all`, because in a camera app the GPU is already busy with the preview and the overlays.
 
 ### Deployment Guides
 

@@ -109,7 +109,7 @@ def torch2executorch(
         model = prepare_pt2e(torch.export.export(model, (im,)).module(), quantizer)
         with torch.no_grad():
             for batch in calibration_dataset:
-                model(batch["img"].float() / 255)
+                model(batch["img"])
         model = convert_pt2e(model)
     elif fp16:
         model = _FP16Model(model)

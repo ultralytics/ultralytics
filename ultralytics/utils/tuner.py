@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import os
+from copy import copy
 
 from ultralytics.cfg import CFG_INT_KEYS, TASK2DATA, TASK2METRIC, get_cfg, get_save_dir
 from ultralytics.data.utils import check_cls_dataset, check_det_dataset, convert_ndjson_to_yolo_if_needed
 from ultralytics.engine.tuner import DEFAULT_SPACE
-from ultralytics.utils import DEFAULT_CFG, DEFAULT_CFG_DICT, LOGGER, NUM_THREADS, checks, colorstr
+from ultralytics.utils import DEFAULT_CFG, DEFAULT_CFG_DICT, LOGGER, NUM_THREADS, callbacks, checks, colorstr
 
 RAY_SEARCH_ALG_REQUIREMENTS = {
     "random": None,
@@ -241,14 +242,14 @@ def run_ray_tune(
 
     # Put the model in ray store
     task = model.task
-    model_in_store = ray.put(model)
+    stored = copy(model)
+    stored.predictor, stored.trainer, stored.callbacks = None, None, callbacks.get_default_callbacks()  # may not pickle
+    model_in_store = ray.put(stored)
     base_name = train_args.pop("name", None) or "tune"
 
     def _tune(config):
         """Train the YOLO model with the specified hyperparameters and return results."""
         model_to_train = ray.get(model_in_store)  # get the model from ray store for tuning
-        model_to_train.trainer = None
-        model_to_train.reset_callbacks()
         config = {**config, **train_args}
 
         # Set trial-specific name for W&B logging

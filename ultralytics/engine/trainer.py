@@ -77,7 +77,8 @@ from ultralytics.utils.torch_utils import (
 
 def _is_finite(sd):
     """Return True if all floating-point tensors in a state dict are finite."""
-    return all(v.isfinite().all() for v in sd.values() if isinstance(v, torch.Tensor) and v.is_floating_point())
+    vals = [v.isfinite().all() for v in sd.values() if isinstance(v, torch.Tensor) and v.is_floating_point()]
+    return not vals or bool(torch.stack(vals).all())
 
 
 class BaseTrainer:

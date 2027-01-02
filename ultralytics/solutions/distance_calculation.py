@@ -6,7 +6,6 @@ from typing import Any
 import cv2
 
 from ultralytics.solutions.solutions import BaseSolution, SolutionAnnotator, SolutionResults
-from ultralytics.utils.plotting import colors
 
 
 class DistanceCalculation(BaseSolution):
@@ -98,11 +97,8 @@ class DistanceCalculation(BaseSolution):
         annotator = SolutionAnnotator(im0, line_width=self.line_width)  # Initialize annotator
 
         pixels_distance = 0
-        # Iterate over bounding boxes, track ids and classes index
-        for box, track_id, cls, conf in zip(self.boxes, self.track_ids, self.clss, self.confs):
-            annotator.box_label(box, color=colors(int(cls), True), label=self.adjust_box_label(cls, conf, track_id))
-
-            # Update selected boxes if they're being tracked
+        self._draw_boxes(annotator, color_by_class=True)
+        for box, track_id in zip(self.boxes, self.track_ids):  # update selected boxes if they're being tracked
             if track_id in self.selected_boxes:
                 self.selected_boxes[track_id] = box
 
@@ -127,4 +123,4 @@ class DistanceCalculation(BaseSolution):
             cv2.setMouseCallback("Ultralytics Solutions", self.mouse_event_for_distance)
 
         # Return SolutionResults with processed image and calculated metrics
-        return SolutionResults(plot_im=plot_im, pixels_distance=pixels_distance, total_tracks=len(self.track_ids))
+        return SolutionResults(plot_im=plot_im, pixels_distance=pixels_distance, total_tracks=len(self.boxes))

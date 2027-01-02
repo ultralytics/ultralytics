@@ -123,11 +123,9 @@ class RegionCounter(BaseSolution):
         annotator = SolutionAnnotator(im0, line_width=self.line_width)
         self.region_counts = {region["name"]: 0 for region in self.counting_regions}
 
-        for box, cls, track_id, conf in zip(self.boxes, self.clss, self.track_ids, self.confs):
-            annotator.box_label(box, label=self.adjust_box_label(cls, conf, track_id), color=colors(track_id, True))
-        if self.counting_regions and len(self.track_ids):
-            centers = self._box_centers()[: len(self.track_ids)]
-            for region, cnt in zip(self.counting_regions, self._count_inside(self.tests, centers)):
+        self._draw_boxes(annotator)
+        if self.counting_regions and len(self.boxes):
+            for region, cnt in zip(self.counting_regions, self._count_inside(self.tests, self._box_centers())):
                 region["counts"] = cnt
                 self.region_counts[region["name"]] = cnt
 
@@ -147,4 +145,4 @@ class RegionCounter(BaseSolution):
         plot_im = annotator.result()
         self.display_output(plot_im)
 
-        return SolutionResults(plot_im=plot_im, total_tracks=len(self.track_ids), region_counts=self.region_counts)
+        return SolutionResults(plot_im=plot_im, total_tracks=len(self.boxes), region_counts=self.region_counts)

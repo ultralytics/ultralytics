@@ -121,4 +121,4 @@ class SpeedEstimator(BaseSolution):
 
         # Return results with processed image, tracking summary, and locked speeds of objects in this frame
         speed_dict = {t: self.spd[t] for t in self.track_ids if t in self.spd}
-        return SolutionResults(plot_im=plot_im, total_tracks=len(self.track_ids), speed_dict=speed_dict)
+        return SolutionResults(plot_im=plot_im, total_tracks=len(self.boxes), speed_dict=speed_dict)

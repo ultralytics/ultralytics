@@ -21,6 +21,15 @@ from ultralytics.utils.export.engine import _NormalizeCoords
 _QUANT_LOCK = threading.Lock()
 
 
+def _litert_cat_levels(
+    self, head: torch.nn.ModuleList, x: list[torch.Tensor], c: int, *args: torch.Tensor
+) -> torch.Tensor:
+    """Join feature levels in LiteRT's NHWC layout before transposing once to (batch, channels, anchors)."""
+    bs = x[0].shape[0]
+    levels = [m(xi, *args).permute(0, 2, 3, 1).reshape(bs, -1, c) for m, xi in zip(head, x)]
+    return torch.cat(levels, 1).transpose(1, 2).contiguous()
+
+
 def _litert_grouped_topk(x: torch.Tensor, k: int, groups: int) -> tuple[torch.Tensor, torch.Tensor]:
     """Select the top k of x along dim 1 with int32 indices, which GPU delegates accept and int64 they do not."""
     values, index = Detect._grouped_topk(x, k, groups)
@@ -138,6 +147,7 @@ def torch2litert(
 
     for m in model.modules():  # int32 indices, gather_nd-free gather, and NPU-safe depth/OBB keep graphs on GPU/NPU
         if isinstance(m, Detect):
+            m._cat_levels = types.MethodType(_litert_cat_levels, m)
             m._grouped_topk = _litert_grouped_topk
             m._gather = types.MethodType(_litert_gather, m)
         if isinstance(m, OBB):

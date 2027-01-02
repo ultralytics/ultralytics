@@ -57,7 +57,7 @@ Work on a feature branch in a new git worktree (`git fetch origin main && git wo
 
 ## Rules the code does not show
 
-- **Changing `__version__` publishes a release.** `publish.yml` tags, releases and uploads to PyPI on a push to `main` by the maintainer account it names. A bump that someone else merges waits and goes out with that account's next push. Use `MAJOR.MINOR.PATCH` without a suffix.
+- **Changing `__version__` publishes a release.** `publish.yml` tags, releases and uploads to PyPI on a push to `main` by the maintainer account it names. A bump that someone else merges waits and goes out with that account's next push, unless `main` is by then more than two patch versions ahead of PyPI, which needs a manual run. Use `MAJOR.MINOR.PATCH` without a suffix.
 - **Keep the exact text `"opencv-python>=` and `name = "ultralytics"` in `pyproject.toml`.** `publish.yml`, CI and the Dockerfiles replace those strings to get the headless OpenCV build. If they no longer match, nothing fails and the wrong OpenCV is installed.
 - **Keep export formats out of model heads.** Do not add `self.format` branches to `nn/modules/head.py`; a few remain and are not a pattern to copy. Put the behavior in `utils/export/` and bind it at export time.
 - **Override hooks of the engine classes** in `engine/` for a task or model instead of copying a training, validation or prediction loop.

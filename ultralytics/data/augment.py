@@ -1475,6 +1475,11 @@ class RandomHSV(BaseTransform):
         return labels
 
 
+def _flip_classes(cls: np.ndarray, flip_cls: np.ndarray | None) -> np.ndarray:
+    """Return the class ids of horizontally flipped labels or semantic masks."""
+    return cls if flip_cls is None else flip_cls[cls.astype(int)].astype(cls.dtype)
+
+
 class RandomFlip(BaseTransform):
     """Apply a random horizontal or vertical flip to an image with a given probability.
 
@@ -1485,6 +1490,7 @@ class RandomFlip(BaseTransform):
         p (float): Probability of applying the flip. Must be between 0 and 1.
         direction (str): Direction of flip, either 'horizontal' or 'vertical'.
         flip_idx (array-like): Index mapping for flipping keypoints, if applicable.
+        flip_cls (np.ndarray | None): Class id after a horizontal flip for every class id, if left and right swap.
 
     Methods:
         __call__: Apply the random flip transformation to an image and its annotations.
@@ -1496,7 +1502,13 @@ class RandomFlip(BaseTransform):
         >>> flipped_instances = result["instances"]
     """
 
-    def __init__(self, p: float = 0.5, direction: str = "horizontal", flip_idx: list[int] | None = None) -> None:
+    def __init__(
+        self,
+        p: float = 0.5,
+        direction: str = "horizontal",
+        flip_idx: list[int] | None = None,
+        flip_cls: np.ndarray | None = None,
+    ) -> None:
         """Initialize the RandomFlip class with probability and direction.
 
         This class applies a random horizontal or vertical flip to an image with a given probability. It also updates
@@ -1506,6 +1518,7 @@ class RandomFlip(BaseTransform):
             p (float): The probability of applying the flip. Must be between 0 and 1.
             direction (str): The direction to apply the flip. Must be 'horizontal' or 'vertical'.
             flip_idx (list[int] | None): Index mapping for flipping keypoints, if any.
+            flip_cls (np.ndarray | None): Class id after a horizontal flip for every class id, if left and right swap.
 
         Raises:
             AssertionError: If direction is not 'horizontal' or 'vertical', or if p is not between 0 and 1.
@@ -1516,6 +1529,7 @@ class RandomFlip(BaseTransform):
         self.p = p
         self.direction = direction
         self.flip_idx = flip_idx
+        self.flip_cls = flip_cls
 
     def get_params(self, labels: dict[str, Any]) -> dict[str, Any]:
         """Compute random flip parameters.
@@ -1576,6 +1590,8 @@ class RandomFlip(BaseTransform):
                 instances.flipud(params["h"])
             elif params["direction"] == "horizontal":
                 instances.fliplr(params["w"])
+                if self.flip_cls is not None:
+                    labels["cls"] = _flip_classes(labels["cls"], self.flip_cls)
             if params["flip_idx"] is not None and instances.keypoints is not None:
                 instances.keypoints = np.ascontiguousarray(instances.keypoints[:, params["flip_idx"], :])
         labels["instances"] = instances
@@ -1597,7 +1613,7 @@ class RandomFlip(BaseTransform):
             if params["direction"] == "vertical":
                 labels["semantic_mask"] = np.flipud(labels["semantic_mask"])
             elif params["direction"] == "horizontal":
-                labels["semantic_mask"] = np.fliplr(labels["semantic_mask"])
+                labels["semantic_mask"] = _flip_classes(np.fliplr(labels["semantic_mask"]), self.flip_cls)
         return labels
 
     def apply_depth(self, labels: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
@@ -1894,6 +1910,7 @@ class CopyPaste(BaseMixTransform):
         pre_transform (Callable | None): Optional transform to apply before Copy-Paste.
         p (float): Fraction of eligible objects pasted; in `mixup` mode also the probability of applying it.
         mode (str): Copy-Paste mode, either 'flip' or 'mixup'.
+        flip_cls (np.ndarray | None): Class id after a horizontal flip for every class id, if left and right swap.
 
     Methods:
         get_params: Compute CopyPaste parameters including selected instances and mask.
@@ -1908,7 +1925,9 @@ class CopyPaste(BaseMixTransform):
         >>> augmented_labels = copypaste(original_labels)
     """
 
-    def __init__(self, dataset=None, pre_transform=None, p: float = 0.5, mode: str = "flip") -> None:
+    def __init__(
+        self, dataset=None, pre_transform=None, p: float = 0.5, mode: str = "flip", flip_cls: np.ndarray | None = None
+    ) -> None:
         """Initialize CopyPaste object with dataset, pre_transform, paste fraction and mode.
 
         Args:
@@ -1916,6 +1935,7 @@ class CopyPaste(BaseMixTransform):
             pre_transform (Callable | None): Optional transform to apply to sampled images in `mixup` mode.
             p (float): Fraction of eligible objects pasted; in `mixup` mode also the probability of applying it.
             mode (str): Copy-Paste mode, either 'flip' or 'mixup'.
+            flip_cls (np.ndarray | None): Class id after a horizontal flip for every class id, if left and right swap.
 
         Raises:
             ValueError: If mode is not 'flip' or 'mixup'.
@@ -1924,6 +1944,7 @@ class CopyPaste(BaseMixTransform):
         if mode not in ("flip", "mixup"):
             raise ValueError(f"Expected `mode` to be `flip` or `mixup`, but got {mode}.")
         self.mode = mode
+        self.flip_cls = flip_cls
 
     def __call__(self, labels: dict[str, Any]) -> dict[str, Any]:
         """Apply Copy-Paste augmentation to an image and its labels."""
@@ -2026,7 +2047,8 @@ class CopyPaste(BaseMixTransform):
         labels2_cls = params.get("labels2_cls")
 
         if len(selected):
-            cls = np.concatenate((cls, (labels2_cls if labels2_cls is not None else cls)[selected]), axis=0)
+            cls2 = _flip_classes(cls, self.flip_cls) if labels2_cls is None else labels2_cls
+            cls = np.concatenate((cls, cls2[selected]), axis=0)
             instances = Instances.concatenate([instances, instances2[selected]], axis=0)
 
         labels["cls"] = cls
@@ -2039,7 +2061,10 @@ class CopyPaste(BaseMixTransform):
         if mask is None or not len(params["selected"]):
             return labels
 
-        source = labels.get("mix_labels", [{}])[0].get("semantic_mask") if self.mode == "mixup" else cv2.flip(mask, 1)
+        if self.mode == "mixup":
+            source = labels.get("mix_labels", [{}])[0].get("semantic_mask")
+        else:
+            source = _flip_classes(cv2.flip(mask, 1), self.flip_cls)
         if source is None:
             return labels
         mask = cv2.copyTo(source, params["im_new"], mask.copy())
@@ -2832,6 +2857,14 @@ def v8_transforms(dataset, imgsz: int, hyp: IterableSimpleNamespace) -> Compose:
         >>> hyp.augmentations = augmentations
         >>> transforms = v8_transforms(dataset, imgsz=640, hyp=hyp)
     """
+    # A mirrored "left hand" is a "right hand": horizontal flips swap classes whose names differ only in left and right
+    names = dataset.data.get("names") or ()
+    names = [str(n).lower() for n in (names.values() if isinstance(names, dict) else names)]
+    ids = {n: i for i, n in enumerate(names) if hyp.classes is None or np.isin(i, hyp.classes)}
+    mirror = {n: n.replace("left", "\0").replace("right", "left").replace("\0", "right") for n in ids}
+    swap = {ids[n]: ids[m] for n, m in mirror.items() if m != n and m in ids}
+    flip_cls = np.array([swap.get(i, i) for i in range(max(len(names), 256))]) if swap else None  # 255 ignores pixels
+
     mosaic = Mosaic(dataset, imgsz=imgsz, p=hyp.mosaic)
     affine = RandomPerspective(
         degrees=hyp.degrees,
@@ -2845,7 +2878,7 @@ def v8_transforms(dataset, imgsz: int, hyp: IterableSimpleNamespace) -> Compose:
 
     pre_transform = Compose([mosaic, affine])
     if hyp.copy_paste_mode == "flip":
-        pre_transform.insert(1, CopyPaste(dataset, p=hyp.copy_paste, mode=hyp.copy_paste_mode))
+        pre_transform.insert(1, CopyPaste(dataset, p=hyp.copy_paste, mode=hyp.copy_paste_mode, flip_cls=flip_cls))
     else:
         pre_transform.append(
             CopyPaste(
@@ -2877,7 +2910,7 @@ def v8_transforms(dataset, imgsz: int, hyp: IterableSimpleNamespace) -> Compose:
             ),
             RandomHSV(hgain=hyp.hsv_h, sgain=hyp.hsv_s, vgain=hyp.hsv_v),
             RandomFlip(direction="vertical", p=hyp.flipud, flip_idx=flip_idx),
-            RandomFlip(direction="horizontal", p=hyp.fliplr, flip_idx=flip_idx),
+            RandomFlip(direction="horizontal", p=hyp.fliplr, flip_idx=flip_idx, flip_cls=flip_cls),
         ]
     )  # transforms
 
